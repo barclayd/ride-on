@@ -40,8 +40,9 @@ alongside `bun run check` and `bun run test:e2e`.
 
 Safari runs **every** registered build of the extension at once, so builds left in other
 DerivedData folders, worktrees or `-derivedDataPath` scratch folders fight the current one and keep
-serving old code. A Mac build of `extension/safari` unregisters the others itself; after anything
-else, run `bun run safari:unregister-stale` in `extension/` (see `extension/README.md`).
+serving old code. A Mac build of `extension/safari` unregisters the others and deletes their build
+products (macOS re-registers any left on disk); after anything else, run
+`bun run safari:unregister-stale` in `extension/` (see `extension/README.md`).
 
 ## Build & test commands
 

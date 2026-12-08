@@ -65,7 +65,8 @@ targets:
       - name: Unregister other builds from Safari
         basedOnDependencyAnalysis: false
         # Safari runs every registered copy of the extension at once (see unregister-stale.sh), so
-        # a Mac build keeps only itself. Archives skip it: archive.sh tidies up after them.
+        # a Mac build keeps only itself and deletes other builds' copies, which macOS would
+        # register again. Archives skip it: archive.sh tidies up after them.
         script: |
           if [ "$PLATFORM_NAME" = macosx ] && [ "$ACTION" = build ]; then
             "$SRCROOT/unregister-stale.sh" "$TARGET_BUILD_DIR/$WRAPPER_NAME" ||

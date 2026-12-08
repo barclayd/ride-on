@@ -53,12 +53,16 @@ On macOS, Safari runs **every** registered copy of the extension at once. Each c
 background, but they all share one `storage.local`. A copy built in another DerivedData folder, a
 worktree, an archive or a `-derivedDataPath` scratch folder then fails the current copy's writes
 (`SQLITE_BUSY` in Safari's log) and draws its own older Journeys strip, so a fix looks like it never
-landed. So the `RideOn` target's last build phase unregisters every copy but the one it just built
-(`safari/unregister-stale.sh`), and `archive.sh` hands Safari back to the newest local build. After
-building some other way, run:
+landed, and one copy can answer another's sign-in. So the `RideOn` target's last build phase
+(`safari/unregister-stale.sh`) keeps only the copy it just built, and `archive.sh` hands Safari back
+to the newest local build. Unregistering alone doesn't last: macOS registers a copy again while it's
+on disk. So the script also deletes every other build's `RideOn.app` under `Build/Products`
+(DerivedData, worktrees and `-derivedDataPath` folders, found through Spotlight and DerivedData);
+that checkout's next build makes it again. Archives and other copies are only unregistered, so delete
+any you don't need. After building some other way, run:
 
 ```sh
-bun run safari:unregister-stale   # keep the newest non-archive build, unregister the rest
+bun run safari:unregister-stale   # keep the newest non-archive build, unregister or delete the rest
 pluginkit -m -A -D -v -i com.danbarclay.rideon.Extension   # list the registered copies
 ```
 
