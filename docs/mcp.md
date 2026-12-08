@@ -6,7 +6,7 @@ Finish creating your rider profile in Ride On first. App sessions and API keys
 cannot authenticate the MCP; the agent receives its own OAuth credentials.
 
 For internal integrations that use ordinary HTTPS and an account API key,
-the same five operations are available through the [agent HTTP API](agent-api.md).
+the same six operations are available through the [agent HTTP API](agent-api.md).
 Both transports share their schemas and implementation.
 
 ## Codex
@@ -80,6 +80,7 @@ in again when the access token expires.
 | --- | --- | --- |
 | `get_preferences` | `{}` | Saved settings, profile version and preference levels |
 | `list_routes` | Optional `limit` (1–100) and `cursor` | Route summaries and `nextCursor` |
+| `get_route_file` | `routeId` | The route summary and its simplified track as GPX (no elevation) |
 | `add_route` | `file`, optional `name` | Saved route ID and `created`/`unchanged` |
 | `score_routes` | 1–12 unique `routeIds`, `date`, optional `window`, `includeReplay` | Ranked saved routes and unassessable routes |
 | `score_route_file` | `file`, `date`, optional `name`, `window`, `includeReplay` | An assessment without saving the file |

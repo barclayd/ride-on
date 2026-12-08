@@ -1,6 +1,6 @@
 # Account API keys and agent HTTP API
 
-API v0.47.0 exposes the five [MCP tools](mcp.md) as ordinary JSON HTTP endpoints
+API v0.48.0 exposes the six [MCP tools](mcp.md) as ordinary JSON HTTP endpoints
 at `https://api.ride-on.cc/agent/v1/`. They use the same validation, saved rider
 preferences, route import service, scoring algorithm and replay evidence as MCP.
 The apps and account-management screens are unchanged. An isolated setup page lets
@@ -144,6 +144,7 @@ Cookies, app sessions, query-string keys and MCP OAuth tokens are not accepted.
 | --- | --- | --- |
 | `/agent/v1/get_preferences` | `{}` | `preferences:read` |
 | `/agent/v1/list_routes` | Optional `limit` (1–100, default 25), `cursor` | `routes:read` |
+| `/agent/v1/get_route_file` | `routeId` | `routes:read` |
 | `/agent/v1/add_route` | `file`, optional `name` | `routes:write` |
 | `/agent/v1/score_routes` | `routeIds`, `date`, optional `window`, `includeReplay` | `rides:score`, `preferences:read`, `routes:read` |
 | `/agent/v1/score_route_file` | `file`, `date`, optional `name`, `window`, `includeReplay` | `rides:score`, `preferences:read` |
@@ -193,6 +194,12 @@ routes = ride_on("list_routes", {"limit": 25})
 # })
 ```
 
+`get_route_file` returns `{route, file}`, where `file` is
+`{"format":"gpx","content":"…"}` built from the route's stored track. Ride On keeps
+a simplified latitude/longitude track rather than the uploaded file, so the GPX
+has no elevation or timestamps; use the route's `ascentM` for climbing. A route
+without a stored track returns `404 GEOMETRY_UNAVAILABLE`.
+
 Scoring is transient: it does not save routes, select rides, schedule monitoring,
 write ride history or update app score baselines. `add_route` is the only library
 mutation. Identical file bytes and name are deduplicated across HTTP and MCP;
@@ -222,7 +229,7 @@ ones subsequently rejected for scope or input errors.
 
 MCP at `/mcp` continues to require OAuth. Product APIs such as `/users/me` and
 `/routes` continue to require app sessions. API keys grant access only to the
-five agent endpoints, not account management or other app features.
+six agent endpoints, not account management or other app features.
 
 An API key supplies authentication; the agent still needs supported secure
 credential storage and permission to make HTTPS requests. A local script does
