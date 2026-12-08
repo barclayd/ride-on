@@ -72,7 +72,9 @@ Sign-in differences from Chrome (Safari has no `identity` API):
   `https://api.ride-on.cc/auth/browser/done`, which must be in `AUTH_CONFIG_JSON.clientRedirects`.
   There, `entrypoints/auth.content.ts` (Safari only) hands the code to the background, which
   checks `state`, exchanges it and closes the tab. The PKCE flow waits in IndexedDB, because Safari
-  can unload the background while the rider signs in. Closing the tab cancels it.
+  can unload the background while the rider signs in. Closing the tab cancels it. A done page whose
+  `state` isn't this copy's flow (another registered copy's, or one reloaded after it finished) is
+  ignored rather than reported as a cancelled sign-in.
 - No manifest `key` and no `identity` permission. On iPhone the popup fills the sheet.
 - Safari can't open the popup from a script, so the Journeys page's buttons (Sign in, the window,
   the forecast provider) open the popup page in a tab beside it. Chrome does the same when
