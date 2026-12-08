@@ -92,13 +92,25 @@ export const pendingSignIn = async () => {
 
 export const cancelSignIn = () => setSecret('pending', null);
 
-// Safari: the sign-in tab reached SAFARI_REDIRECT. The flow is used once, whatever happens.
+// Whether a done page belongs to this background's flow. Every registered copy of the extension
+// sees the redirect (each keeps its own flow, but all share storage.local), and so does a done page
+// reloaded or restored after its flow finished: those aren't ours to cancel.
+export const ownsRedirect = (
+  pending: { state: string } | undefined,
+  url: string,
+) =>
+  !!pending &&
+  url.startsWith(`${SAFARI_REDIRECT}?`) &&
+  new URL(url).searchParams.get('state') === pending.state;
+
+// Safari: the sign-in tab reached SAFARI_REDIRECT. Resolves false for another flow's redirect,
+// leaving the shared state alone. Our flow is used once, whatever happens.
 export const finishSignIn = async (url: string) => {
-  const pending = await pendingSignIn();
+  const pending = await getSecret<Pending>('pending');
+  if (!pending || !ownsRedirect(pending, url)) return false;
   await cancelSignIn();
-  if (pending?.tabId) browser.tabs.remove(pending.tabId).catch(() => {});
-  if (!pending || !url.startsWith(`${SAFARI_REDIRECT}?`))
-    throw new SignInCancelled();
+  if (pending.tabId) browser.tabs.remove(pending.tabId).catch(() => {});
+  if (Date.now() - pending.at >= FLOW_MS) throw new SignInCancelled();
   await exchange(url, pending, SAFARI_REDIRECT);
   return true;
 };
