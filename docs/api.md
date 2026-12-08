@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API v0.48.0 adds the `get_route_file` [agent operation](agent-api.md) and MCP tool (`routes:read`): a saved route's simplified track as GPX, without elevation. Scoring is unchanged.
+
 API v0.46.0 adds backend-only [account API keys and agent HTTP endpoints](agent-api.md) for saved preferences, route-library access, GPX/FIT imports and reproducible scoring. These share the existing OAuth-authenticated [MCP server](mcp.md) implementation; existing app APIs remain session-only.
 
 API v0.44.1 preserves each selected and preview date when a shortlist combines Taiwan and non-Taiwan weather providers. CWA continues to override the saved provider for Taiwan routes.

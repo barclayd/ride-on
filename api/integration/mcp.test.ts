@@ -268,7 +268,7 @@ integration(
     const other = await mcpClient(h, bob.access_token, true);
     try {
       const tools = await client.listTools();
-      assert.equal(tools.tools.length, 5);
+      assert.equal(tools.tools.length, 6);
       const preferences = await call(client, {
         name: 'get_preferences',
         arguments: {},
@@ -364,6 +364,25 @@ integration(
         await call(client, { name: 'list_routes', arguments: {} })
       ).structuredContent?.routes as unknown[];
       assert.equal(library.length, 1);
+      const exported = await call(client, {
+        name: 'get_route_file',
+        arguments: { routeId: route.id },
+      });
+      assert.equal(exported.isError, undefined, JSON.stringify(exported));
+      const gpx = (
+        exported.structuredContent?.file as { format: string; content: string }
+      ).content;
+      assert.match(gpx, /<trk><name>Candidate<\/name>/);
+      assert.ok((gpx.match(/<trkpt /g) ?? []).length >= 2);
+      assert.equal(
+        (
+          await call(other, {
+            name: 'get_route_file',
+            arguments: { routeId: route.id },
+          })
+        ).isError,
+        true,
+      );
       const savedScore = await call(client, {
         name: 'score_routes',
         arguments: { routeIds: [route.id], date: RIDE_DATE },
