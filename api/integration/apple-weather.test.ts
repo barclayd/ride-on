@@ -11,6 +11,7 @@ import {
   APPLE_NOW,
   appleWeatherFixture,
 } from '../test/fixtures/apple-weather.ts';
+import { groundRoute } from '../test/fixtures/ground.ts';
 import { first, recommend, upload } from './client.ts';
 import { blendedForecast, metOffice } from './fixtures.ts';
 import { BOB_TOKEN, createHarness, type Harness } from './harness.ts';
@@ -476,5 +477,358 @@ integration(
       first(first(result.weather.locations).issues).code,
       'upstream-unavailable',
     );
+  },
+);
+
+const roadWeather = (change?: (data: Fixture) => void) =>
+  http.get(
+    'https://weatherkit.apple.com/api/v1/weather/en/:latitude/:longitude',
+    ({ request, params }) => {
+      const query = new URL(request.url).searchParams;
+      const start = query.get('hourlyStart');
+      const end = query.get('hourlyEnd');
+      assert.ok(start && end);
+      const hours = (Date.parse(end) - Date.parse(start)) / 3600000;
+      assert.ok(hours > 0 && hours <= 240);
+      const data = appleWeatherFixture({
+        latitude: Number(params.latitude),
+        longitude: Number(params.longitude),
+        start,
+        hours,
+      });
+      for (const hour of data.forecastHourly.hours) {
+        const rain = hour.forecastStart === '2026-10-10T08:00:00.000Z';
+        Object.assign(hour, {
+          temperature: 25,
+          temperatureDewPoint: 9,
+          humidity: 0.35,
+          windSpeed: 24,
+          precipitationAmount: rain ? 0.35 : 0,
+          precipitationType: rain ? 'rain' : 'clear',
+          conditionCode: rain ? 'Rain' : 'Clear',
+        });
+      }
+      change?.(data);
+      return HttpResponse.json(data);
+    },
+  );
+
+const roadSummary = z.object({
+  modelVersion: z.literal('road-spray-experimental-v1'),
+  status: z.string(),
+  condition: z.string(),
+  reasons: z.array(z.string()),
+  source: z.object({
+    providerId: z.literal('apple-weather'),
+    refreshAt: z.string().nullable(),
+    attribution: z.object({ notice: z.string() }),
+  }),
+  distanceM: z.object({
+    wet: z.number(),
+    damp: z.number(),
+    dry: z.number(),
+    unknown: z.number(),
+  }),
+  proposedPenaltyPoints: z.number().nullable(),
+  proposedScore: z.number().nullable(),
+  nextDrierDeparture: z
+    .object({ departureAt: z.string(), wetM: z.number() })
+    .nullable(),
+  scoringApplied: z.literal(false),
+  appliedPenaltyPoints: z.literal(0),
+});
+const rideWithRoads = z.object({
+  score: z.number(),
+  departureAt: z.string(),
+  roadConditions: roadSummary.optional(),
+});
+const compareRoads = async (
+  h: Harness,
+  id: string,
+  preferDryRoads?: boolean,
+) => {
+  const response = await h.send('/recommendations', {
+    body: JSON.stringify({
+      routeIds: [id],
+      date: '2026-10-10',
+      riding: { window: { start: '10:00', end: '16:00' } },
+      preferences: { preferDryRoads },
+    }),
+  });
+  assert.equal(response.status, 200);
+  return first(
+    z
+      .object({
+        rankings: z.array(
+          z.object({
+            best: rideWithRoads,
+            alternatives: z.array(rideWithRoads),
+          }),
+        ),
+      })
+      .parse(await response.json()).rankings,
+  );
+};
+
+integration(
+  'dry roads preserve the live winner and share one WeatherKit history across departures, details and restarts',
+  async (h) => {
+    const route = await upload(h);
+    await createUser(h, { preferences: { preferDryRoads: true } });
+    assert.equal(h.requests.length, 0);
+    h.use(roadWeather());
+    const original = await compareRoads(h, route.id, false);
+    assert.equal(original.best.roadConditions, undefined);
+    assert.ok(
+      h.requests.every(
+        (r) =>
+          Date.parse(new URL(r.url).searchParams.get('hourlyStart') ?? '') >=
+          Date.parse(APPLE_NOW) - 3600000,
+      ),
+    );
+    const initialCalls = h.requests.length;
+    const result = await compareRoads(h, route.id);
+    const roads = result.best.roadConditions;
+    assert.ok(roads);
+    assert.equal(result.best.score, original.best.score);
+    assert.equal(result.best.departureAt, original.best.departureAt);
+    assert.equal(result.best.departureAt, '2026-10-10T09:00:00.000Z');
+    assert.equal(roads.status, 'estimated');
+    assert.equal(roads.condition, 'wet');
+    assert.ok(roads.distanceM.wet > 19000);
+    assert.ok(roads.distanceM.dry > 19000);
+    assert.equal(roads.distanceM.unknown, 0);
+    assert.ok(roads.proposedPenaltyPoints && roads.proposedScore);
+    assert.ok(
+      Math.abs(
+        roads.proposedScore + roads.proposedPenaltyPoints - result.best.score,
+      ) < 0.001,
+    );
+    assert.ok(roads.nextDrierDeparture);
+    assert.equal(
+      roads.nextDrierDeparture.departureAt,
+      '2026-10-10T09:30:00.000Z',
+    );
+    assert.ok(roads.nextDrierDeparture.wetM < roads.distanceM.wet);
+    assert.ok(
+      result.alternatives.some((r) => r.roadConditions?.condition === 'dry'),
+    );
+    assert.equal(roads.source.refreshAt, '2026-10-09T13:00:00.000Z');
+    assert.match(roads.source.attribution.notice, /modify Apple Weather/);
+    const extra = h.requests.slice(initialCalls);
+    assert.ok(extra.length > 0);
+    assert.equal(
+      extra.length,
+      new Set(extra.map((r) => new URL(r.url).pathname)).size * 4,
+    );
+    assert.equal(extra.length, new Set(extra.map((r) => r.url)).size);
+    assert.ok(
+      extra.every((r) => new URL(r.url).hostname === 'weatherkit.apple.com'),
+    );
+    await h.restart();
+    const cached = await compareRoads(h, route.id);
+    assert.deepEqual(cached, result);
+    const details = await h.send('/recommendations/road-conditions', {
+      body: JSON.stringify({
+        routeIds: [route.id],
+        departureAt: result.best.departureAt,
+      }),
+    });
+    assert.equal(details.status, 200);
+    const detail = first(
+      z
+        .object({
+          routes: z.array(
+            z.object({
+              routeId: z.string(),
+              sourceHash: z.string(),
+              summary: z.object({ distanceM: roadSummary.shape.distanceM }),
+              sections: z.array(
+                z.object({
+                  condition: z.string(),
+                  surface: z.string(),
+                  arrivalAt: z.string(),
+                  evidenceThrough: z.string(),
+                }),
+              ),
+            }),
+          ),
+        })
+        .parse(await details.json()).routes,
+    );
+    assert.equal(detail.routeId, route.id);
+    assert.deepEqual(detail.summary.distanceM, roads.distanceM);
+    assert.ok(detail.sections.length > 1);
+    assert.ok(
+      detail.sections.every(
+        (s) => s.surface === 'unknown' && s.arrivalAt >= s.evidenceThrough,
+      ),
+    );
+    assert.equal(h.requests.length, initialCalls + extra.length);
+  },
+);
+
+integration(
+  'dry roads details validate ownership, departure, speed and horizon before spending Apple quota',
+  async (h) => {
+    const route = await upload(h);
+    const send = (departureAt: string, token?: string, averageSpeedKph = 20) =>
+      h.send('/recommendations/road-conditions', {
+        token,
+        body: JSON.stringify({
+          routeIds: [route.id],
+          departureAt,
+          averageSpeedKph,
+        }),
+      });
+    assert.equal((await send(APPLE_NOW, BOB_TOKEN)).status, 404);
+    assert.equal((await send('2026-10-09T11:59:59Z')).status, 400);
+    assert.equal((await send('2026-10-19T11:00:00Z')).status, 400);
+    assert.equal((await send(APPLE_NOW, undefined, 0)).status, 400);
+    assert.equal(h.requests.length, 0);
+  },
+);
+
+integration(
+  'dry roads failures never remove a recommendation or imply a zero deduction',
+  async (h) => {
+    const route = await upload(h);
+    h.use(apple());
+    const off = await compareRoads(h, route.id);
+    h.use(
+      http.get(
+        'https://weatherkit.apple.com/api/v1/weather/en/:latitude/:longitude',
+        () => new HttpResponse(null, { status: 429 }),
+      ),
+    );
+    const count = h.requests.length;
+    const on = await compareRoads(h, route.id, true);
+    const roads = on.best.roadConditions;
+    assert.ok(roads);
+    assert.equal(on.best.score, off.best.score);
+    assert.equal(roads.status, 'unknown');
+    assert.equal(roads.distanceM.dry, 0);
+    assert.equal(roads.proposedPenaltyPoints, null);
+    assert.equal(roads.proposedScore, null);
+    assert.equal(roads.nextDrierDeparture, null);
+    assert.ok(roads.reasons.includes('rate-limited'));
+    assert.ok(h.requests.length - count <= 4);
+  },
+);
+
+integration(
+  'dry roads honour the daily budget, including explicit detail requests',
+  async (h) => {
+    const route = await upload(h);
+    const db = await h.runtime.getD1Database('ROUTES_DB');
+    await db
+      .prepare(
+        'INSERT INTO road_weather_usage (date, attempts) VALUES (?, 4000)',
+      )
+      .bind(APPLE_NOW.slice(0, 10))
+      .run();
+    const response = await h.send('/recommendations/road-conditions', {
+      body: JSON.stringify({
+        routeIds: [route.id],
+        departureAt: APPLE_NOW,
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /budget-exhausted/);
+    assert.equal(h.requests.length, 0);
+  },
+);
+
+integration(
+  'dry roads use one paved sample through day seven and respect a short final forecast block',
+  async (h) => {
+    const route = groundRoute('paved');
+    const db = await h.runtime.getD1Database('ROUTES_DB');
+    await db
+      .prepare(
+        'INSERT INTO routes (owner_id, id, name, created_at, route_json) VALUES (?, ?, ?, ?, ?)',
+      )
+      .bind(
+        'alice',
+        route.id,
+        route.name,
+        route.createdAt,
+        JSON.stringify(route),
+      )
+      .run();
+    const end = Date.parse(APPLE_NOW) + 227 * 3600000;
+    h.use(
+      roadWeather((data) => {
+        data.forecastHourly.hours = data.forecastHourly.hours.filter(
+          (hour) => Date.parse(hour.forecastStart) < end,
+        );
+      }),
+    );
+    const details = async (hour: number) => {
+      const response = await h.send('/recommendations/road-conditions', {
+        body: JSON.stringify({
+          routeIds: [route.id],
+          departureAt: new Date(
+            Date.parse(APPLE_NOW) + hour * 3600000,
+          ).toISOString(),
+        }),
+      });
+      assert.equal(response.status, 200);
+      return first(
+        z
+          .object({
+            routes: z.array(
+              z.object({
+                summary: z.object({
+                  status: z.string(),
+                  condition: z.string(),
+                  proposedPenaltyPoints: z.number().nullable(),
+                }),
+              }),
+            ),
+          })
+          .parse(await response.json()).routes,
+      ).summary;
+    };
+    assert.equal((await details(164)).condition, 'dry');
+    assert.equal(h.requests.length, 1);
+    assert.equal((await details(226)).condition, 'dry');
+    assert.equal(h.requests.length, 2);
+    assert.deepEqual(await details(227), {
+      status: 'unknown',
+      condition: 'unknown',
+      proposedPenaltyPoints: null,
+    });
+    assert.equal(h.requests.length, 2);
+  },
+);
+
+integration(
+  'dry roads keep the chosen ride forecast when Apple history is missing required fields',
+  async (h) => {
+    await createUser(h, { weatherProviderId: 'met-office' });
+    h.use(
+      blendedForecast(),
+      metOffice(),
+      roadWeather((data) => {
+        for (const hour of data.forecastHourly.hours)
+          if (hour.forecastStart === APPLE_NOW)
+            Object.assign(hour, { humidity: null });
+      }),
+    );
+    const route = await upload(h);
+    const original = await compareRoads(h, route.id, false);
+    assert.ok(
+      h.requests.every(
+        (r) => new URL(r.url).hostname !== 'weatherkit.apple.com',
+      ),
+    );
+    const result = await compareRoads(h, route.id, true);
+    assert.equal(result.best.score, original.best.score);
+    assert.equal(result.best.roadConditions?.status, 'unknown');
+    assert.ok(
+      result.best.roadConditions?.reasons.includes('incomplete-weather'),
+    );
+    assert.equal(result.best.roadConditions?.proposedPenaltyPoints, null);
   },
 );

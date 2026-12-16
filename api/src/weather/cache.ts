@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Env } from '../types.ts';
 import type {
   ForecastProvider,
   ForecastRequest,
@@ -17,6 +18,11 @@ export type ForecastCache = Readonly<{
   get: (key: string) => Promise<string | null>;
   put: (key: string, value: string, ttlSeconds: number) => Promise<void>;
 }>;
+export const forecastCache = (env: Env): ForecastCache => ({
+  get: (key) => env.WEATHER_CACHE.get(key),
+  put: (key, value, ttlSeconds) =>
+    env.WEATHER_CACHE.put(key, value, { expirationTtl: ttlSeconds }),
+});
 const range = z.object({ start: utcInstant, end: utcInstant });
 export const FORECAST_RETENTION_SECONDS = 12 * 3600;
 

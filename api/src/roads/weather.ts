@@ -60,11 +60,24 @@ type Options = {
 
 // Only a transient, versioned performance cache. Do not put historical Apple
 // responses into the ground evidence archive or keep them past expiry.
+const contiguous = (
+  hours: RoadHour[],
+  start: number,
+  end: number,
+  allowShort: boolean,
+) =>
+  hours.length > 0 &&
+  (allowShort
+    ? hours.length <= (end - start) / HOUR
+    : hours.length === (end - start) / HOUR) &&
+  hours.every((row, i) => Date.parse(row.forecastStart) === start + i * HOUR);
+
 const cachedBlock = async (
   cache: ForecastCache,
   key: string,
   start: number,
   end: number,
+  allowShort: boolean,
   now: number,
 ) => {
   try {
@@ -76,10 +89,7 @@ const cachedBlock = async (
       data.retrievedAt <= now &&
       now < data.expiresAt &&
       data.expiresAt <= data.retrievedAt + HOUR &&
-      data.hours.length === (end - start) / HOUR &&
-      data.hours.every(
-        (row, i) => Date.parse(row.forecastStart) === start + i * HOUR,
-      )
+      contiguous(data.hours, start, end, allowShort)
     )
       return data;
   } catch {
@@ -114,7 +124,17 @@ export const loadRoadWeather = async (
     const start = at + from * HOUR;
     const end = at + to * HOUR;
     const key = `road-weather:v1:${cell.id}:${start}:${end}`;
-    const hit = await cachedBlock(cache, key, start, end, now().getTime());
+    // Apple's final forecast block often stops before the requested tenth day.
+    // Cache a valid prefix without padding the missing hours.
+    const allowShort = from === ROAD_FORECAST;
+    const hit = await cachedBlock(
+      cache,
+      key,
+      start,
+      end,
+      allowShort,
+      now().getTime(),
+    );
     if (hit) return hit;
     if (terminal || deadline.aborted) return;
     signature ??= signAppleWeather(credentials, now());
@@ -163,7 +183,7 @@ export const loadRoadWeather = async (
     );
     const block = { retrievedAt, expiresAt, hours };
     const ttl = Math.floor((expiresAt - now().getTime()) / 1000);
-    if (hours.length === (end - start) / HOUR && ttl >= 60)
+    if (contiguous(hours, start, end, allowShort) && ttl >= 60)
       await cache.put(key, JSON.stringify(block), ttl).catch(() => {});
     return block;
   };

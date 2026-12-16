@@ -40,8 +40,7 @@ export const dryingIndex = (h: RoadHour, point: Coordinate) => {
 const wintry = (h: RoadHour) =>
   h.temperature <= 0 ||
   /Freezing|Snow|Sleet|Flurries|Blizzard|Wintry|Hail/.test(h.conditionCode) ||
-  (h.precipitationAmount > 0 &&
-    !['rain', 'clear', 'precipitation'].includes(h.precipitationType));
+  ['snow', 'sleet', 'hail', 'mixed'].includes(h.precipitationType);
 const classify = (index: number): Condition =>
   index >= 0.18 ? 'wet' : index >= 0.04 ? 'damp' : 'dry';
 

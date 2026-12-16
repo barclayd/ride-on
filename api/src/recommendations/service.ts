@@ -1,13 +1,16 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { AppError } from '../errors.ts';
+import { hourFloor } from '../ground/contracts.ts';
 import { prepareHistory } from '../rides/overlap.ts';
 import { readHistory } from '../rides/store.ts';
+import { prepareRoads } from '../roads/assessment.ts';
 import type { Route } from '../routes/model.ts';
 import { routeOutline } from '../routes/outline.ts';
 import type { Env } from '../types.ts';
 import {
   FORECAST_RETENTION_SECONDS,
   type ForecastCache,
+  forecastCache,
   forecastStaleAt,
   isFreshForecast,
   withForecastCache,
@@ -164,11 +167,7 @@ export const evaluateComparisons = async (
     new Date(latest).toISOString(),
   );
   const cacheReads = { hits: 0, misses: 0 };
-  const cache = dependencies.cache ?? {
-    get: (key: string) => env.WEATHER_CACHE.get(key),
-    put: async (key: string, value: string, ttlSeconds: number) =>
-      env.WEATHER_CACHE.put(key, value, { expirationTtl: ttlSeconds }),
-  };
+  const cache = dependencies.cache ?? forecastCache(env);
   const configured =
     dependencies.providers ?? createWeatherProviders(env, cache, now);
   const providers = Object.fromEntries(
@@ -391,6 +390,40 @@ export const evaluateComparisons = async (
   const outlines = new Map(
     routes.map((route) => [route.id, routeOutline(route)]),
   );
+  // Extra road evidence is independent of the scoring forecast, its TTL and
+  // the primary provider policy. Share one plan across all dates and windows.
+  const available = new Set(
+    results.flatMap((r) =>
+      r.status === 'unavailable' ? [] : [r.location.requested.id],
+    ),
+  );
+  const roadPlans = input.preferences.preferDryRoads
+    ? feasible.filter(
+        ({ route, plan }) =>
+          (plan.departures[0] ?? Infinity) <
+            hourFloor(startedAt.getTime()) + 240 * HOUR &&
+          route.weatherLocations.some((location) => available.has(location.id)),
+      )
+    : [];
+  const roads = roadPlans.length
+    ? await prepareRoads(
+        [...new Map(roadPlans.map(({ route }) => [route.id, route])).values()],
+        input.riding.averageSpeedKph,
+        {
+          config: env.APPLE_WEATHER_CONFIG_JSON,
+          cache,
+          db: env.ROUTES_DB,
+          signal: deadline,
+          now,
+          startedAt: startedAt.getTime(),
+          latestArrival: Math.max(
+            ...roadPlans.map(
+              ({ plan }) => (plan.departures.at(-1) ?? 0) + plan.durationMs,
+            ),
+          ),
+        },
+      )
+    : undefined;
   const comparisons = inputs.map((requested) => {
     const dayInput = { ...requested, ...settings };
     const dayTtl = forecastRefreshSeconds(
@@ -418,6 +451,18 @@ export const evaluateComparisons = async (
     );
     const regional = forecasts.map((forecast) => {
       const regionalInput = { ...requested, ...forecast.settings };
+      const result = recommendRides(
+        forecast.routes,
+        regionalInput,
+        dayResults,
+        startedAt.getTime(),
+        quality.maxLocationDistanceM,
+        3,
+        history,
+        undefined,
+        outlines,
+        roads?.lookup,
+      );
       return {
         input: regionalInput,
         ...(includeReplay
@@ -430,20 +475,11 @@ export const evaluateComparisons = async (
                 quality.maxLocationDistanceM,
                 3,
                 history,
+                result,
               ),
             }
           : {}),
-        result: recommendRides(
-          forecast.routes,
-          regionalInput,
-          dayResults,
-          startedAt.getTime(),
-          quality.maxLocationDistanceM,
-          3,
-          history,
-          undefined,
-          outlines,
-        ),
+        result,
         forecast,
       };
     });
@@ -557,6 +593,7 @@ export const evaluateComparisons = async (
             history,
             new Map([[pinned.routeId, Date.parse(pinned.departureAt)]]),
             outlines,
+            roads?.lookup,
           )
         : null,
     history: {
