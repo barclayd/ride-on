@@ -62,7 +62,8 @@ bun run lint:fix
 - `src/rides/`: owner-scoped history, immutable geometry, idempotent logging and bounded overlap assessment.
 - `src/recommendations/`: strict preference resolution, daylight/time-window planning and pure scoring.
 - `src/users/`: owner-bound saved settings, schema versions and atomic optimistic updates.
-- `src/ground/`: independent, experimental rainfall/drying evidence, shared D1 cache and bounded public-provider diagnostics; never invoked by recommendations.
+- `src/roads/` estimates residual spray with Apple Weather. Read `../docs/dry-roads.md`. Trial deductions stay separate from live scores.
+- `src/ground/`: independent, experimental rainfall/drying evidence, shared D1 cache and bounded public-provider diagnostics. Recommendations share surface helpers only.
 - `src/weather/`: generic contracts, Apple Weather and Met Office adapters, provider presets, source policy and KV-compatible cache.
 - `src/monitoring/`: scheduled tracked-ride checks, alert policy, owner-scoped device registration and durable APNs/Web Push delivery. See `../docs/ride-monitoring.md`; Chrome and the Safari companion are integrated; full-app notification integration follows separately.
 - `migrations/`: D1 migrations, applied before deployment.

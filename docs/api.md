@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API v0.49.0 adds [Prefer dry roads](dry-roads.md), an optional Apple Weather estimate of residual spray at each departure. Trial deductions are shown separately. Live scoring stays at `comfort-v0.19`.
+
 API v0.48.0 adds the `get_route_file` [agent operation](agent-api.md) and MCP tool (`routes:read`): a saved route's simplified track as GPX, without elevation. Scoring is unchanged.
 
 API v0.46.0 adds backend-only [account API keys and agent HTTP endpoints](agent-api.md) for saved preferences, route-library access, GPX/FIT imports and reproducible scoring. These share the existing OAuth-authenticated [MCP server](mcp.md) implementation; existing app APIs remain session-only.
