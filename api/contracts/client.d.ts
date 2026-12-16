@@ -207,6 +207,8 @@ export interface components {
                     departureStepMinutes: number;
                 };
                 preferences: {
+                    /** @default false */
+                    preferDryRoads: boolean;
                     temperature: {
                         comfortMinC: number;
                         comfortMaxC: number;
@@ -553,6 +555,7 @@ export interface operations {
                             departureStepMinutes?: number;
                         };
                         preferences?: {
+                            preferDryRoads?: boolean;
                             temperature?: {
                                 comfortMinC?: number;
                                 comfortMaxC?: number;
@@ -907,6 +910,7 @@ export interface operations {
                             departureStepMinutes?: number;
                         };
                         preferences?: {
+                            preferDryRoads?: boolean;
                             temperature?: {
                                 comfortMinC?: number;
                                 comfortMaxC?: number;
