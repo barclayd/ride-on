@@ -902,3 +902,63 @@ integration(
     assert.equal(h.requests.length, 0);
   },
 );
+
+integration(
+  'dry roads is a strict, optional, owner-scoped preference with a legacy default',
+  async (h) => {
+    const saved = await createUser(h, {
+      preferences: { preferDryRoads: true },
+    });
+    assert.equal(saved.settings.preferences.preferDryRoads, true);
+    for (const value of [null, 1, 'true', {}]) {
+      const invalid = await patch(h, {
+        expectedVersion: saved.version,
+        settings: { preferences: { preferDryRoads: value } },
+      });
+      assert.equal(invalid.status, 400);
+    }
+    const edited = await readUser(
+      await patch(h, {
+        expectedVersion: saved.version,
+        settings: { preferences: { climbing: { preference: 'flatter' } } },
+      }),
+    );
+    assert.equal(edited.settings.preferences.preferDryRoads, true);
+    assert.equal(
+      (
+        await patch(h, {
+          expectedVersion: saved.version,
+          settings: { preferences: { preferDryRoads: false } },
+        })
+      ).status,
+      409,
+    );
+    await h.restart();
+    assert.equal(
+      (await readUser(await h.send('/users/me'))).settings.preferences
+        .preferDryRoads,
+      true,
+    );
+    assert.equal(
+      (await createUser(h, {}, BOB_TOKEN)).settings.preferences.preferDryRoads,
+      false,
+    );
+    const off = await readUser(
+      await patch(h, {
+        expectedVersion: edited.version,
+        settings: { preferences: { preferDryRoads: false } },
+      }),
+    );
+    assert.equal(off.settings.preferences.preferDryRoads, false);
+    const legacy = JSON.stringify(off, (key, value) =>
+      key === 'preferDryRoads' ? undefined : value,
+    );
+    const db = await h.runtime.getD1Database('ROUTES_DB');
+    await db
+      .prepare('UPDATE users SET user_json = ? WHERE id = ?')
+      .bind(legacy, saved.id)
+      .run();
+    assert.deepEqual(await readUser(await h.send('/users/me')), off);
+    assert.equal(h.requests.length, 0);
+  },
+);

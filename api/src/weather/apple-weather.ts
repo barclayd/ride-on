@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { haversineKm } from '../geo.ts';
 import { skyConditions } from './conditions.ts';
 import type {
+  Coordinate,
   ForecastDescriptor,
   ForecastProvider,
   ForecastRequest,
@@ -12,6 +13,7 @@ import type {
   ProviderIssue,
   RequestedLocation,
   SampleTime,
+  TimeRange,
 } from './contracts.ts';
 import {
   descriptorKey,
@@ -241,12 +243,12 @@ const convert = (
     : raw;
 };
 
-export const normaliseAppleWeather = (
+export const parseAppleHours = (
   raw: unknown,
   requested: RequestedLocation,
-  request: ForecastRequest,
+  maxLocationDistanceM: number,
   retrievedAt: string,
-): LocationForecastResult => {
+) => {
   const parsed = envelope.safeParse(raw);
   if (!parsed.success)
     return unavailable(
@@ -284,14 +286,6 @@ export const normaliseAppleWeather = (
       requested,
       issue('stale-data', 'Apple Weather data has expired.'),
     );
-  if (request.freshnessBasis !== 'retrieval-time')
-    return unavailable(
-      requested,
-      issue(
-        'unknown-model-run',
-        'Apple Weather does not expose a forecast model-run time. Select retrieval-time freshness explicitly.',
-      ),
-    );
   const coordinate = {
     latitude: metadata.latitude,
     longitude: metadata.longitude,
@@ -302,7 +296,7 @@ export const normaliseAppleWeather = (
       [requested.coordinate.latitude, requested.coordinate.longitude],
       [coordinate.latitude, coordinate.longitude],
     );
-  if (distanceFromRequestedM > request.maxLocationDistanceM)
+  if (distanceFromRequestedM > maxLocationDistanceM)
     return unavailable(
       requested,
       issue(
@@ -325,6 +319,37 @@ export const normaliseAppleWeather = (
         'Apple Weather returned duplicate or non-hourly forecast times.',
       ),
     );
+  return {
+    status: 'valid' as const,
+    rows,
+    metadata,
+    coordinate,
+    distanceFromRequestedM,
+  };
+};
+
+export const normaliseAppleWeather = (
+  raw: unknown,
+  requested: RequestedLocation,
+  request: ForecastRequest,
+  retrievedAt: string,
+): LocationForecastResult => {
+  if (request.freshnessBasis !== 'retrieval-time')
+    return unavailable(
+      requested,
+      issue(
+        'unknown-model-run',
+        'Apple Weather does not expose a forecast model-run time. Select retrieval-time freshness explicitly.',
+      ),
+    );
+  const parsed = parseAppleHours(
+    raw,
+    requested,
+    request.maxLocationDistanceM,
+    retrievedAt,
+  );
+  if (parsed.status !== 'valid') return parsed;
+  const { rows, metadata, coordinate, distanceFromRequestedM } = parsed;
   const issues: ProviderIssue[] = [
     issue(
       'unknown-model-run',
@@ -448,6 +473,55 @@ export const normaliseAppleWeather = (
   };
 };
 
+export const signAppleWeather = async (
+  credentials: z.infer<typeof configSchema>,
+  now: Date,
+) => {
+  const key = await importPKCS8(credentials.privateKey, 'ES256');
+  const issued = Math.floor(now.getTime() / 1000);
+  return new SignJWT({})
+    .setProtectedHeader({
+      alg: 'ES256',
+      kid: credentials.keyId,
+      id: `${credentials.teamId}.${credentials.serviceId}`,
+    })
+    .setIssuer(credentials.teamId)
+    .setSubject(credentials.serviceId)
+    .setIssuedAt(issued)
+    .setExpirationTime(issued + 900)
+    .sign(key);
+};
+
+export const requestAppleHours = (
+  point: Coordinate,
+  range: TimeRange,
+  token: string,
+  signal: AbortSignal,
+  transport: (url: string, init: RequestInit) => Promise<Response> = fetch,
+) => {
+  const url = new URL(
+    `${ORIGIN}/api/v1/weather/en/${point.latitude}/${point.longitude}`,
+  );
+  url.searchParams.set('dataSets', 'forecastHourly');
+  url.searchParams.set('timezone', 'UTC');
+  url.searchParams.set(
+    'hourlyStart',
+    new Date(Math.floor(Date.parse(range.start) / HOUR) * HOUR).toISOString(),
+  );
+  url.searchParams.set(
+    'hourlyEnd',
+    new Date(Math.ceil(Date.parse(range.end) / HOUR) * HOUR).toISOString(),
+  );
+  return transport(url.href, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+    signal,
+    redirect: 'manual',
+  });
+};
+
 export const createAppleWeather = (
   options: Readonly<{
     config: string | undefined;
@@ -517,19 +591,7 @@ export const createAppleWeather = (
         );
       let token: string;
       try {
-        const key = await importPKCS8(credentials.privateKey, 'ES256');
-        const issued = Math.floor(now().getTime() / 1000);
-        token = await new SignJWT({})
-          .setProtectedHeader({
-            alg: 'ES256',
-            kid: credentials.keyId,
-            id: `${credentials.teamId}.${credentials.serviceId}`,
-          })
-          .setIssuer(credentials.teamId)
-          .setSubject(credentials.serviceId)
-          .setIssuedAt(issued)
-          .setExpirationTime(issued + 900)
-          .sign(key);
+        token = await signAppleWeather(credentials, now());
       } catch {
         return fail(
           issue(
@@ -562,31 +624,13 @@ export const createAppleWeather = (
           const combined = AbortSignal.any([signal, timeout]);
           try {
             if (!problem) {
-              const url = new URL(
-                `${ORIGIN}/api/v1/weather/en/${first.coordinate.latitude}/${first.coordinate.longitude}`,
+              const response = await requestAppleHours(
+                first.coordinate,
+                request.range,
+                token,
+                combined,
+                transport,
               );
-              url.searchParams.set('dataSets', 'forecastHourly');
-              url.searchParams.set('timezone', 'UTC');
-              url.searchParams.set(
-                'hourlyStart',
-                new Date(
-                  Math.floor(Date.parse(request.range.start) / HOUR) * HOUR,
-                ).toISOString(),
-              );
-              url.searchParams.set(
-                'hourlyEnd',
-                new Date(
-                  Math.ceil(Date.parse(request.range.end) / HOUR) * HOUR,
-                ).toISOString(),
-              );
-              const response = await transport(url.href, {
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                  Accept: 'application/json',
-                },
-                signal: combined,
-                redirect: 'manual',
-              });
               if (!response.ok) {
                 if (response.status === 401 || response.status === 403)
                   problem = issue(

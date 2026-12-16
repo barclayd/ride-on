@@ -3,14 +3,22 @@ import { z } from 'zod';
 import { agentApiRoutes } from './agents/routes.ts';
 import { readBoundedBody } from './body.ts';
 import { AppError } from './errors.ts';
-import { assessGround, assessmentWindowError } from './ground/assessment.ts';
+import {
+  assessGround,
+  assessmentWindowError,
+  finishTime,
+  MAX_ASSESSMENT_SECTIONS,
+} from './ground/assessment.ts';
 import { createGroundCache } from './ground/cache.ts';
 import {
   assessmentRequestSchema,
   requestSchema as groundRequestSchema,
+  HOUR,
+  hourFloor,
 } from './ground/contracts.ts';
 import { openMeteoGroundProvider } from './ground/open-meteo.ts';
 import { collectGroundEvidence } from './ground/service.ts';
+import { ridingSections } from './ground/spatial.ts';
 import { libraryRoutes } from './http/library.ts';
 import { createRouter, registerRoute } from './http/routes.ts';
 import { resolveAccess } from './identity/access.ts';
@@ -54,6 +62,7 @@ import { readJsonBody, validateInput } from './request.ts';
 import { experienceRoutes } from './rides/experience-routes.ts';
 import { recordRecommendation } from './rides/recommendation-snapshot.ts';
 import { rideRoutes } from './rides/routes.ts';
+import { prepareRoads } from './roads/assessment.ts';
 import { importGpx } from './routes/gpx.ts';
 import { importSourceRoute } from './routes/import.ts';
 import {
@@ -95,7 +104,7 @@ import {
   putPause,
   readPause,
 } from './users/pause.ts';
-import type { ForecastCache } from './weather/cache.ts';
+import { type ForecastCache, forecastCache } from './weather/cache.ts';
 import { weatherProviderIdForPolicy } from './weather/choices.ts';
 import type { ForecastProvider } from './weather/contracts.ts';
 import { describeWeatherProviders } from './weather/providers.ts';
@@ -186,7 +195,7 @@ export const createApp = (
   registerRoute(app, libraryRoutes.health, (c) =>
     c.json({
       ok: true,
-      version: '0.48.0',
+      version: '0.49.0',
       algorithmVersion: ALGORITHM_VERSION,
       revision: c.env.CF_VERSION_METADATA?.tag || null,
     }),
@@ -602,6 +611,63 @@ export const createApp = (
         'The route changed during enrichment.',
       );
     return c.json({ outcome: 'updated', route: storedRouteSummary(record) });
+  });
+  app.post('/recommendations/road-conditions', async (c) => {
+    const input = await readJsonBody(c, assessmentRequestSchema);
+    const owner = c.get('ownerId');
+    const routes = await store(c.env).getMany(owner, input.routeIds);
+    if (routes.length !== input.routeIds.length)
+      throw new AppError(
+        404,
+        'ROUTE_NOT_FOUND',
+        'One or more routes were not found.',
+      );
+    const averageSpeedKph =
+      input.averageSpeedKph ??
+      (await users(c.env).get(owner))?.settings.riding.averageSpeedKph ??
+      defaultSettings.riding.averageSpeedKph;
+    const departure = Date.parse(input.departureAt);
+    const startedAt = now().getTime();
+    const latestArrival = Math.max(
+      ...routes.map((route) => finishTime(route, departure, averageSpeedKph)),
+    );
+    if (
+      departure < startedAt ||
+      latestArrival > hourFloor(startedAt) + 240 * HOUR
+    )
+      throw new AppError(
+        400,
+        'BAD_REQUEST',
+        'Choose a future ride finishing within the ten-day forecast window.',
+      );
+    if (
+      routes.reduce((count, route) => count + ridingSections(route).length, 0) >
+      MAX_ASSESSMENT_SECTIONS
+    )
+      throw new AppError(
+        400,
+        'BAD_REQUEST',
+        'This assessment exceeds 12000 sections. Request fewer routes.',
+      );
+    const roads = await prepareRoads(routes, averageSpeedKph, {
+      config: c.env.APPLE_WEATHER_CONFIG_JSON,
+      cache: dependencies.cache ?? forecastCache(c.env),
+      db: c.env.ROUTES_DB,
+      signal: c.req.raw.signal,
+      now,
+      startedAt,
+      latestArrival,
+    });
+    return c.json({
+      issuedAt: new Date(startedAt).toISOString(),
+      departureAt: input.departureAt,
+      averageSpeedKph,
+      routes: routes.map((route) => ({
+        routeId: route.id,
+        sourceHash: route.sourceHash,
+        ...roads.details(route.id, input.departureAt),
+      })),
+    });
   });
   app.post('/recommendations/next-windows', async (c) => {
     const raw = await readJsonBody(c, nextWindowsSchema);

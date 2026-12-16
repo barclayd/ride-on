@@ -4,7 +4,7 @@ import type { Route } from '../routes/model.ts';
 import { selectionSchema } from '../routes/selection.ts';
 import { ALGORITHM_VERSION } from './engine.ts';
 import { fingerprint } from './fingerprint.ts';
-import type { RecommendationInput } from './input.ts';
+import { type RecommendationInput, scoringPreferences } from './input.ts';
 import { datesBetween, type planningDaysSchema } from './planning.ts';
 import type { DailyResult } from './presentation.ts';
 
@@ -255,7 +255,7 @@ export const rememberScoreChanges = async (
                 weatherLocations: route.weatherLocations,
               },
               timeZone: input.timeZone,
-              preferences: input.preferences,
+              preferences: scoringPreferences(input.preferences),
               riding: input.riding,
               weather: input.weather,
               forecast: input.forecast,

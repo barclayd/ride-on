@@ -3,7 +3,7 @@ import { climateSource } from '../climate/seasonal.ts';
 import type { Route } from '../routes/model.ts';
 import { ALGORITHM_VERSION } from './engine.ts';
 import { fingerprint } from './fingerprint.ts';
-import type { RecommendationInput } from './input.ts';
+import { type RecommendationInput, scoringPreferences } from './input.ts';
 import type { DailyResult } from './presentation.ts';
 
 export type PreviousScore = { score: number; generatedAt: string };
@@ -124,7 +124,7 @@ export const attachPreviousScores = async (
                 .toString(),
               date: input.date,
               timeZone: input.timeZone,
-              preferences: input.preferences,
+              preferences: scoringPreferences(input.preferences),
               riding: input.riding,
               weather: input.weather,
               forecast: input.forecast,

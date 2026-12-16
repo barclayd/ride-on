@@ -77,6 +77,7 @@ const minimumStandards = z.strictObject({
 });
 export const preferencesSchema = z
   .strictObject({
+    preferDryRoads: z.boolean().default(false),
     temperature: temperature.extend({
       coldSensitivity: temperature.shape.coldSensitivity.default('standard'),
       seasonalTolerance: temperature.shape.seasonalTolerance.default('none'),
@@ -107,6 +108,7 @@ export const preferencesSchema = z
     },
   );
 const preferenceOverrides = z.strictObject({
+  preferDryRoads: z.boolean().optional(),
   temperature: temperature.partial().optional(),
   wind: wind.partial().optional(),
   sunshine: sunshine.partial().optional(),
@@ -195,6 +197,7 @@ export const defaultSettings: Settings = {
   timeZone: 'Europe/London',
   riding: { averageSpeedKph: 20, departureStepMinutes: 30 },
   preferences: {
+    preferDryRoads: false,
     temperature: {
       comfortMinC: 16,
       comfortMaxC: 24,
@@ -314,6 +317,8 @@ export const mergeSettings = (
     forecast: { ...base.forecast, ...provider?.forecast, ...patch.forecast },
     weather: provider?.weather ?? patch.weather ?? base.weather,
     preferences: {
+      preferDryRoads:
+        preferences?.preferDryRoads ?? base.preferences.preferDryRoads,
       temperature: {
         ...base.preferences.temperature,
         ...preferences?.temperature,
@@ -453,3 +458,10 @@ export const resolveMinimumTemperature = (input: RecommendationInput) => {
           : `unresolved-month:${month}`,
   };
 };
+
+// The experimental road estimate is display-only. Preserve existing score
+// comparisons when a rider changes the switch or reads a pre-trial profile.
+export const scoringPreferences = ({
+  preferDryRoads: _trial,
+  ...preferences
+}: Preferences) => preferences;

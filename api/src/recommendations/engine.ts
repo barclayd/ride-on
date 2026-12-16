@@ -5,6 +5,7 @@ import {
 } from '../climate/seasonal.ts';
 import { haversineKm } from '../geo.ts';
 import { type HistoryAssessment, prepareHistory } from '../rides/overlap.ts';
+import type { RoadLookup } from '../roads/assessment.ts';
 import type { Route } from '../routes/model.ts';
 import { type RouteOutline, routeOutline } from '../routes/outline.ts';
 import { skyConditions } from '../weather/conditions.ts';
@@ -859,6 +860,7 @@ export const recommendRides = (
   ),
   exactDepartures?: ReadonlyMap<string, number>,
   outlines?: ReadonlyMap<string, RouteOutline | null>,
+  roads?: RoadLookup,
 ) => {
   const forecasts = new Map(
     results.map((result) => [
@@ -953,6 +955,17 @@ export const recommendRides = (
       )
       .sort(orderDepartures);
     const assessed = climbing.status === 'unknown' ? [] : weatherAssessed;
+    const drierCandidates = roads
+      ? assessed
+          .filter(
+            (c) =>
+              (c.standards.status === 'meets' ||
+                c.standards.status === 'not_configured') &&
+              c.conditions.maximumPrecipitationRateMmH < 0.1,
+          )
+          .map((c) => c.departureAt)
+          .sort()
+      : [];
     // Only materialize section arrays for returned departures. Keeping up to
     // 1,000 sections for every searched slot would inflate multi-route memory.
     // The same prepared observations and pure assessment supply this display pass.
@@ -974,6 +987,16 @@ export const recommendRides = (
       );
       return {
         ...candidate,
+        ...(roads && input.preferences.preferDryRoads
+          ? {
+              roadConditions: roads(
+                route.id,
+                candidate.departureAt,
+                climbing.status === 'unknown' ? null : candidate.score,
+                drierCandidates,
+              ),
+            }
+          : {}),
         temperatureAlongRide: temperatureAlongRideFor(
           route,
           Date.parse(candidate.departureAt),

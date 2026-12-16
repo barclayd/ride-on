@@ -84,6 +84,7 @@
     "POST /ground-evidence",
     "POST /recommendations",
     "POST /recommendations/next-windows",
+    "POST /recommendations/road-conditions",
     "POST /rides",
     "POST /rides/summaries",
     "POST /tracked-rides",
