@@ -11,7 +11,7 @@ export const cellFor = (point: Coordinate): Cell => {
     longitude: (x + 0.5) / 20 - 180,
   };
 };
-export const routeExposure = (route: Route, mergeAdjacent = true) => {
+export const ridingSections = (route: Route) => {
   const evidence =
     route.surface?.sourceHash === route.sourceHash ? route.surface : null;
   const intervals: { fromM: number; toM: number; surface: string }[] = [];
@@ -19,18 +19,16 @@ export const routeExposure = (route: Route, mergeAdjacent = true) => {
   for (const section of evidence?.sections ?? []) {
     if (section.fromM > end)
       intervals.push({ fromM: end, toM: section.fromM, surface: 'unknown' });
-    if (!['paved', 'non-cycling'].includes(section.surface))
-      intervals.push(section);
+    if (section.surface !== 'non-cycling') intervals.push(section);
     end = section.toM;
   }
   if (end < route.distanceM)
     intervals.push({ fromM: end, toM: route.distanceM, surface: 'unknown' });
-  const cells = new Map<string, Cell>();
-  const sections: {
+  const segments: {
     fromM: number;
     toM: number;
     surface: string;
-    cellId: string;
+    coordinate: Coordinate;
   }[] = [];
   let index = 0;
   for (const leg of route.legs) {
@@ -45,19 +43,39 @@ export const routeExposure = (route: Route, mergeAdjacent = true) => {
       const fromM = Math.max(part.fromM, leg.fromM);
       const toM = Math.min(part.toM, leg.toM);
       if (toM <= fromM) continue;
-      const cell = cellFor(leg.coordinate);
-      cells.set(cell.id, cell);
-      const previous = sections.at(-1);
-      if (
-        mergeAdjacent &&
-        previous?.cellId === cell.id &&
-        previous.surface === part.surface &&
-        previous.toM === fromM
-      )
-        previous.toM = toM;
-      else
-        sections.push({ fromM, toM, surface: part.surface, cellId: cell.id });
+      segments.push({
+        fromM,
+        toM,
+        surface: part.surface,
+        coordinate: leg.coordinate,
+      });
     }
+  }
+  return segments;
+};
+
+export const routeExposure = (route: Route, mergeAdjacent = true) => {
+  const cells = new Map<string, Cell>();
+  const sections: {
+    fromM: number;
+    toM: number;
+    surface: string;
+    cellId: string;
+  }[] = [];
+  for (const part of ridingSections(route)) {
+    if (part.surface === 'paved') continue;
+    const { fromM, toM } = part;
+    const cell = cellFor(part.coordinate);
+    cells.set(cell.id, cell);
+    const previous = sections.at(-1);
+    if (
+      mergeAdjacent &&
+      previous?.cellId === cell.id &&
+      previous.surface === part.surface &&
+      previous.toM === fromM
+    )
+      previous.toM = toM;
+    else sections.push({ fromM, toM, surface: part.surface, cellId: cell.id });
   }
   return {
     routeId: route.id,
