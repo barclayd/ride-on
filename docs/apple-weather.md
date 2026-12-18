@@ -9,7 +9,7 @@ existing Met Office samples and the reviewed calibration are unchanged.
 From v0.10.0, [multi-day planning](planning-api.md) reuses horizon snapshots across
 selected dates/windows and returns deduplicated attribution and retrieval bounds.
 
-API v0.49.0 adds an optional [dry roads trial](dry-roads.md#weather-costs-and-storage) with separate hourly requests, cache expiry and usage limits. The provider settings below govern the primary ride forecast.
+API v0.50.0 applies deductions in the optional [dry roads trial](dry-roads.md#weather-costs-and-storage) with separate hourly requests, cache expiry and usage limits. The provider settings below govern the primary ride forecast.
 
 ## Defaults and selection
 

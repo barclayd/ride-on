@@ -13,7 +13,7 @@ Read `../docs/planning-api.md` for multi-day searches, presets and coverage.
 Read `../docs/extension-api-brief-v3.md` for planned snapshots, next-window suggestions and route-history summaries.
 Read `../docs/extension-api-brief-v4.md` for condition-chip summaries and saved display units (implemented in v0.15.0).
 Read `../docs/api.md#persistent-score-changes-v0360` for per-plan shortlist score-change badges: Dan chose one rounded point, separate plans and retained badges on quiet rebases. Keep them independent of `previous` and monitoring.
-Read `../docs/ground-assessment-api.md` and `../docs/ground-calibration.md` for the opt-in, uncalibrated wetness model. Do not enable score penalties before calibration.
+Read `../docs/ground-assessment-api.md` and `../docs/ground-calibration.md` for the opt-in, uncalibrated wetness model. Keep ground firmness penalties disabled pending calibration. The separate Apple Weather spray trial below has explicit opt-in approval.
 Read `../docs/ground-evidence-api.md` for the opt-in ground evidence diagnostic and non-commercial prototype limits. It does not affect scoring.
 Read `../docs/weather-providers.md` for verified weather mappings and provider rules.
 Read `../docs/weather-provider-choices.md` for the public Apple Weather / Met Office choice; product IDs remain internal presets and legacy API inputs.
@@ -62,7 +62,7 @@ bun run lint:fix
 - `src/rides/`: owner-scoped history, immutable geometry, idempotent logging and bounded overlap assessment.
 - `src/recommendations/`: strict preference resolution, daylight/time-window planning and pure scoring.
 - `src/users/`: owner-bound saved settings, schema versions and atomic optimistic updates.
-- `src/roads/` estimates residual spray with Apple Weather. Read `../docs/dry-roads.md`. Trial deductions stay separate from live scores.
+- `src/roads/` estimates residual spray with Apple Weather. Read `../docs/dry-roads.md`. Apply trial deductions only for opted-in riders with complete cycling coverage and a combined score. Preserve the unadjusted score.
 - `src/ground/`: independent, experimental rainfall/drying evidence, shared D1 cache and bounded public-provider diagnostics. Recommendations share surface helpers only.
 - `src/weather/`: generic contracts, Apple Weather and Met Office adapters, provider presets, source policy and KV-compatible cache.
 - `src/monitoring/`: scheduled tracked-ride checks, alert policy, owner-scoped device registration and durable APNs/Web Push delivery. See `../docs/ride-monitoring.md`; Chrome and the Safari companion are integrated; full-app notification integration follows separately.

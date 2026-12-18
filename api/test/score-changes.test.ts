@@ -273,3 +273,21 @@ test('scoring context rebases for inputs and slots, not midnight, display units,
     ),
   ).toEqual(new Map());
 });
+
+test('a previous badge cannot follow a change of dry road scoring basis', () => {
+  const change = { from: 89, to: 90, by: 1, changedAt: now.toISOString() };
+  for (const [from, to] of [
+    ['legacy', 'adjusted:1'],
+    ['adjusted:1', 'fallback:2'],
+    ['fallback:2', 'off:3'],
+    ['off:3', 'adjusted:4'],
+  ] as const) {
+    expect(
+      nextScoreChange(
+        { reference: 90, change, contextKey: from },
+        { ...entry, contextKey: to, score: 80 },
+        now,
+      ),
+    ).toEqual({ reference: 80, change: null });
+  }
+});

@@ -9,7 +9,7 @@ import {
 } from './weather.ts';
 
 export const ROAD_MODEL = 'road-spray-experimental-v1';
-type Condition = 'dry' | 'damp' | 'wet' | 'unknown';
+export type Condition = 'dry' | 'damp' | 'wet' | 'unknown';
 type Reading = {
   condition: Condition;
   reason?: string;
@@ -129,7 +129,7 @@ export const roadTimeline = (
               : undefined,
     });
   }
-  return (surface: string, arrival: number): Reading => {
+  const read = (surface: string, arrival: number): Reading => {
     const cutoff = hourFloor(arrival);
     const state = snapshots.get(cutoff);
     if (!state) return unknown('outside-coverage');
@@ -170,6 +170,12 @@ export const roadTimeline = (
         : {}),
     };
   };
+  return Object.assign(read, {
+    rainAt: (start: number) => {
+      const hour = weather.hours.get(start);
+      return hour && !wintry(hour) ? hour.precipitationAmount : 0;
+    },
+  });
 };
 
 export type RoadTimeline = ReturnType<typeof roadTimeline>;

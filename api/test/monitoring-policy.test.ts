@@ -10,6 +10,7 @@ import {
   summaryAt,
 } from '../src/monitoring/policy.ts';
 import { allAlertTriggers } from '../src/tracking/alerts.ts';
+import { compareTracking } from '../src/tracking/comparison.ts';
 import type { Snapshot } from '../src/tracking/model.ts';
 import { trackingSnapshot } from './fixtures/tracking.ts';
 
@@ -532,4 +533,40 @@ test('warning copy names the ride, local rain time and the rider temperature uni
   expect(body('F')).toContain(
     'Hilly Loop will feel colder than 50°F (down to 43°F)',
   );
+});
+
+test('dry road opt-in and missing evidence quietly change score references while genuine adjusted changes alert', async () => {
+  const original = await trackingSnapshot();
+  const current = structuredClone(original);
+  const input = must(current.context.inputs[0]);
+  input.preferences.preferDryRoads = true;
+  const ride = current.pick.candidate;
+  const changeRoads = (penalty: number | null) => {
+    ride.score = 80 - (penalty ?? 0);
+    ride.roadConditions = {
+      scoringApplied: penalty !== null,
+      unadjustedScore: 80,
+      appliedPenaltyPoints: penalty ?? 0,
+    } as NonNullable<typeof ride.roadConditions>;
+  };
+  changeRoads(10);
+  const on = await check(await initialState(original, at), current);
+  expect(on.alert).toBeNull();
+  expect(on.state.reference.score).toBe(70);
+  expect(compareTracking(original, current).scoreDeltaFromBaseline).toBe(0);
+  const off = await check(on.state, original);
+  expect(off.alert).toBeNull();
+  expect(off.state.reference.score).toBe(80);
+  changeRoads(null);
+  const missing = await check(on.state, current);
+  expect(missing.alert).toBeNull();
+  expect(missing.state.reference.score).toBe(80);
+  changeRoads(10);
+  const back = await check(missing.state, current);
+  expect(back.alert).toBeNull();
+  changeRoads(3);
+  const drier = await check(back.state, current);
+  expect(drier.alert?.reasons).toEqual(['score_improved']);
+  expect(drier.alert?.scoreDelta).toBe(7);
+  expect(drier.alert?.score).toBe(77);
 });

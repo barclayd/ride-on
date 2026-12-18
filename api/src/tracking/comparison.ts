@@ -6,7 +6,16 @@ const equal = (a: unknown, b: unknown) =>
 export const compareTracking = (baseline: Snapshot, latest: Snapshot) => {
   const before = baseline.pick.candidate;
   const after = latest.pick.candidate;
-  const delta = Math.round((after.score - before.score) * 1000) / 1000;
+  // Preserve the immutable accepted snapshot. If only one score includes
+  // the trial, compare both departures on their original comfort basis.
+  const comparable =
+    !!before.roadConditions?.scoringApplied ===
+    !!after.roadConditions?.scoringApplied;
+  const scoreFor = (candidate: typeof before) =>
+    comparable
+      ? candidate.score
+      : (candidate.roadConditions?.unadjustedScore ?? candidate.score);
+  const delta = Math.round((scoreFor(after) - scoreFor(before)) * 1000) / 1000;
   const original = baseline.context.best;
   const searched = latest.context.best;
   const best =

@@ -1,6 +1,8 @@
 # Ride On API MVP
 
-API v0.49.0 adds [Prefer dry roads](dry-roads.md), an optional Apple Weather estimate of residual spray at each departure. Trial deductions are shown separately. Live scoring stays at `comfort-v0.19`.
+API v0.50.0 applies [Prefer dry roads](dry-roads.md) deductions before ranking for riders who opt in. `comfort-v0.20` preserves the original score if any cycling section is unknown. The API returns merged stretches, recent rain timing and the original score for calibration.
+
+API v0.49.0 introduced [Prefer dry roads](dry-roads.md) as a display-only estimate using Apple Weather.
 
 API v0.48.0 adds the `get_route_file` [agent operation](agent-api.md) and MCP tool (`routes:read`): a saved route's simplified track as GPX, without elevation. Scoring is unchanged.
 
@@ -1163,9 +1165,12 @@ field or create additional plans.
 Changes to effective preferences, speed, departure step, timezone, algorithm,
 scoring route facts, applicable climate version, ride-history context, provider,
 product/source policy, forecast representation or the assessed departure set
-quietly replace the reference. They **keep the last badge and its timestamp**.
+quietly replace the reference. They normally keep the last badge and its timestamp.
 This includes slots passing and days rolling. Local midnight alone does not reset
 anything. Display units and route names do not rebase the reference.
+
+From v0.50.0, switching between dry roads off, adjusted and incomplete coverage
+clears the old badge so an incompatible score change cannot be shown.
 
 Because a quiet rebase retains a historical badge, its `to` may differ from the
 current rounded score by more than one point. The brief's proposed one-point

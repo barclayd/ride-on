@@ -233,3 +233,75 @@ test('share one bounded, order-independent sample plan, reserving history for po
     expect(parts.some((p) => !p.cellId)).toBe(true);
   }
 });
+
+test('merge adjacent cycling stretches of equal condition across surfaces but never across transport', () => {
+  const cells = new Map([
+    ['wet', timeline(evidence({ [-1]: rain(1) }))],
+    ['dry', timeline(evidence())],
+  ]);
+  const { summary } = assessRoads(
+    [
+      { fromM: 0, toM: 300, cellId: 'wet', surface: 'paved' },
+      { fromM: 300, toM: 400, cellId: 'wet', surface: 'gravel' },
+      { fromM: 500, toM: 600, cellId: 'wet', surface: 'paved' },
+      { fromM: 600, toM: 800, cellId: 'dry', surface: 'paved' },
+      { fromM: 800, toM: 1000, cellId: null, surface: 'paved' },
+    ],
+    cells,
+    base,
+    20,
+  );
+  expect(summary.stretches).toEqual([
+    { fromM: 0, toM: 400, condition: 'wet' },
+    { fromM: 500, toM: 600, condition: 'wet' },
+    { fromM: 600, toM: 800, condition: 'dry' },
+    { fromM: 800, toM: 1000, condition: 'unknown' },
+  ]);
+  expect(summary.stretchesTruncated).toBe(false);
+  expect(summary.proposedPenaltyPoints).toBeNull();
+  const long = assessRoads(
+    Array.from({ length: 150 }, (_, i) => ({
+      fromM: i * 100,
+      toM: i * 100 + (i === 149 ? 100 : 90),
+      surface: 'paved',
+      cellId: i % 2 ? 'dry' : 'wet',
+    })),
+    cells,
+    base,
+    20,
+  ).summary;
+  expect(long.stretches).toHaveLength(128);
+  expect(long.stretchesTruncated).toBe(true);
+  expect(long.stretches.at(-1)?.toM).toBe(15000);
+  expect(long.cyclingM).toBe(13510);
+  expect(long.distanceM.wet).toBe(6750);
+});
+
+test('use only the last consecutive rain event before departure, weighted by assessed cycling distance', () => {
+  const parts = [
+    { fromM: 0, toM: 5000, cellId: 'a', surface: 'paved' },
+    { fromM: 5000, toM: 20000, cellId: 'b', surface: 'paved' },
+    { fromM: 20000, toM: 25000, cellId: null, surface: 'unknown' },
+  ];
+  const cells = new Map([
+    ['a', timeline(evidence({ [-8]: rain(12), [-4]: rain(2), [-3]: rain(2) }))],
+    ['b', timeline(evidence({ [-3]: rain(8), 0: rain(7) }))],
+  ]);
+  const { summary } = assessRoads(parts, cells, base + HOUR / 2, 10);
+  expect(summary.lastRainEndedAt).toBe(iso(-2));
+  expect(summary.lastRainEventMm).toBe(7);
+  expect(summary.meanRainLast24hMm).toBe(15.25);
+  const onlyA = (hour: number) =>
+    assessRoads(
+      parts.slice(0, 1),
+      new Map([['a', timeline(evidence({ [hour]: rain(4) }))]]),
+      base,
+      20,
+    ).summary;
+  expect(onlyA(-72).lastRainEndedAt).toBe(iso(-71));
+  expect(onlyA(-73).lastRainEndedAt).toBeNull();
+  expect(onlyA(-73).lastRainEventMm).toBeNull();
+  expect(
+    assessRoads(parts, new Map(), base, 20).summary.lastRainEndedAt,
+  ).toBeNull();
+});
