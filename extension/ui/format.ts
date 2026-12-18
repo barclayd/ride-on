@@ -538,6 +538,7 @@ export type Card = {
   routeId: string;
   name: string;
   km: number;
+  metres: number; // unrounded, the scale for stretches along the route
   state: CardState;
   flag: 'Best pick' | 'Best available' | null;
   chip: string; // the Journeys row chip
@@ -598,6 +599,7 @@ export const buildResults = (
       routeId: id,
       name: r?.routeName ?? route?.name ?? 'Route',
       km: Math.round(r?.distanceKm ?? (route?.distanceM ?? 0) / 1000),
+      metres: r?.distanceKm ? r.distanceKm * 1000 : (route?.distanceM ?? 0),
       flag: null,
       when: null,
       duration: null,
@@ -943,6 +945,7 @@ export const applyPatch = (
     recentRides: patch.recentRides
       ? ({ ...p.recentRides, ...patch.recentRides } as RecentRides)
       : p.recentRides,
+    preferDryRoads: patch.preferDryRoads ?? p.preferDryRoads,
   };
 };
 

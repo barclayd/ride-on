@@ -94,6 +94,8 @@ let capabilities: Record<string, unknown> | undefined; // GET /tracked-rides' ca
 let betterScore: number | null;
 let pinnedUnavailable: boolean;
 let pauseDown: boolean; // pause writes fail
+let recHold: Promise<void> | null; // /recommendations waits for this
+let dryHours: boolean; // no drizzle in the second hour: the rain chip stays green
 
 const reset = () => {
   calls = [];
@@ -109,6 +111,8 @@ const reset = () => {
   changes = {};
   freshFor = 3;
   pauseDown = false;
+  recHold = null;
+  dryHours = false;
   user = {
     id: 'u1',
     version: 1,
@@ -226,6 +230,27 @@ const ride = (
   };
 };
 // Yesterday 08:00–14:00, Hilly Loop at 08:00 London (07:00Z in summer time).
+// docs/dry-roads.md: surface water on the first 26.5 km of 51 km, transport legs left out.
+const ROADS = {
+  status: 'estimated',
+  condition: 'wet',
+  confidence: 'low',
+  cyclingM: 51_000,
+  distanceM: { dry: 24_500, damp: 6_500, wet: 20_000, unknown: 0 },
+  stretches: [
+    { fromM: 0, toM: 20_000, condition: 'wet' },
+    { fromM: 20_000, toM: 26_500, condition: 'damp' },
+    { fromM: 26_500, toM: 51_000, condition: 'dry' },
+  ],
+  stretchesTruncated: false,
+  meanRainLast24hMm: 4.2,
+  unadjustedScore: 90,
+  scoringApplied: true,
+  appliedPenaltyPoints: 6,
+  proposedPenaltyPoints: 6,
+  proposedScore: 84,
+  nextDrierDeparture: null,
+};
 const PLAN = {
   departureAt: `${day(-1)}T07:00:00.000Z`,
   finishAt: `${day(-1)}T08:46:00.000Z`,
@@ -324,8 +349,8 @@ const best = (date: string, i: number, score: number) => ({
       ...CONDITIONS,
       distanceKm: 25,
       // Dry, then drizzle possible (handoff v7, 25b).
-      maximumPrecipitationProbability: [0.05, 0.45][h],
-      maximumPrecipitationAmountMm: [0, 0.6][h],
+      maximumPrecipitationProbability: dryHours ? 0.05 : [0.05, 0.45][h],
+      maximumPrecipitationAmountMm: dryHours ? 0 : [0, 0.6][h],
       // Missing symbols in the second hour keep its known sunny share.
       skyConditionDistanceFractions:
         sunshineUncertain && h === 1
@@ -557,6 +582,11 @@ const recommendations = (body: any) => {
           verdict: { status: 'meets', code: 'meets' },
           ...fixed(routeId, i),
         }))
+        .map((r) =>
+          user.settings.preferences.preferDryRoads && r.best
+            ? { ...r, best: { ...r.best, roadConditions: ROADS } }
+            : r,
+        )
         .sort((a, b) => (b.best?.score ?? -1) - (a.best?.score ?? -1))
     : [];
   return {
@@ -822,6 +852,7 @@ base.beforeAll(async () => {
     for await (const chunk of req) raw += chunk;
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const body = raw ? JSON.parse(raw) : undefined;
+    if (url.pathname === '/recommendations' && recHold) await recHold;
     calls.push({
       method: req.method ?? 'GET',
       path: url.pathname,
@@ -1657,6 +1688,141 @@ test('a scored ride explains uncertain sunshine in the popup and on Journeys', a
     'Cloud~20%',
     'Data unavailable~40%',
   ]);
+});
+
+test('prefer dry roads saves, dims the rides until they re-rank, then shows surface water', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  dryHours = true;
+  await signIn(worker);
+  const page = await openPopup(context, extensionId);
+  const card = page.locator('.ro-ride').first();
+  await expect(card).toContainText('Hilly Loop');
+  const chip = card.locator('.ro-rain-chip button');
+  await expect(chip).toHaveText('Dry');
+  await expect(chip).toHaveAccessibleName('Dry. Show rain along the ride');
+
+  await page.getByRole('tab', { name: 'Preferences' }).click();
+  const dry = page.getByRole('switch', { name: 'Prefer dry roads' });
+  await expect(dry).toHaveAttribute('aria-checked', 'false');
+  let release = () => {};
+  recHold = new Promise((resolve) => {
+    release = resolve;
+  });
+  const before = recCalls().length;
+  await dry.click();
+  await expect(dry).toHaveAttribute('aria-checked', 'true');
+  await expectPanelFits(page);
+  await page.screenshot({
+    path: test.info().outputPath('dry-roads-switch.png'),
+  });
+  await expect
+    .poll(() => patches()[0]?.body)
+    .toEqual({
+      expectedVersion: 1,
+      settings: { preferences: { preferDryRoads: true } },
+    });
+  await expect(page.locator('.ro-sync')).toHaveText('Synced');
+
+  // The rides stay dimmed while the saved choice re-ranks them.
+  await page.getByRole('tab', { name: 'Rides' }).click();
+  await expect(page.locator('.ro-rides')).toHaveAttribute(
+    'data-updating',
+    'true',
+  );
+  await expect(page.locator('.ro-rides')).toHaveCSS('opacity', '0.45');
+  recHold = null;
+  release();
+  await expect(page.locator('.ro-rides')).not.toHaveAttribute('data-updating');
+  await expect(page.locator('.ro-rides')).toHaveCSS('opacity', '1');
+  expect(recCalls().length).toBeGreaterThan(before);
+  // The choice is saved to the profile, never sent with a search.
+  expect(JSON.stringify(recCalls().at(-1)?.body)).not.toContain(
+    'preferDryRoads',
+  );
+
+  // Version B: the rain chip says surface water lowers the score.
+  await expect(chip).toHaveText('Surface water');
+  await expect(chip).toHaveAttribute('data-warn', 'true');
+  await expect(chip).toHaveAccessibleName(
+    'Surface water. Show rain and surface water along the ride',
+  );
+  await chip.click();
+  await expect(chip).toHaveAccessibleName(
+    'Surface water. Hide rain and surface water along the ride',
+  );
+  const roads = card.locator('.ro-roads');
+  await expect(roads.locator('strong')).toHaveText(
+    'Surface water for the first 25 km',
+  );
+  await expect(roads.locator('p')).toHaveText(
+    'After 4 mm of rain in the last day.',
+  );
+  await expect(roads.getByRole('img')).toHaveAccessibleName(
+    'Surface water for the first 25 km, from start to finish',
+  );
+  // One surface water run (wet and damp together), then dry: shares of 51 km.
+  expect(
+    await roads
+      .locator('.ro-roads-bar i')
+      .evaluateAll((els) =>
+        els.map((e) => [
+          e.dataset.road,
+          Number.parseFloat((e as HTMLElement).style.width).toFixed(1),
+        ]),
+      ),
+  ).toEqual([
+    ['water', '52.0'],
+    ['dry', '48.0'],
+  ]);
+  // The API's score stands: no proposed score or penalty points.
+  await expect(card.locator('.ro-meter')).toHaveText('Conditions84/100');
+  await expect(card).not.toContainText('penalty');
+  await roads.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: test.info().outputPath('dry-roads-popup.png'),
+    animations: 'disabled',
+  });
+
+  const journeys = await context.newPage();
+  await fakeCycleTravel(context);
+  await journeys.goto('https://cycle.travel/user/journeys');
+  const status = journeys.locator('.ro-updating');
+  await expect(status).toHaveText('');
+  await expect(status).toHaveAttribute('aria-live', 'polite');
+  const tile = journeys.locator('.ro-ride').first();
+  await tile.locator('.ro-rain-chip button').click();
+  await expect(tile.locator('.ro-roads strong')).toHaveText(
+    'Surface water for the first 25 km',
+  );
+  await tile.screenshot({
+    path: test.info().outputPath('dry-roads-journeys.png'),
+    animations: 'disabled',
+  });
+
+  // Turned off: Journeys says the rides are updating, then the plain rain chip, no section.
+  recHold = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.getByRole('tab', { name: 'Preferences' }).click();
+  await dry.click();
+  await expect(status).toHaveText('Updating your rides…');
+  await expect(journeys.locator('.ro-grid')).toHaveCSS('opacity', '0.45');
+  await expect
+    .poll(() => patches()[1]?.body.settings)
+    .toEqual({
+      preferences: { preferDryRoads: false },
+    });
+  recHold = null;
+  release();
+  await expect(status).toHaveText('');
+  await expect(journeys.locator('.ro-grid')).toHaveCSS('opacity', '1');
+  await page.getByRole('tab', { name: 'Rides' }).click();
+  await expect(chip).toHaveText('Dry');
+  await expect(chip).not.toHaveAttribute('data-warn', 'true');
+  await expect(card.locator('.ro-roads')).toHaveCount(0);
 });
 
 test('When tab: Days and Time visible; custom times re-query', async ({

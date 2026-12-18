@@ -875,6 +875,7 @@ const RidesTab = ({ view, onChoose }: { view: View; onChoose: () => void }) => {
         <Ranked
           cards={view.cards}
           class="ro-rides"
+          updating={view.state.updating}
           render={(card, _, medal) => (
             <RouteTile
               key={card.routeId}
@@ -1187,6 +1188,7 @@ const PrefsTab = ({ view }: { view: View }) => {
   const [monthsOpen, setMonthsOpen] = useState(false);
   if (!user) return null;
   const draft = { ...draftFrom(user.settings.preferences, local), ...edits };
+  const dryRoads = !!user.settings.preferences.preferDryRoads;
   // Not the technical settings.weather: both saved Met Office products are one choice.
   const source = user.weatherProviderId ?? '';
   const listed = view.state.providers.filter(
@@ -1365,6 +1367,24 @@ const PrefsTab = ({ view }: { view: View }) => {
               { value: 'light-ok', label: 'Prefer dry' },
             ]}
           />
+          <div class="ro-switch-row ro-dry-roads">
+            <span id="ro-dry-roads">Prefer dry roads</span>
+            <button
+              type="button"
+              class="ro-switch"
+              role="switch"
+              aria-checked={dryRoads}
+              aria-labelledby="ro-dry-roads"
+              onClick={() =>
+                send({
+                  type: 'savePreferences',
+                  preferences: { preferDryRoads: !dryRoads },
+                })
+              }
+            >
+              <span />
+            </button>
+          </div>
         </div>
       </section>
       <section class="ro-card" style={{ gap: '12px' }}>

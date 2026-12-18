@@ -42,6 +42,7 @@ export type Preferences = {
   distance: Distance | null;
   minimumStandards: MinimumStandards;
   recentRides?: RecentRides; // materialised by v0.11; absent on older responses
+  preferDryRoads?: boolean; // docs/dry-roads.md; absent reads as off
 };
 // Derived by the API from the saved weights; 'custom' when they match no preset (planning-api.md).
 export type Levels = {
@@ -104,6 +105,7 @@ export type PreferencesPatch = {
     [K in keyof MinimumStandards]?: MinimumStandards[K] | null;
   };
   recentRides?: { mode: RecentRides['mode'] }; // lookbackDays keeps the API default
+  preferDryRoads?: boolean;
 };
 export type SettingsPatch = {
   preferences?: PreferencesPatch;
@@ -221,6 +223,8 @@ export type Departure = {
   // docs/api.md, persistent score changes (v0.36.0): the last change of the overall best's score
   // for this plan. Null on the first assessment and for routes off the shortlist.
   scoreChange?: ScoreChange | null;
+  // docs/dry-roads.md: only for riders who prefer dry roads; absent before it ships.
+  roadConditions?: RoadConditions | null;
   date: string;
   departureAt: string;
   finishAt: string;
@@ -234,6 +238,16 @@ export type Departure = {
     status: 'disabled' | 'no_recent_history' | 'assessed' | 'unavailable';
     penaltyPoints: number;
   };
+};
+export type RoadCondition = 'dry' | 'damp' | 'wet' | 'unknown';
+// Not in the generated contract yet: the API's roads/assessment.ts lookup, the fields shown.
+export type RoadConditions = {
+  status: 'estimated' | 'partial' | 'unknown' | 'not-applicable';
+  cyclingM: number;
+  distanceM: Record<RoadCondition, number>;
+  stretches?: { fromM: number; toM: number; condition: RoadCondition }[];
+  meanRainLast24hMm: number | null;
+  scoringApplied: boolean;
 };
 export type ScoreChange = {
   by: number; // to - from, never zero
