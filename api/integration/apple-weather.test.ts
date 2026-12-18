@@ -534,8 +534,15 @@ const roadSummary = z.object({
   nextDrierDeparture: z
     .object({ departureAt: z.string(), wetM: z.number() })
     .nullable(),
-  scoringApplied: z.literal(false),
-  appliedPenaltyPoints: z.literal(0),
+  scoringApplied: z.boolean(),
+  appliedPenaltyPoints: z.number(),
+  unadjustedScore: z.number().nullable(),
+  stretches: z.array(
+    z.object({ fromM: z.number(), toM: z.number(), condition: z.string() }),
+  ),
+  stretchesTruncated: z.boolean(),
+  lastRainEndedAt: z.iso.datetime().nullable(),
+  lastRainEventMm: z.number().nullable(),
 });
 const rideWithRoads = z.object({
   score: z.number(),
@@ -551,7 +558,7 @@ const compareRoads = async (
     body: JSON.stringify({
       routeIds: [id],
       date: '2026-10-10',
-      riding: { window: { start: '10:00', end: '16:00' } },
+      riding: { window: { start: '10:00', end: '13:10' } },
       preferences: { preferDryRoads },
     }),
   });
@@ -571,7 +578,7 @@ const compareRoads = async (
 };
 
 integration(
-  'dry roads preserve the live winner and share one WeatherKit history across departures, details and restarts',
+  'dry roads move the best start and share one WeatherKit history across departures, details and restarts',
   async (h) => {
     const route = await upload(h);
     await createUser(h, { preferences: { preferDryRoads: true } });
@@ -588,11 +595,29 @@ integration(
     );
     const initialCalls = h.requests.length;
     const result = await compareRoads(h, route.id);
-    const roads = result.best.roadConditions;
-    assert.ok(roads);
+    const earlier = result.alternatives.find(
+      (ride) => ride.departureAt === original.best.departureAt,
+    );
+    const roads = earlier?.roadConditions;
+    assert.ok(earlier && roads);
     assert.equal(result.best.score, original.best.score);
-    assert.equal(result.best.departureAt, original.best.departureAt);
-    assert.equal(result.best.departureAt, '2026-10-10T09:00:00.000Z');
+    assert.equal(original.best.departureAt, '2026-10-10T09:00:00.000Z');
+    assert.equal(result.best.departureAt, '2026-10-10T10:00:00.000Z');
+    assert.equal(result.best.roadConditions?.condition, 'dry');
+    assert.equal(result.best.roadConditions?.scoringApplied, true);
+    assert.equal(result.best.roadConditions?.appliedPenaltyPoints, 0);
+    assert.equal(roads.unadjustedScore, original.best.score);
+    assert.equal(roads.scoringApplied, true);
+    assert.equal(roads.appliedPenaltyPoints, roads.proposedPenaltyPoints);
+    assert.equal(earlier.score, roads.proposedScore);
+    assert.ok(earlier.score < result.best.score);
+    assert.equal(roads.lastRainEndedAt, original.best.departureAt);
+    assert.equal(roads.lastRainEventMm, 0.35);
+    assert.equal(roads.stretchesTruncated, false);
+    assert.deepEqual(
+      roads.stretches.map((s) => s.condition),
+      ['wet', 'dry'],
+    );
     assert.equal(roads.status, 'estimated');
     assert.equal(roads.condition, 'wet');
     assert.ok(roads.distanceM.wet > 19000);
@@ -610,9 +635,6 @@ integration(
       '2026-10-10T09:30:00.000Z',
     );
     assert.ok(roads.nextDrierDeparture.wetM < roads.distanceM.wet);
-    assert.ok(
-      result.alternatives.some((r) => r.roadConditions?.condition === 'dry'),
-    );
     assert.equal(roads.source.refreshAt, '2026-10-09T13:00:00.000Z');
     assert.match(roads.source.attribution.notice, /modify Apple Weather/);
     const extra = h.requests.slice(initialCalls);
@@ -631,7 +653,7 @@ integration(
     const details = await h.send('/recommendations/road-conditions', {
       body: JSON.stringify({
         routeIds: [route.id],
-        departureAt: result.best.departureAt,
+        departureAt: earlier.departureAt,
       }),
     });
     assert.equal(details.status, 200);
@@ -706,6 +728,9 @@ integration(
     const roads = on.best.roadConditions;
     assert.ok(roads);
     assert.equal(on.best.score, off.best.score);
+    assert.equal(roads.unadjustedScore, off.best.score);
+    assert.equal(roads.scoringApplied, false);
+    assert.equal(roads.appliedPenaltyPoints, 0);
     assert.equal(roads.status, 'unknown');
     assert.equal(roads.distanceM.dry, 0);
     assert.equal(roads.proposedPenaltyPoints, null);
@@ -830,5 +855,192 @@ integration(
       result.best.roadConditions?.reasons.includes('incomplete-weather'),
     );
     assert.equal(result.best.roadConditions?.proposedPenaltyPoints, null);
+  },
+);
+
+integration(
+  'dry roads override changes Best pick in both endpoints, preserves the original snapshot score and quietly resets comparison history',
+  async (h) => {
+    await createUser(h);
+    const left = await upload(h, 'West', -2);
+    const right = await upload(h, 'East', -1);
+    const routeIds = [left.id, right.id];
+    const window = { start: '10:00', end: '12:10' };
+    assert.equal(
+      (
+        await h.send('/route-selection', {
+          method: 'PUT',
+          body: JSON.stringify({ expectedVersion: 0, routeIds }),
+        })
+      ).status,
+      200,
+    );
+    const compare = async (preferDryRoads?: boolean) => {
+      const res = await h.send('/recommendations', {
+        body: JSON.stringify({
+          routeIds,
+          date: '2026-10-10',
+          riding: { window },
+          preferences: { preferDryRoads },
+        }),
+      });
+      assert.equal(res.status, 200);
+      return z
+        .object({
+          recommendationId: z.string(),
+          recommendation: z.object({
+            kind: z.literal('best_pick'),
+            routeId: z.string(),
+          }),
+          rankings: z.array(
+            z.object({
+              routeId: z.string(),
+              best: rideWithRoads.extend({
+                scoreChange: z.unknown(),
+                previous: z.unknown(),
+              }),
+            }),
+          ),
+        })
+        .parse(await res.json());
+    };
+    h.use(roadWeather());
+    const off = await compare();
+    const winner = first(off.rankings);
+    const other = first(off.rankings.slice(1));
+    assert.equal(winner.best.score, other.best.score);
+    const calls = h.requests.length;
+    const explicitOff = await compare(false);
+    assert.deepEqual(explicitOff.rankings, off.rankings);
+    assert.equal(h.requests.length, calls);
+    const wetLongitude = winner.routeId === left.id ? -2 : -1;
+    h.use(
+      roadWeather((data) => {
+        if (
+          Math.abs(data.forecastHourly.metadata.longitude - wetLongitude) < 0.2
+        )
+          return;
+        for (const row of data.forecastHourly.hours)
+          Object.assign(row, {
+            precipitationAmount: 0,
+            precipitationType: 'clear',
+            conditionCode: 'Clear',
+          });
+      }),
+    );
+    await h.restart({ TEST_NOW: '2026-10-09T12:01:00.000Z' });
+    const on = await compare(true);
+    assert.equal(on.recommendation.routeId, other.routeId);
+    assert.equal(first(on.rankings).routeId, other.routeId);
+    const loser = first(on.rankings.slice(1)).best;
+    assert.ok(loser.score < winner.best.score);
+    assert.equal(loser.roadConditions?.unadjustedScore, winner.best.score);
+    assert.equal(loser.scoreChange, null);
+    assert.equal(loser.previous, null);
+    const db = await h.runtime.getD1Database('ROUTES_DB');
+    const snapshot = await db
+      .prepare('SELECT snapshot_json FROM recommendation_snapshots WHERE id=?')
+      .bind(on.recommendationId)
+      .first<{ snapshot_json: string }>();
+    assert.ok(snapshot);
+    const saved = z
+      .object({ rankings: z.array(z.object({ best: rideWithRoads })) })
+      .parse(JSON.parse(snapshot.snapshot_json));
+    assert.equal(saved.rankings[1]?.best.score, loser.score);
+    assert.equal(
+      saved.rankings[1]?.best.roadConditions?.unadjustedScore,
+      winner.best.score,
+    );
+    const next = await h.send('/recommendations/next-windows', {
+      body: JSON.stringify({
+        routeIds,
+        after: { date: '2026-10-09', window },
+        preferences: { preferDryRoads: true },
+      }),
+    });
+    assert.equal(next.status, 200);
+    const tomorrow = first(
+      z
+        .object({
+          windows: z.array(
+            z.object({
+              recommendationKind: z.string(),
+              best: rideWithRoads.extend({ routeId: z.string() }),
+            }),
+          ),
+        })
+        .parse(await next.json()).windows,
+    );
+    assert.equal(tomorrow.recommendationKind, 'best_pick');
+    assert.equal(tomorrow.best.routeId, other.routeId);
+    assert.equal(tomorrow.best.roadConditions?.scoringApplied, true);
+    await h.restart({ TEST_NOW: '2026-10-09T12:02:00.000Z' });
+    const restored = first((await compare()).rankings);
+    assert.equal(restored.routeId, winner.routeId);
+    assert.equal(restored.best.scoreChange, null);
+    assert.equal(restored.best.roadConditions, undefined);
+    assert.deepEqual(restored.best.previous, {
+      score: winner.best.score,
+      generatedAt: APPLE_NOW,
+    });
+  },
+);
+
+integration(
+  'dry roads leave partial coverage unchanged and never supply a climbing score without elevation',
+  async (h) => {
+    const route = await upload(h);
+    h.use(
+      roadWeather((data) => {
+        for (const row of data.forecastHourly.hours)
+          if (row.forecastStart === '2026-10-10T10:00:00.000Z')
+            Object.assign(row, {
+              precipitationAmount: 2,
+              precipitationType: 'rain',
+            });
+      }),
+    );
+    const run = async (
+      preferDryRoads: boolean,
+      preference: 'neutral' | 'flatter' = 'neutral',
+    ) => {
+      const res = await h.send('/recommendations', {
+        body: JSON.stringify({
+          routeIds: [route.id],
+          date: '2026-10-10',
+          riding: { window: { start: '10:00', end: '12:10' } },
+          preferences: { preferDryRoads, climbing: { preference } },
+        }),
+      });
+      assert.equal(res.status, 200);
+      return z
+        .object({
+          rankings: z.array(z.object({ best: rideWithRoads })),
+          unranked: z.array(
+            z.object({
+              partialAssessment: z.object({
+                score: z.null(),
+                reasonCode: z.literal('missing-elevation'),
+                roadConditions: roadSummary,
+              }),
+            }),
+          ),
+        })
+        .parse(await res.json());
+    };
+    const off = first((await run(false)).rankings).best;
+    const best = first((await run(true)).rankings).best;
+    const roads = best.roadConditions;
+    assert.ok(roads && roads.distanceM.unknown > 0 && roads.distanceM.wet > 0);
+    assert.equal(roads.status, 'partial');
+    assert.equal(roads.scoringApplied, false);
+    assert.equal(roads.appliedPenaltyPoints, 0);
+    assert.equal(roads.proposedScore, null);
+    assert.equal(best.score, off.score);
+    const missing = await run(true, 'flatter');
+    assert.equal(missing.rankings.length, 0);
+    const partial = first(missing.unranked).partialAssessment;
+    assert.equal(partial.roadConditions.scoringApplied, false);
+    assert.equal(partial.roadConditions.unadjustedScore, null);
   },
 );

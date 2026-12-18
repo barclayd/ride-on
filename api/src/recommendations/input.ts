@@ -458,10 +458,3 @@ export const resolveMinimumTemperature = (input: RecommendationInput) => {
           : `unresolved-month:${month}`,
   };
 };
-
-// The experimental road estimate is display-only. Preserve existing score
-// comparisons when a rider changes the switch or reads a pre-trial profile.
-export const scoringPreferences = ({
-  preferDryRoads: _trial,
-  ...preferences
-}: Preferences) => preferences;

@@ -13,6 +13,7 @@ export const INTERVAL_MS = 15 * 60_000;
 export const COOLDOWN_MS = 3 * 3_600_000;
 export type Reference = {
   contextKey: string;
+  roadScoringApplied?: boolean;
   score: number;
   failures: string[];
   standardsKnown: boolean;
@@ -87,6 +88,7 @@ export const referenceFor = async (
     ),
   }),
   score: snapshot.pick.candidate.score,
+  roadScoringApplied: snapshot.pick.candidate.roadConditions?.scoringApplied,
   failures: snapshot.pick.candidate.standards.failures
     .map((f) => f.standard)
     .sort(),
@@ -181,6 +183,13 @@ export const decide = async (input: {
     state.pendingBreaches = [];
   }
   const before = state.reference;
+  // A change in road coverage is not a change in comfort. Keep independent
+  // rain, temperature and minimum-standard crossings eligible on this tick.
+  if (before.roadScoringApplied !== ref.roadScoringApplied) {
+    before.roadScoringApplied = ref.roadScoringApplied;
+    before.score = ref.score;
+    before.alternative = ref.alternative;
+  }
   // Disabled reasons follow current evidence quietly without moving the score
   // reference. Unknown evidence never counts as recovery.
   if (ref.standardsKnown) {

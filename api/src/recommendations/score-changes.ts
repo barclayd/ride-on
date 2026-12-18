@@ -4,7 +4,7 @@ import type { Route } from '../routes/model.ts';
 import { selectionSchema } from '../routes/selection.ts';
 import { ALGORITHM_VERSION } from './engine.ts';
 import { fingerprint } from './fingerprint.ts';
-import { type RecommendationInput, scoringPreferences } from './input.ts';
+import type { RecommendationInput } from './input.ts';
 import { datesBetween, type planningDaysSchema } from './planning.ts';
 import type { DailyResult } from './presentation.ts';
 
@@ -43,6 +43,11 @@ export const SCORE_CHANGE_OWNER_LIMIT = 1000;
 const storedChange = (row: State) =>
   row.change_json ? scoreChangeSchema.parse(JSON.parse(row.change_json)) : null;
 
+// Keep the basis alongside the digest so a historical badge from a different
+// scoring mode can be cleared without changing the storage schema.
+const basis = (key: string) => (key.includes(':') ? key.split(':')[0] : 'off');
+const sameBasis = (left: string, right: string) => basis(left) === basis(right);
+
 /** The badge and reference are separate: quiet rebases keep the historical
  * change, while sub-threshold noise does not move the reference. */
 export const nextScoreChange = (
@@ -56,7 +61,13 @@ export const nextScoreChange = (
 ) => {
   const score = Math.round(entry.score);
   if (!previous || previous.contextKey !== entry.contextKey)
-    return { reference: score, change: previous?.change ?? null };
+    return {
+      reference: score,
+      change:
+        previous && sameBasis(previous.contextKey, entry.contextKey)
+          ? previous.change
+          : null,
+    };
   const by = score - previous.reference;
   return Math.abs(by) < 1
     ? { reference: previous.reference, change: previous.change }
@@ -112,7 +123,12 @@ export const createScoreChangeStore =
       const writes = pending.filter((entry) => {
         const row = rows.get(entry.routeId);
         if (row && row.evaluated_at > now.getTime()) {
-          changes.set(entry.routeId, storedChange(row));
+          changes.set(
+            entry.routeId,
+            sameBasis(row.context_key, entry.contextKey)
+              ? storedChange(row)
+              : null,
+          );
           return false;
         }
         return true;
@@ -235,12 +251,17 @@ export const rememberScoreChanges = async (
         const route = routesById.get(ranked.routeId);
         const best = ranked.best;
         if (!best || !route) return [];
+        const mode = !input.preferences.preferDryRoads
+          ? 'off'
+          : best.roadConditions?.scoringApplied
+            ? 'adjusted'
+            : 'fallback';
         return [
           (async () => ({
             routeId: route.id,
             planKey,
             score: Math.round(best.score),
-            contextKey: await fingerprint({
+            contextKey: `${mode}:${await fingerprint({
               algorithm: ALGORITHM_VERSION,
               climateVersion:
                 input.preferences.temperature.seasonalTolerance ===
@@ -249,13 +270,17 @@ export const rememberScoreChanges = async (
                   : null,
               route: {
                 sourceHash: route.sourceHash,
+                surface: input.preferences.preferDryRoads
+                  ? route.surface?.sections
+                  : undefined,
                 distanceM: route.distanceM,
                 ascentM: route.ascentM,
                 legs: route.legs,
                 weatherLocations: route.weatherLocations,
               },
               timeZone: input.timeZone,
-              preferences: scoringPreferences(input.preferences),
+              preferences: input.preferences,
+              roadModel: best.roadConditions?.modelVersion,
               riding: input.riding,
               weather: input.weather,
               forecast: input.forecast,
@@ -266,7 +291,7 @@ export const rememberScoreChanges = async (
               slots: [...ranked.assessedDepartures].sort((a, b) =>
                 a.departureAt.localeCompare(b.departureAt),
               ),
-            }),
+            })}`,
           }))(),
         ];
       }),

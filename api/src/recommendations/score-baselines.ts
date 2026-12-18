@@ -3,7 +3,7 @@ import { climateSource } from '../climate/seasonal.ts';
 import type { Route } from '../routes/model.ts';
 import { ALGORITHM_VERSION } from './engine.ts';
 import { fingerprint } from './fingerprint.ts';
-import { type RecommendationInput, scoringPreferences } from './input.ts';
+import type { RecommendationInput } from './input.ts';
 import type { DailyResult } from './presentation.ts';
 
 export type PreviousScore = { score: number; generatedAt: string };
@@ -92,6 +92,9 @@ export const attachPreviousScores = async (
             route.id,
             await fingerprint({
               sourceHash: route.sourceHash,
+              surface: comparisons[0]?.input.preferences.preferDryRoads
+                ? route.surface?.sections
+                : undefined,
               distanceM: route.distanceM,
               ascentM: route.ascentM,
               legs: route.legs,
@@ -124,7 +127,9 @@ export const attachPreviousScores = async (
                 .toString(),
               date: input.date,
               timeZone: input.timeZone,
-              preferences: scoringPreferences(input.preferences),
+              preferences: input.preferences,
+              roadScoringApplied: best.roadConditions?.scoringApplied,
+              roadModel: best.roadConditions?.modelVersion,
               riding: input.riding,
               weather: input.weather,
               forecast: input.forecast,
