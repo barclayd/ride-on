@@ -4,6 +4,8 @@ Status: model mechanics, an offline historical comparison tool and a separate
 gauge-quality audit implemented. Real-world validation and score calibration
 remain pending.
 
+The separate [Prefer dry roads trial](dry-roads.md) has an explicit opt-in exception from API v0.50.0. Riders who enable it accept experimental deductions for fully assessed road spray. The ground firmness model below remains outside scoring. Keep validating the spray model against rider observations before any wider rollout.
+
 ## Collect evidence before tuning
 
 Use voluntary observations of `firm`, `soft`, `muddy` and `difficult`. A ride may
