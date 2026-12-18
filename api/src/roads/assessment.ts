@@ -3,13 +3,14 @@ import { materialFor } from '../ground/wetness.ts';
 import type { Route } from '../routes/model.ts';
 import { appleWeatherAttribution } from '../weather/apple-weather.ts';
 import {
+  type Condition,
   ROAD_MODEL,
   type RoadTimeline,
   roadTimeline,
   trialPenalty,
 } from './model.ts';
 import { planRoadSamples, type RoadSection } from './sampling.ts';
-import { loadRoadWeather } from './weather.ts';
+import { loadRoadWeather, ROAD_HISTORY } from './weather.ts';
 
 const iso = (t: number) => new Date(t).toISOString();
 const round = (x: number) => Math.round(x * 100) / 100;
@@ -21,6 +22,36 @@ type Stretch = {
   distanceM: number;
   arrivalAt: string;
 };
+const MAX_STRETCHES = 128;
+type RoadStretch = { fromM: number; toM: number; condition: Condition };
+
+// A route-wide event is a run of consecutive wet hours in the assessed
+// cells. Use a common departure cutoff so rain mid-ride never enters the copy.
+const latestRain = (
+  metres: Map<RoadTimeline, number>,
+  departure: number,
+  known: number,
+) => {
+  let end: number | null = null;
+  let amount = 0;
+  const cutoff = hourFloor(departure);
+  if (known > 0)
+    for (let i = 1; i <= ROAD_HISTORY; i++) {
+      const start = cutoff - i * HOUR;
+      let rain = 0;
+      for (const [timeline, distance] of metres)
+        rain += distance * timeline.rainAt(start);
+      if (rain > 0) {
+        end ??= start + HOUR;
+        amount += rain;
+      } else if (end !== null) break;
+    }
+  return {
+    lastRainEndedAt: end === null ? null : iso(end),
+    lastRainEventMm: end === null ? null : round(amount / known),
+  };
+};
+
 const distances = () => ({ wet: 0, damp: 0, dry: 0, unknown: 0 });
 export const assessRoads = (
   sections: readonly RoadSection[],
@@ -28,10 +59,13 @@ export const assessRoads = (
   departure: number,
   speedKph: number,
   details = false,
+  scoringOnly = false,
 ) => {
   const arrival = (metres: number) =>
     departure + (metres * HOUR) / (speedKph * 1000);
   const distanceM = distances();
+  const stretches: RoadStretch[] = [];
+  const weights = new Map<RoadTimeline, number>();
   const bySurface = new Map<string, ReturnType<typeof distances>>();
   const reasons = new Set<string>();
   const parts: {
@@ -48,6 +82,7 @@ export const assessRoads = (
   let wetStart = 0,
     wetEnd = -1;
   let longestWetStretch: Stretch | null = null;
+  let longestWetM = 0;
   let total = 0,
     unclassified = 0,
     rain = 0,
@@ -61,8 +96,32 @@ export const assessRoads = (
     const cutoff = hourFloor(at);
     first = Math.min(first, cutoff);
     last = Math.max(last, cutoff);
-    const reading = cellId ? timelines.get(cellId)?.(surface, at) : undefined;
+    const timeline = cellId ? timelines.get(cellId) : undefined;
+    const reading = timeline?.(surface, at);
     const condition = reading?.condition ?? 'unknown';
+    total += metres;
+    distanceM[condition] += metres;
+    if (condition === 'wet') {
+      if (wetEnd !== fromM) wetStart = fromM;
+      wetEnd = toM;
+      if (wetEnd - wetStart > longestWetM) {
+        longestWetM = wetEnd - wetStart;
+        if (!scoringOnly)
+          longestWetStretch = {
+            fromM: wetStart,
+            toM: wetEnd,
+            distanceM: wetEnd - wetStart,
+            arrivalAt: iso(arrival(wetStart)),
+          };
+      }
+    } else wetEnd = -1;
+    if (scoringOnly) continue;
+    const previous = stretches.at(-1);
+    if (previous?.toM === fromM && previous.condition === condition)
+      previous.toM = toM;
+    else stretches.push({ fromM, toM, condition });
+    if (timeline && condition !== 'unknown')
+      weights.set(timeline, (weights.get(timeline) ?? 0) + metres);
     const reason = reading
       ? reading.reason
       : cellId
@@ -72,8 +131,6 @@ export const assessRoads = (
     if (reading?.dew) reasons.add('possible-dew');
     if (surface !== 'paved' && materialFor(surface) === 'unresolved')
       unclassified += metres;
-    total += metres;
-    distanceM[condition] += metres;
     const group = bySurface.get(surface) ?? distances();
     group[condition] += metres;
     bySurface.set(surface, group);
@@ -85,17 +142,6 @@ export const assessRoads = (
       rain += (reading?.rain24hMm ?? 0) * metres;
       drying += (reading?.drying ?? 0) * metres;
     }
-    if (condition === 'wet') {
-      if (wetEnd !== fromM) wetStart = fromM;
-      wetEnd = toM;
-      if (!longestWetStretch || wetEnd - wetStart > longestWetStretch.distanceM)
-        longestWetStretch = {
-          fromM: wetStart,
-          toM: wetEnd,
-          distanceM: wetEnd - wetStart,
-          arrivalAt: iso(arrival(wetStart)),
-        };
-    } else wetEnd = -1;
     if (details)
       parts.push({
         fromM,
@@ -111,7 +157,18 @@ export const assessRoads = (
   }
   const known = total - distanceM.unknown;
   const complete = total > 0 && !distanceM.unknown;
+  // Keep exact offsets. Dropping small runs leaves gaps, never fabricated
+  // surface water, dry distance or connections across transport legs.
+  const stretchesTruncated = stretches.length > MAX_STRETCHES;
+  if (stretchesTruncated) {
+    stretches.sort((a, b) => b.toM - b.fromM - (a.toM - a.fromM));
+    stretches.length = MAX_STRETCHES;
+    stretches.sort((a, b) => a.fromM - b.fromM);
+  }
   const summary = {
+    stretches,
+    stretchesTruncated,
+    ...latestRain(weights, departure, scoringOnly ? 0 : known),
     status: !total
       ? 'not-applicable'
       : !known
@@ -142,18 +199,14 @@ export const assessRoads = (
     drying: known ? band(drying / known) : null,
     evidenceThrough: total ? { earliest: iso(first), latest: iso(last) } : null,
     proposedPenaltyPoints: complete
-      ? trialPenalty(
-          total,
-          distanceM.wet,
-          distanceM.damp,
-          longestWetStretch?.distanceM ?? 0,
-        )
+      ? trialPenalty(total, distanceM.wet, distanceM.damp, longestWetM)
       : null,
   };
   return { summary, sections: parts };
 };
 
 type Summary = ReturnType<typeof assessRoads>['summary'];
+type Exposure = Pick<Summary, 'distanceM' | 'proposedPenaltyPoints'>;
 type DrierStart = {
   departureAt: string;
   wetM: number;
@@ -164,7 +217,7 @@ export const nextDrier = (
   summary: Summary,
   departure: string,
   eligible: readonly string[],
-  read: (at: string) => Summary,
+  read: (at: string) => Exposure,
 ): DrierStart | null => {
   if (!summary.proposedPenaltyPoints) return null;
   for (const at of eligible) {
@@ -222,13 +275,19 @@ export const prepareRoads = async (
     refreshAt:
       Number.isFinite(expiry) && expiry > checkedAt ? iso(expiry) : null,
   };
-  const assess = (id: string, at: string, details = false) =>
+  const assess = (
+    id: string,
+    at: string,
+    details = false,
+    scoringOnly = false,
+  ) =>
     assessRoads(
       plan.sections.get(id) ?? [],
       timelines,
       Date.parse(at),
       speedKph,
       details,
+      scoringOnly,
     );
   const metadata = {
     modelVersion: ROAD_MODEL,
@@ -237,8 +296,22 @@ export const prepareRoads = async (
     appliedPenaltyPoints: 0,
     source,
   };
-  const summaries = new Map<string, Summary>();
+  // Rank every slot with compact evidence. Build display arrays only for
+  // returned departures, including those used by the details endpoint.
+  const summaries = new Map<string, Exposure>();
+  const read = (id: string, time: string) => {
+    const key = id + time;
+    const previous = summaries.get(key);
+    if (previous) return previous;
+    const { summary } = assess(id, time, false, true);
+    summaries.set(key, {
+      distanceM: summary.distanceM,
+      proposedPenaltyPoints: summary.proposedPenaltyPoints,
+    });
+    return summary;
+  };
   return {
+    penalty: (id: string, at: string) => read(id, at).proposedPenaltyPoints,
     refreshAt: source.refreshAt,
     details: (id: string, at: string) => ({
       ...metadata,
@@ -250,26 +323,27 @@ export const prepareRoads = async (
       score: number | null,
       eligible: readonly string[],
     ) => {
-      const read = (time: string) => {
-        const key = id + time;
-        const previous = summaries.get(key);
-        if (previous) return previous;
-        const { summary } = assess(id, time);
-        summaries.set(key, summary);
-        return summary;
-      };
-      const summary = read(at);
+      const { summary } = assess(id, at);
+      const penalty = summary.proposedPenaltyPoints;
+      const applied = score !== null && penalty !== null;
+      const points = applied ? Math.min(score, penalty) : 0;
       return {
         ...metadata,
         ...summary,
-        proposedScore:
-          summary.proposedPenaltyPoints === null || score === null
-            ? null
-            : round(Math.max(0, score - summary.proposedPenaltyPoints)),
-        nextDrierDeparture: nextDrier(summary, at, eligible, read),
+        unadjustedScore: score,
+        scoringApplied: applied,
+        appliedPenaltyPoints: points,
+        proposedPenaltyPoints: applied ? points : penalty,
+        proposedScore: applied ? round(score - points) : null,
+        nextDrierDeparture: nextDrier(summary, at, eligible, (time) =>
+          read(id, time),
+        ),
       };
     },
   };
 };
-export type RoadLookup = Awaited<ReturnType<typeof prepareRoads>>['lookup'];
-export type RoadConditions = ReturnType<RoadLookup>;
+export type RoadLookup = Pick<
+  Awaited<ReturnType<typeof prepareRoads>>,
+  'penalty' | 'lookup'
+>;
+export type RoadConditions = ReturnType<RoadLookup['lookup']>;
