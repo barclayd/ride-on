@@ -384,7 +384,7 @@ export const evaluateComparisons = async (
         : forecastStaleAt(result, qualityOf(result), refreshAfterSeconds),
     ),
   );
-  const refreshAt = Number.isFinite(staleAt)
+  const forecastRefreshAt = Number.isFinite(staleAt)
     ? new Date(staleAt).toISOString()
     : null;
   const outlines = new Map(
@@ -424,6 +424,12 @@ export const evaluateComparisons = async (
         },
       )
     : undefined;
+  // A cached ranking must not outlive weather used for a road deduction.
+  const withRoadExpiry = (expiry: string | null) =>
+    expiry && roads?.refreshAt && roads.refreshAt < expiry
+      ? roads.refreshAt
+      : expiry;
+  const refreshAt = withRoadExpiry(forecastRefreshAt);
   const comparisons = inputs.map((requested) => {
     const dayInput = { ...requested, ...settings };
     const dayTtl = forecastRefreshSeconds(
@@ -461,7 +467,7 @@ export const evaluateComparisons = async (
         history,
         undefined,
         outlines,
-        roads?.lookup,
+        roads,
       );
       return {
         input: regionalInput,
@@ -476,6 +482,7 @@ export const evaluateComparisons = async (
                 3,
                 history,
                 result,
+                roads,
               ),
             }
           : {}),
@@ -577,7 +584,7 @@ export const evaluateComparisons = async (
               ),
           );
           return Number.isFinite(expiry)
-            ? new Date(expiry).toISOString()
+            ? withRoadExpiry(new Date(expiry).toISOString())
             : null;
         })()
       : null,
@@ -593,7 +600,7 @@ export const evaluateComparisons = async (
             history,
             new Map([[pinned.routeId, Date.parse(pinned.departureAt)]]),
             outlines,
-            roads?.lookup,
+            roads,
           )
         : null,
     history: {

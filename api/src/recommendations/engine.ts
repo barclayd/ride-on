@@ -51,7 +51,7 @@ import { windAssistanceBenefit, windExposure } from './wind-comfort.ts';
 import { meanWindFrom } from './wind-direction.ts';
 import { windStretchesFor } from './wind-stretches.ts';
 
-export const ALGORITHM_VERSION = 'comfort-v0.19';
+export const ALGORITHM_VERSION = 'comfort-v0.20';
 export const requiredWeather = [
   descriptors.airTemperature,
   descriptors.windSpeed,
@@ -262,6 +262,7 @@ const assessCandidate = (
   seasonalNormals: ReadonlyMap<Route['legs'][number], number | null>,
   directionality: number,
   includeWindStretches = false,
+  roads?: RoadLookup,
 ) => {
   const rows: Observation[] = [];
   const missing = new Set<string>();
@@ -624,7 +625,15 @@ const assessCandidate = (
   const recentRides = history.assess(route.id, iso(departure));
   const afterHistory = (base: number) =>
     Math.max(0, base - recentRides.penaltyPoints);
-  const finalScore = afterHistory(score);
+  const roadPenalty =
+    preferences.preferDryRoads && climbing.status !== 'unknown'
+      ? (roads?.penalty(route.id, iso(departure)) ?? null)
+      : null;
+  const afterDeductions = (base: number) => {
+    const live = afterHistory(base);
+    return roadPenalty === null ? live : Math.max(0, round(live) - roadPenalty);
+  };
+  const finalScore = afterDeductions(score);
   const tailwindOpportunity = assessTailwindOpportunity(
     directionality,
     rows,
@@ -633,7 +642,7 @@ const assessCandidate = (
   // Counterfactual gains are not additive allocations. Re-evaluate the same
   // departure with one factor ideal, retaining the ceiling, shares and history.
   const gain = (base: number) =>
-    round(Math.max(0, afterHistory(base) - finalScore));
+    round(Math.max(0, afterDeductions(base) - finalScore));
   const weatherGain = (factor: WeatherFactor) =>
     weights[factor] === 0 && !(factor === 'temperature' && heatCeiling < 100)
       ? null
@@ -726,8 +735,7 @@ const assessCandidate = (
       usefulDistanceFraction: round(usefulAssistedShare),
       potentialPoints: round(weatherShare * assistancePoints),
       appliedPoints: round(
-        finalScore -
-          Math.max(0, scoreWithoutAssistance - recentRides.penaltyPoints),
+        finalScore - afterDeductions(scoreWithoutAssistance),
       ),
     },
     sunshineAssessment,
@@ -947,6 +955,8 @@ export const recommendRides = (
         history,
         seasonalNormals,
         directionality,
+        false,
+        roads,
       ),
     );
     const weatherAssessed = candidates
@@ -989,10 +999,14 @@ export const recommendRides = (
         ...candidate,
         ...(roads && input.preferences.preferDryRoads
           ? {
-              roadConditions: roads(
+              // The detail pass deliberately omits the road penalty to
+              // retain the original comfort score for this exact start.
+              roadConditions: roads.lookup(
                 route.id,
                 candidate.departureAt,
-                climbing.status === 'unknown' ? null : candidate.score,
+                climbing.status === 'unknown' || detailed.status !== 'assessed'
+                  ? null
+                  : detailed.score,
                 drierCandidates,
               ),
             }

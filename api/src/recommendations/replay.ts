@@ -1,5 +1,5 @@
 import type { prepareHistory } from '../rides/overlap.ts';
-import type { RoadConditions } from '../roads/assessment.ts';
+import type { RoadConditions, RoadLookup } from '../roads/assessment.ts';
 import type { Route } from '../routes/model.ts';
 import type { LocationForecastResult } from '../weather/contracts.ts';
 import { planDepartures } from './daylight.ts';
@@ -15,9 +15,11 @@ export const createScoreReplay = (
   alternatives: number,
   history: ReturnType<typeof prepareHistory>,
   result: ReturnType<typeof recommendRides>,
+  trial?: RoadLookup,
 ) => {
   const { assess, ...metadata } = history;
-  // Replay the trial display, without persisting another weather history.
+  // Every searched slot can affect the winner. Retain the scalar penalties
+  // and just the displayed summaries, never the WeatherKit history.
   const roads: Record<string, RoadConditions> = {};
   for (const route of [...result.rankings, ...result.unranked])
     for (const ride of [
@@ -44,6 +46,9 @@ export const createScoreReplay = (
             routeId: route.id,
             departureAt,
             evidence: assess(route.id, departureAt),
+            ...(trial && input.preferences.preferDryRoads
+              ? { roadPenalty: trial.penalty(route.id, departureAt) }
+              : {}),
           };
         }),
       ),
@@ -58,7 +63,7 @@ export const replayScore = (replay: ScoreReplay) => {
   const history = new Map(
     replay.history.assessments.map((row) => [
       `${row.routeId}:${row.departureAt}`,
-      row.evidence,
+      row,
     ]),
   );
   return recommendRides(
@@ -76,16 +81,20 @@ export const replayScore = (replay: ScoreReplay) => {
           throw new Error(
             'Replay is missing recent-ride evidence for this departure.',
           );
-        return evidence;
+        return evidence.evidence;
       },
     },
     undefined,
     undefined,
     replay.roads
-      ? (id, at) => {
-          const summary = replay.roads?.[id + at];
-          if (!summary) throw new Error('Replay is missing a road assessment.');
-          return summary;
+      ? {
+          penalty: (id, at) => history.get(`${id}:${at}`)?.roadPenalty ?? null,
+          lookup: (id, at) => {
+            const summary = replay.roads?.[id + at];
+            if (!summary)
+              throw new Error('Replay is missing a road assessment.');
+            return summary;
+          },
         }
       : undefined,
   );
