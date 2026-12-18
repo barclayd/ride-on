@@ -123,6 +123,7 @@ export type State = {
   recsAt: string | null;
   recsKey: string | null; // the request behind recs; another means they're out of date
   loading: boolean;
+  updating: boolean; // a saved dry-roads choice is re-ranking the rides
   error: string | null;
   syncing: boolean;
   syncedAt: string | null;
@@ -163,6 +164,7 @@ export const initialState: State = {
   recsAt: null,
   recsKey: null,
   loading: false,
+  updating: false,
   error: null,
   syncing: false,
   syncedAt: null,

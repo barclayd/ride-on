@@ -86,6 +86,10 @@ Sign-in differences from Chrome (Safari has no `identity` API):
   doesn't open the panel full screen: it says to close the page and go back to cycle.travel, with
   **Back to cycle.travel** to do it (`?from=<tab id>` names the tab to return to).
 
+## Prefer dry roads
+
+**Prefer dry roads**, under Rain in Preferences (handoff v12), saves `preferDryRoads` to the profile and joins the surface water trial ([docs/dry-roads.md](../docs/dry-roads.md)). It is never sent with a search. After it saves, the rides dim and the Journeys page says **Updating your rides…** until the new ranking lands. Scores, order and Best pick are the API's: the extension never deducts points or shows the proposed score. With it on, the rain panel adds the departure's `roadConditions` (estimated or partial only): a headline, the rain in the last day, and a bar of surface water and dry stretches from start to finish (`ui/roads.ts`). The rain chip says **Surface water** in amber when the API applied it to the score, the rain is otherwise green, and the roads aren't mostly dry. `roadConditions` isn't in the generated contract yet, so `lib/types.ts` types the fields used.
+
 ## Ride notifications
 
 The bell pins the displayed departure for your account. An off bell opens the alerts dialog (handoff v10, 29c): the rider picks which changes to hear about (rain, gusts over their limit, feeling colder than their range, a better time) and confirms; moving alerts from another ride says so first, and an on bell turns them off straight away, with Undo. The choices are kept per route on the device and go to the API once `GET /tracked-rides` advertises `capabilities.alertTriggers` ([brief v11](../docs/extension-api-brief-v11.md)). All devices share the same tracked ride, saved minimums and pause. Shortlist changes do not stop the pinned departure. The first confirm on an installation also turns its notifications on, in the panel and on the Journeys page alike, without opening anything else; the **Notifications** switch in Preferences, under Pause Ride On, does the same.

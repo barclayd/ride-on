@@ -335,9 +335,15 @@ const Page = ({ rows }: { rows: Row[] }) => {
         onProvider={() => send({ type: 'openPopup', tab: 'prefs' })}
       />
       {cards.length > 0 && (
+        <div class="ro-updating" role="status" aria-live="polite">
+          {view.state.updating && 'Updating your rides…'}
+        </div>
+      )}
+      {cards.length > 0 && (
         <Ranked
           cards={cards}
           class="ro-grid"
+          updating={view.state.updating}
           render={(card, i) => (
             <RouteTile
               key={card.routeId}

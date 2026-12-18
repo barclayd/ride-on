@@ -233,10 +233,10 @@ const recRequest = (state: State) => {
   };
   return {
     body,
-    // Refresh persisted rankings that lack score changes.
+    // Refresh persisted rankings that lack road conditions.
     key: JSON.stringify([
-      'comfort-v0.17',
-      'api-0.36',
+      'comfort-v0.20',
+      'api-0.50',
       body,
       user.id,
       user.version,
@@ -572,11 +572,19 @@ const flush = async () => {
     };
     if (error instanceof ApiError && error.status === 401)
       return signOutLocally();
-    return update(() => ({ syncing: false, syncError: errorMessage(error) }));
+    return update(() => ({
+      syncing: false,
+      updating: false,
+      syncError: errorMessage(error),
+    }));
   }
   await update(() => ({ syncing: pendingPatch !== null }));
   await rank().catch(() => {}); // rank records its own error
+  // The dry-roads choice changes scores and order, so the tiles wait for them (handoff v12).
+  await update(() => ({ updating: roadsPending() }));
 };
+
+const roadsPending = () => !!pendingPatch && 'preferDryRoads' in pendingPatch;
 
 const savePreferences = async (patch: PreferencesPatch) => {
   // Shallow merge is enough: each sender includes every field of the sections it touches.
@@ -584,6 +592,7 @@ const savePreferences = async (patch: PreferencesPatch) => {
   await update((state) => ({
     syncing: true,
     syncError: null,
+    updating: state.updating || roadsPending(),
     user: state.user && withPreferences(state.user, patch),
   }));
   clearTimeout(syncTimer);
@@ -1076,6 +1085,7 @@ export default defineBackground(() => {
       update((state) => ({
         syncing: false,
         loading: false,
+        updating: false,
         ...(state.auth === 'signing-in' &&
           !pending && { auth: 'signed-out', signingInWith: null }),
       })),

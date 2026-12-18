@@ -33,6 +33,7 @@ import {
   weekday,
 } from './format';
 import { type Rain, rainPanel } from './rain';
+import { type Roads, rainChip, roadsPanel } from './roads';
 import { type TemperaturePanel, temperaturePanel } from './temperature';
 import {
   alertTimeline,
@@ -195,7 +196,14 @@ const Slot = (props: { class: string; children: ComponentChildren }) => (
 
 // 16-unit stroke icons from the design (11b).
 const ICONS: Record<
-  Chip['icon'] | 'clock' | 'route' | 'star' | 'chevron' | 'arrow' | 'drop',
+  | Chip['icon']
+  | 'clock'
+  | 'route'
+  | 'star'
+  | 'chevron'
+  | 'arrow'
+  | 'drop'
+  | 'water',
   ComponentChildren
 > = {
   route: (
@@ -239,6 +247,14 @@ const ICONS: Record<
     </>
   ),
   drop: <path d="M8 2.2C8 2.2 4 6.6 4 9.6a4 4 0 0 0 8 0C12 6.6 8 2.2 8 2.2z" />,
+  // A drop over standing water: surface water (handoff v12).
+  water: (
+    <>
+      <path d="M8 1.8C8 1.8 5.3 4.8 5.3 6.7a2.7 2.7 0 0 0 5.4 0C10.7 4.8 8 1.8 8 1.8z" />
+      <path d="M1.8 11.4c1 0 1.1-.9 2.1-.9s1.1.9 2.1.9 1.1-.9 2-.9 1.1.9 2.1.9 1.1-.9 2.1-.9 1.1.9 2 .9" />
+      <path d="M3.4 14.2c1 0 1.1-.9 2.1-.9s1.1.9 2.1.9 1.1-.9 2-.9 1.1.9 2.1.9" />
+    </>
+  ),
   wet: (
     <>
       <path d="M4.5 9.5a3 3 0 0 1 .4-6 4 4 0 0 1 7.4 1.2A2.5 2.5 0 0 1 12 9.5z" />
@@ -1072,10 +1088,17 @@ export const RouteTile = (props: {
       view.state.user?.settings.preferences,
     );
   const rain = card.best && rainPanel(card.best, view.timeZone);
+  // Prefer dry roads (handoff v12): surface water joins the rain chip and its panel.
+  const prefer = !!view.state.user?.settings.preferences.preferDryRoads;
+  const roads = prefer
+    ? roadsPanel(card.best?.roadConditions, card.metres)
+    : null;
   const tempId = `ro-temp-${card.routeId}`;
   const skyId = `ro-sky-${card.routeId}`;
   const windId = `ro-wind-${card.routeId}`;
   const rainId = `ro-rain-${card.routeId}`;
+  const water =
+    rain && rainChip(rain, prefer, card.best?.roadConditions, open === rainId);
   const drop = { open, toggle };
   const fixed = blank ? null : tracking.slot(card);
   // Paused (handoff v6 §4): name and distance in the plain style; Edit still removes it.
@@ -1231,17 +1254,17 @@ export const RouteTile = (props: {
                 label: `${chips[1].label}${chips[1].warn ? ', costs points' : ''}. Show wind along the ride`,
               }}
             />
-            {rain ? (
+            {rain && water ? (
               <DropChip
-                key={rain.text}
+                key={water.text}
                 {...drop}
                 id={rainId}
                 class="ro-rain-chip"
                 chip={{
-                  icon: rain.dry ? 'dry' : 'drop',
-                  text: rain.text,
-                  label: rain.label,
-                  warn: false,
+                  icon: water.water ? 'water' : rain.dry ? 'dry' : 'drop',
+                  text: water.text,
+                  label: water.label,
+                  warn: water.water,
                 }}
                 wet={rain.wet}
               />
@@ -1286,7 +1309,9 @@ export const RouteTile = (props: {
           view={view}
         />
       )}
-      {open === rainId && rain && <RainPanel id={rainId} rain={rain} />}
+      {open === rainId && rain && (
+        <RainPanel id={rainId} rain={rain} roads={roads} />
+      )}
       {!blank && (
         <div class="ro-notes">
           <Notes card={card} />
@@ -1437,8 +1462,8 @@ const TemperatureChart = (props: { id: string; panel: TemperaturePanel }) => {
 };
 
 // "Rain along the ride" (25b): one card per ride hour with its chance and amount side by side.
-const RainPanel = (props: { id: string; rain: Rain }) => {
-  const { rain } = props;
+const RainPanel = (props: { id: string; rain: Rain; roads: Roads | null }) => {
+  const { rain, roads } = props;
   return (
     <div class="ro-rain" id={props.id}>
       <strong data-wet={rain.wet}>{rain.headline}</strong>
@@ -1485,6 +1510,35 @@ const RainPanel = (props: { id: string; rain: Rain }) => {
           Heavy
         </li>
       </ul>
+      {roads && (
+        <div class="ro-roads">
+          <strong data-water={roads.water}>{roads.headline}</strong>
+          {roads.sentence && <p>{roads.sentence}</p>}
+          <div class="ro-roads-bar" role="img" aria-label={roads.label}>
+            {roads.segments.map((s) => (
+              <i
+                key={s.left}
+                data-road={s.kind}
+                style={{ left: `${s.left}%`, width: `${s.width}%` }}
+              />
+            ))}
+          </div>
+          <div class="ro-ends" aria-hidden="true">
+            <span>Start</span>
+            <span>Finish</span>
+          </div>
+          <ul class="ro-key" aria-hidden="true">
+            <li>
+              <i data-road="water" />
+              Surface water
+            </li>
+            <li>
+              <i data-road="dry" />
+              Dry
+            </li>
+          </ul>
+        </div>
+      )}
     </div>
   );
 };
@@ -1710,6 +1764,7 @@ const Sketch = (props: { sketch: WindSketch; along: number | null }) => {
 export const Ranked = (props: {
   cards: Card[];
   class: string;
+  updating?: boolean; // dimmed while a saved preference re-ranks them
   render: (
     card: Card,
     index: number,
@@ -1853,7 +1908,11 @@ export const Ranked = (props: {
           if (!reducedMotion()) left.current = places();
         }}
       >
-        <div ref={list} class={props.class}>
+        <div
+          ref={list}
+          class={props.class}
+          data-updating={props.updating || undefined}
+        >
           {shown.map((id, i) => {
             const card = byId.get(id) as Card;
             return props.render(card, i, card.score !== null ? scored++ : null);
