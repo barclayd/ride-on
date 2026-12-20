@@ -1690,6 +1690,70 @@ test('a scored ride explains uncertain sunshine in the popup and on Journeys', a
   ]);
 });
 
+test('Seasonal scoring follows the profile and refreshes rides without changing temperature limits', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  const original = {
+    comfortMinC: 16,
+    comfortMaxC: 32,
+    seasonalTolerance: 'cooler-winters',
+    coldSensitivity: 'high',
+  } as const;
+  user.settings.preferences.temperature = original;
+  user.settings.preferences.minimumStandards.minimumTemperature = {
+    kind: 'fixed',
+    valueC: 3,
+  };
+  await signIn(worker);
+  const page = await openPopup(context, extensionId);
+  await expect(page.locator('.ro-ride')).toContainText('Hilly Loop');
+  const prefs = page.getByRole('tab', { name: 'Preferences' });
+  await prefs.click();
+  const card = page.locator('.ro-card', { hasText: 'Ideal temperature' });
+  const seasonal = card.getByRole('switch', { name: 'Seasonal scoring' });
+  await expect(seasonal).toBeChecked();
+  await expect(seasonal).toHaveAccessibleDescription(
+    'Cooler rides can score higher when temperatures are typical for the area and time of year.',
+  );
+  await expect(card.locator('.ro-value')).toHaveText('16° – 32°C');
+  await expectPanelFits(page);
+  await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.locator('.ro-panel').screenshot({
+    path: test.info().outputPath('seasonal-scoring.png'),
+  });
+
+  const before = recCalls().length;
+  await seasonal.press('Space');
+  await expect(seasonal).not.toBeChecked();
+  await expect.poll(() => recCalls().length).toBeGreaterThan(before);
+  expect(patches()[0].body).toEqual({
+    expectedVersion: 1,
+    settings: { preferences: { temperature: { seasonalTolerance: 'none' } } },
+  });
+  expect(recCalls().at(-1)?.body.preferences).toBeUndefined();
+  await expect(page.locator('.ro-sync')).toHaveText('Synced');
+
+  await page.reload();
+  await prefs.click();
+  await expect(seasonal).not.toBeChecked();
+  await seasonal.click();
+  await expect(seasonal).toBeChecked();
+  await expect.poll(() => patches().length).toBe(2);
+  expect(patches()[1].body.settings.preferences).toEqual({
+    temperature: { seasonalTolerance: 'cooler-winters' },
+  });
+  await expect(page.locator('.ro-sync')).toHaveText('Synced');
+  expect(user.settings.preferences.temperature).toEqual(original);
+  expect(user.settings.preferences.minimumStandards.minimumTemperature).toEqual(
+    {
+      kind: 'fixed',
+      valueC: 3,
+    },
+  );
+});
+
 test('prefer dry roads saves, dims the rides until they re-rank, then shows surface water', async ({
   context,
   worker,
@@ -2975,6 +3039,10 @@ test('Preferences: Units switch temperature and wind everywhere, locally', async
     .locator('.ro-card', { hasText: 'Ideal temperature' })
     .locator('.ro-card-head .ro-value');
   await expect(ideal).toHaveText('10° – 22°C');
+  // Older profiles without seasonalTolerance start with the switch off.
+  await expect(
+    page.getByRole('switch', { name: 'Seasonal scoring' }),
+  ).not.toBeChecked();
   const temperature = page.getByRole('radiogroup', {
     name: 'Temperature unit',
   });

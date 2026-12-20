@@ -2245,8 +2245,9 @@ a.ro-name:hover {
 .ro-switch-row > span:first-child {
   flex: 1;
 }
-/* Prefer dry roads (handoff v12, 1a), under the Rain control. */
-.ro-switch-row.ro-dry-roads {
+/* Scoring switches below Ideal temperature and Rain. */
+.ro-switch-row.ro-pref-switch {
+  cursor: pointer;
   gap: 12px;
   margin-top: 7px;
   border-top: 1px solid var(--ro-tint-2);

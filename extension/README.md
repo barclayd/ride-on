@@ -86,6 +86,12 @@ Sign-in differences from Chrome (Safari has no `identity` API):
   doesn't open the panel full screen: it says to close the page and go back to cycle.travel, with
   **Back to cycle.travel** to do it (`?from=<tab id>` names the tab to return to).
 
+## Seasonal scoring
+
+**Seasonal scoring** under **Ideal temperature** follows the rider's [seasonal temperature preference](../docs/seasonal-temperature.md).
+The switch saves only `temperature.seasonalTolerance` (`cooler-winters` or `none`) and refreshes rankings.
+It starts off for profiles without a saved choice. The ideal range, cold sensitivity and minimum conditions stay unchanged.
+
 ## Prefer dry roads
 
 **Prefer dry roads**, under Rain in Preferences (handoff v12), saves `preferDryRoads` to the profile and joins the surface water trial ([docs/dry-roads.md](../docs/dry-roads.md)). It is never sent with a search. After it saves, the rides dim and the Journeys page says **Updating your rides…** until the new ranking lands. Scores, order and Best pick are the API's: the extension never deducts points or shows the proposed score. With it on, the rain panel adds the departure's `roadConditions` (estimated or partial only): a headline, the rain in the last day, and a bar of surface water and dry stretches from start to finish (`ui/roads.ts`). The rain chip says **Surface water** in amber when the API applied it to the score, the rain is otherwise green, and the roads aren't mostly dry. `roadConditions` isn't in the generated contract yet, so `lib/types.ts` types the fields used.

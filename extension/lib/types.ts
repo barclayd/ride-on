@@ -31,7 +31,11 @@ export type RecentRides = {
   lookbackDays: number;
 };
 export type Preferences = {
-  temperature: { comfortMinC: number; comfortMaxC: number };
+  temperature: {
+    comfortMinC: number;
+    comfortMaxC: number;
+    seasonalTolerance?: 'none' | 'cooler-winters';
+  };
   wind: {
     comfortableHeadwindKph: number;
     comfortableCrosswindKph: number;
