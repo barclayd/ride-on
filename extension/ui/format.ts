@@ -890,7 +890,7 @@ export const draftFrom = (p: Preferences, local: LocalPrefs): Draft => {
   };
 };
 
-// Always the full set the tab owns, so the last edit wins. Rain rate isn't on the tab, so it's never sent.
+// The draft owns the sliders and limits. Seasonal scoring is saved separately.
 export const draftPatch = (d: Draft): PreferencesPatch => ({
   temperature: { comfortMinC: d.comfortMinC, comfortMaxC: d.comfortMaxC },
   wind: {
@@ -925,6 +925,17 @@ export const draftLocal = (d: Draft): Partial<LocalPrefs> => ({
   rainPct: d.rainPct,
   gustKph: d.gustKph,
 });
+
+// The sliders and Seasonal scoring can both change before the same save or retry.
+export const mergePreferenceEdits = (
+  earlier: PreferencesPatch | null,
+  later: PreferencesPatch | null,
+): PreferencesPatch => {
+  const merged = { ...earlier, ...later };
+  if (earlier?.temperature && later?.temperature)
+    merged.temperature = { ...earlier.temperature, ...later.temperature };
+  return merged;
+};
 
 // What the profile looks like once a patch lands; null removes distance or a minimum.
 export const applyPatch = (

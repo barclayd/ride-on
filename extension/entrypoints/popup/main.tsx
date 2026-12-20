@@ -1,5 +1,5 @@
 import { Fragment, render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { API_URL } from '../../lib/api';
 import type { PushStatus } from '../../lib/push';
@@ -899,24 +899,40 @@ const RidesTab = ({ view, onChoose }: { view: View; onChoose: () => void }) => {
   );
 };
 
-const Switch = (props: {
+type SwitchProps = {
+  id?: string;
   on: boolean;
   label: string;
+  describedBy?: string;
   disabled?: boolean;
   onClick: () => void;
-}) => (
+};
+
+const Switch = (props: SwitchProps) => (
   <button
+    id={props.id}
     type="button"
     class="ro-switch"
     role="switch"
     aria-checked={props.on}
     aria-label={props.label}
+    aria-describedby={props.describedBy}
     disabled={props.disabled}
     onClick={props.onClick}
   >
     <span />
   </button>
 );
+
+const PreferenceSwitch = (props: SwitchProps) => {
+  const id = useId();
+  return (
+    <label for={id} class="ro-switch-row ro-pref-switch">
+      <span>{props.label}</span>
+      <Switch {...props} id={id} />
+    </label>
+  );
+};
 
 const Stepper = (props: {
   label: string;
@@ -1187,8 +1203,11 @@ const PrefsTab = ({ view }: { view: View }) => {
   const [windOpen, setWindOpen] = useState(false);
   const [monthsOpen, setMonthsOpen] = useState(false);
   if (!user) return null;
-  const draft = { ...draftFrom(user.settings.preferences, local), ...edits };
-  const dryRoads = !!user.settings.preferences.preferDryRoads;
+  const { preferences } = user.settings;
+  const draft = { ...draftFrom(preferences, local), ...edits };
+  const seasonal =
+    preferences.temperature.seasonalTolerance === 'cooler-winters';
+  const dryRoads = !!preferences.preferDryRoads;
   // Not the technical settings.weather: both saved Met Office products are one choice.
   const source = user.weatherProviderId ?? '';
   const listed = view.state.providers.filter(
@@ -1332,6 +1351,25 @@ const PrefsTab = ({ view }: { view: View }) => {
         <p id="ro-temperature-help" class="ro-help">
           All temperatures in this range are equally comfortable.
         </p>
+        <PreferenceSwitch
+          label="Seasonal scoring"
+          on={seasonal}
+          describedBy="ro-seasonal-help"
+          onClick={() =>
+            send({
+              type: 'savePreferences',
+              preferences: {
+                temperature: {
+                  seasonalTolerance: seasonal ? 'none' : 'cooler-winters',
+                },
+              },
+            })
+          }
+        />
+        <p id="ro-seasonal-help" class="ro-help">
+          Cooler rides can score higher when temperatures are typical for the
+          area and time of year.
+        </p>
       </section>
       <section class="ro-card" style={{ gap: '14px' }}>
         <div class="ro-pref-group">
@@ -1367,24 +1405,16 @@ const PrefsTab = ({ view }: { view: View }) => {
               { value: 'light-ok', label: 'Prefer dry' },
             ]}
           />
-          <div class="ro-switch-row ro-dry-roads">
-            <span id="ro-dry-roads">Prefer dry roads</span>
-            <button
-              type="button"
-              class="ro-switch"
-              role="switch"
-              aria-checked={dryRoads}
-              aria-labelledby="ro-dry-roads"
-              onClick={() =>
-                send({
-                  type: 'savePreferences',
-                  preferences: { preferDryRoads: !dryRoads },
-                })
-              }
-            >
-              <span />
-            </button>
-          </div>
+          <PreferenceSwitch
+            label="Prefer dry roads"
+            on={dryRoads}
+            onClick={() =>
+              send({
+                type: 'savePreferences',
+                preferences: { preferDryRoads: !dryRoads },
+              })
+            }
+          />
         </div>
       </section>
       <section class="ro-card" style={{ gap: '12px' }}>

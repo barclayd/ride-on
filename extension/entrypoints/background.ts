@@ -56,6 +56,7 @@ import {
   ended,
   instant,
   logged,
+  mergePreferenceEdits,
   newest,
   pinDeparture,
   planFor,
@@ -170,7 +171,7 @@ const patchUser = async (settings: SettingsPatch) => {
     fresh = await send(user?.version ?? 1);
   } catch (error) {
     if (!isConflict(error)) throw error;
-    // ponytail: last write wins; the Preferences tab always sends the full set it owns.
+    // Retry the same edits against the latest profile version.
     fresh = await send((await api<{ user: User }>('/users/me')).user.version);
   }
   await update(() => ({
@@ -566,10 +567,7 @@ const flush = async () => {
     await patchUser({ preferences });
   } catch (error) {
     // Newer edits made while this PATCH was in flight win.
-    pendingPatch = {
-      ...preferences,
-      ...(pendingPatch as PreferencesPatch | null),
-    };
+    pendingPatch = mergePreferenceEdits(preferences, pendingPatch);
     if (error instanceof ApiError && error.status === 401)
       return signOutLocally();
     return update(() => ({
@@ -580,19 +578,19 @@ const flush = async () => {
   }
   await update(() => ({ syncing: pendingPatch !== null }));
   await rank().catch(() => {}); // rank records its own error
-  // The dry-roads choice changes scores and order, so the tiles wait for them (handoff v12).
-  await update(() => ({ updating: roadsPending() }));
+  await update(() => ({ updating: scoringPending() }));
 };
 
-const roadsPending = () => !!pendingPatch && 'preferDryRoads' in pendingPatch;
+const scoringPending = () =>
+  pendingPatch?.preferDryRoads !== undefined ||
+  pendingPatch?.temperature?.seasonalTolerance !== undefined;
 
 const savePreferences = async (patch: PreferencesPatch) => {
-  // Shallow merge is enough: each sender includes every field of the sections it touches.
-  pendingPatch = { ...pendingPatch, ...patch };
+  pendingPatch = mergePreferenceEdits(pendingPatch, patch);
   await update((state) => ({
     syncing: true,
     syncError: null,
-    updating: state.updating || roadsPending(),
+    updating: state.updating || scoringPending(),
     user: state.user && withPreferences(state.user, patch),
   }));
   clearTimeout(syncTimer);

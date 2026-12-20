@@ -36,6 +36,7 @@ import {
   ended,
   instant,
   logged,
+  mergePreferenceEdits,
   monthLabel,
   planFor,
   planningDates,
@@ -587,6 +588,27 @@ test('preferences draft round-trips through a PATCH', () => {
       ?.maximumTemperatureC,
   ).toBe(28);
   expect(applyPatch(prefs, { distance: null }).distance).toBeNull();
+});
+
+test('seasonal scoring and the sliders can share a save in either order', () => {
+  const range = draftPatch({ ...draftFrom(prefs, local), comfortMinC: 16 });
+  expect(range.temperature).not.toHaveProperty('seasonalTolerance');
+  const on = { temperature: { seasonalTolerance: 'cooler-winters' } } as const;
+  const off = { temperature: { seasonalTolerance: 'none' } } as const;
+  for (const edits of [
+    mergePreferenceEdits(range, on),
+    mergePreferenceEdits(on, range),
+  ]) {
+    expect(edits).toEqual({
+      ...range,
+      temperature: { ...range.temperature, ...on.temperature },
+    });
+    expect(mergePreferenceEdits(edits, off).temperature).toEqual({
+      comfortMinC: 16,
+      comfortMaxC: 22,
+      seasonalTolerance: 'none',
+    });
+  }
 });
 
 test('gust comfort persists independently of the maximum-gust cutoff', () => {
