@@ -1494,6 +1494,11 @@ test('a refresh shows how scores changed, then moves the rides into order', asyn
     'Forecast updated. Coast & Back is now top, then Hilly Loop.',
   );
   await expect(cards.first().locator('.ro-meter strong')).toHaveText('90');
+  await expect(cards.first().locator('.ro-gold-number')).toHaveText('90');
+  await expect(cards.first().locator('.ro-score-fill')).toHaveCSS(
+    'transition-duration',
+    '0s',
+  );
   await expect(cards.first().locator('.ro-delta')).toHaveText('▲ 46');
   await expect(
     page.getByRole('button', { name: 'Refresh forecast' }),
@@ -2663,6 +2668,85 @@ test('Journeys page: signed out, Sign in opens the popup in a tab when the brows
   await expect(page.locator('ride-on-module .ro-module-title')).toContainText(
     'Tracked routes',
   );
+});
+
+test('Journeys: every score from 90 gets a fixed gold bar that reflects the pointer', async ({
+  context,
+  worker,
+}) => {
+  routes.r102 = coast();
+  selection.routeIds = ['r101', 'r102'];
+  scores = { r101: 96, r102: 90 };
+  await signIn(worker);
+  await fakeCycleTravel(context);
+  const page = await context.newPage();
+  await page.goto('https://cycle.travel/user/journeys');
+
+  const meters = page.getByRole('meter', { name: 'Conditions score' });
+  await expect(meters.locator('.ro-gold-number')).toHaveText(['96', '90']);
+  const meter = meters.first();
+  const bar = meter.locator('.ro-score-bar');
+  const fill = bar.locator('.ro-score-fill');
+  const light = bar.locator('.ro-score-light');
+  const fraction = () =>
+    bar.evaluate(
+      (el) =>
+        el.children[0].getBoundingClientRect().width /
+        el.getBoundingClientRect().width,
+    );
+  expect(await fraction()).toBeCloseTo(0.96);
+  await expect(meter.locator('strong')).toHaveText('96');
+  await expect(meter.locator('.ro-gold-number')).toHaveCSS(
+    'animation-name',
+    'ro-gold-digits',
+  );
+  const pulse = () =>
+    fill.evaluate((el) => getComputedStyle(el, '::before').animationName);
+  expect(await pulse()).toBe('ro-gold-pulse');
+  await expect(light).toHaveCSS('opacity', '0');
+  await bar.hover({ position: { x: 25, y: 3 } });
+  await expect(light).toHaveCSS('opacity', '0.96');
+  const reflection = () =>
+    light.evaluate((el) => getComputedStyle(el, '::before').transform);
+  const first = await reflection();
+  await bar.hover({ position: { x: 175, y: 3 } });
+  await expect.poll(reflection).not.toBe(first);
+  expect(await fraction()).toBeCloseTo(0.96);
+  await meter.locator('strong').hover();
+  await expect(light).toHaveCSS('opacity', '0');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(meter.locator('.ro-gold-number')).toHaveCSS(
+    'animation-name',
+    'none',
+  );
+  expect(await pulse()).toBe('none');
+  await expect(light).toHaveCSS('transition-duration', '0s');
+});
+
+test('Rides: 89 stays green and a perfect score is gold in the tile and alerts', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  routes.r102 = coast();
+  selection.routeIds = ['r101', 'r102'];
+  scores = { r101: 100, r102: 89 };
+  await signIn(worker);
+  const page = await openPopup(context, extensionId);
+  const meters = page.getByRole('meter', { name: 'Conditions score' });
+  await expect(meters.locator('.ro-gold-number')).toHaveText(['100']);
+  const lower = meters.nth(1);
+  await expect(lower).toHaveText('Conditions89/100');
+  await expect(lower.locator('.ro-score-light')).toHaveCount(0);
+  await expect(lower.locator('.ro-score-fill')).toHaveCSS(
+    'background-color',
+    'rgb(139, 198, 31)',
+  );
+  await page.getByRole('button', { name: 'Get alerts for Hilly Loop' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('.ro-gold-number')).toHaveText('100');
+  await expect(dialog.locator('.ro-score-light')).toBeVisible();
 });
 
 test('Journeys page: Tracked routes, window button, row chips and + Track', async ({

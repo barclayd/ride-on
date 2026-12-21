@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AlertTriggers } from '../lib/types';
 import { BellIcon, type Tracking, type View } from './components';
 import { clock, localDate, shortDate } from './format';
+import { ScoreBar, ScoreNumber } from './score';
 import {
   ALL_TRIGGERS,
   asksPermission,
@@ -105,11 +106,12 @@ const Dialog = ({ view, tracking }: { view: View; tracking: Tracking }) => {
             {score !== null && (
               <div class="ro-alerts-score">
                 <span>
-                  <strong>{score}</strong>/100
+                  <strong>
+                    <ScoreNumber score={score} />
+                  </strong>
+                  /100
                 </span>
-                <span class="ro-alerts-bar">
-                  <span style={{ width: `${score}%` }} />
-                </span>
+                <ScoreBar score={score} />
               </div>
             )}
           </div>

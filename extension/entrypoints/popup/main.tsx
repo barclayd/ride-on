@@ -75,6 +75,7 @@ import {
   windowName,
   windowWhen,
 } from '../../ui/format';
+import { ScoreNumber } from '../../ui/score';
 import '../../ui/tokens.css';
 
 const TABS: [Tab, string][] = [
@@ -753,7 +754,10 @@ const NextWindows = ({ view }: { view: View }) => {
               {w.recommendationKind === 'best_available' && (
                 <span class="ro-pill ro-below">Best available</span>
               )}
-              <span>{best ? `Best · ${score}` : score}</span>
+              <span>
+                {best && 'Best · '}
+                <ScoreNumber score={score} />
+              </span>
             </span>
             <span class="ro-next-when">
               {windowWhen(
