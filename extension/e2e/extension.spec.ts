@@ -2670,7 +2670,7 @@ test('Journeys page: signed out, Sign in opens the popup in a tab when the brows
   );
 });
 
-test('Journeys: scores from 90 pulse in place and ignore the pointer', async ({
+test('Journeys: a light drifts over scores from 90, and they ignore the pointer', async ({
   context,
   worker,
 }) => {
@@ -2690,19 +2690,34 @@ test('Journeys: scores from 90 pulse in place and ignore the pointer', async ({
   const fraction = () =>
     bar.evaluate(
       (el) =>
-        el.children[0].getBoundingClientRect().width /
-        el.getBoundingClientRect().width,
+        (el.querySelector('.ro-score-fill')?.getBoundingClientRect().width ??
+          0) / el.getBoundingClientRect().width,
     );
   expect(await fraction()).toBeCloseTo(0.96);
   await expect(meter.locator('strong')).toHaveText('96');
   await expect(meter.locator('.ro-gold-number')).toHaveCSS(
     'animation-name',
-    'ro-gold-digits',
+    'ro-gold-catch-a, ro-gold-catch-b',
   );
-  const pulse = () =>
+  const sway = () =>
     fill.evaluate((el) => getComputedStyle(el, '::before').animationName);
-  expect(await pulse()).toBe('ro-gold-pulse');
-  // Freeze the pulse to isolate any effect of hovering over the bar.
+  expect(await sway()).toBe('ro-gold-sway-a, ro-gold-sway-b');
+  // It glides inside the page's shadow root: many small steps, never a jump, and the bar keeps its length.
+  const steps = await fill.evaluate(async (el) => {
+    const at: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      await new Promise(requestAnimationFrame);
+      at.push(
+        new DOMMatrix(getComputedStyle(el, '::before').transform).e /
+          el.getBoundingClientRect().width,
+      );
+    }
+    return at;
+  });
+  expect(new Set(steps).size).toBeGreaterThan(10);
+  for (let i = 1; i < steps.length; i++)
+    expect(Math.abs(steps[i] - steps[i - 1])).toBeLessThan(0.1);
+  // Freeze the light to isolate any effect of hovering over the bar.
   const still = () => bar.screenshot({ animations: 'disabled' });
   const before = await still();
   await bar.hover({ position: { x: 25, y: 3 } });
@@ -2715,7 +2730,7 @@ test('Journeys: scores from 90 pulse in place and ignore the pointer', async ({
     'animation-name',
     'none',
   );
-  expect(await pulse()).toBe('none');
+  expect(await sway()).toBe('none');
   await expect(fill).toHaveCSS('transition-duration', '0s');
 });
 
