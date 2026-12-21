@@ -1367,8 +1367,8 @@ const PrefsTab = ({ view }: { view: View }) => {
           }
         />
         <p id="ro-seasonal-help" class="ro-help">
-          Scores reflect the season and the past two weeks. Sudden drops in
-          temperature can cost points.
+          Scores adapt to the season and recent weather. A sudden cold spell can
+          lower a ride’s score.
         </p>
       </section>
       <section class="ro-card" style={{ gap: '14px' }}>
