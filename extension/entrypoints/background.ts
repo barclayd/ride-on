@@ -234,10 +234,10 @@ const recRequest = (state: State) => {
   };
   return {
     body,
-    // Refresh persisted rankings that lack road conditions.
+    // Refresh persisted rankings from before adaptive temperature scoring.
     key: JSON.stringify([
-      'comfort-v0.20',
-      'api-0.50',
+      'comfort-v0.21',
+      'api-0.51',
       body,
       user.id,
       user.version,

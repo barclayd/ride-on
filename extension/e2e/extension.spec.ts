@@ -1690,7 +1690,7 @@ test('a scored ride explains uncertain sunshine in the popup and on Journeys', a
   ]);
 });
 
-test('Seasonal scoring follows the profile and refreshes rides without changing temperature limits', async ({
+test('Adaptive temperature scoring follows the profile and refreshes rides without changing temperature limits', async ({
   context,
   worker,
   extensionId,
@@ -1712,16 +1712,27 @@ test('Seasonal scoring follows the profile and refreshes rides without changing 
   const prefs = page.getByRole('tab', { name: 'Preferences' });
   await prefs.click();
   const card = page.locator('.ro-card', { hasText: 'Ideal temperature' });
-  const seasonal = card.getByRole('switch', { name: 'Seasonal scoring' });
+  const seasonal = card.getByRole('switch', {
+    name: 'Adaptive temperature scoring',
+  });
   await expect(seasonal).toBeChecked();
   await expect(seasonal).toHaveAccessibleDescription(
-    'Cooler rides can score higher when temperatures are typical for the area and time of year.',
+    'Scores reflect the season and the past two weeks. Sudden drops in temperature can cost points.',
   );
+  await page.evaluate(() => document.fonts.ready);
+  const lines = await card
+    .locator('#ro-seasonal-help')
+    .evaluate(
+      (el) =>
+        el.getBoundingClientRect().height /
+        Number.parseFloat(getComputedStyle(el).lineHeight),
+    );
+  expect(Math.round(lines)).toBeLessThanOrEqual(2);
   await expect(card.locator('.ro-value')).toHaveText('16° – 32°C');
   await expectPanelFits(page);
   await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await page.locator('.ro-panel').screenshot({
-    path: test.info().outputPath('seasonal-scoring.png'),
+    path: test.info().outputPath('adaptive-temperature.png'),
   });
 
   const before = recCalls().length;
@@ -3041,7 +3052,7 @@ test('Preferences: Units switch temperature and wind everywhere, locally', async
   await expect(ideal).toHaveText('10° – 22°C');
   // Older profiles without seasonalTolerance start with the switch off.
   await expect(
-    page.getByRole('switch', { name: 'Seasonal scoring' }),
+    page.getByRole('switch', { name: 'Adaptive temperature scoring' }),
   ).not.toBeChecked();
   const temperature = page.getByRole('radiogroup', {
     name: 'Temperature unit',
