@@ -2,6 +2,7 @@ import type { prepareHistory } from '../rides/overlap.ts';
 import type { RoadConditions, RoadLookup } from '../roads/assessment.ts';
 import type { Route } from '../routes/model.ts';
 import type { LocationForecastResult } from '../weather/contracts.ts';
+import type { AdaptiveByRoute } from './adaptive-temperature.ts';
 import { planDepartures } from './daylight.ts';
 import { recommendRides } from './engine.ts';
 import type { RecommendationInput } from './input.ts';
@@ -16,6 +17,7 @@ export const createScoreReplay = (
   history: ReturnType<typeof prepareHistory>,
   result: ReturnType<typeof recommendRides>,
   trial?: RoadLookup,
+  temperatureHistory?: AdaptiveByRoute,
 ) => {
   const { assess, ...metadata } = history;
   // Every searched slot can affect the winner. Retain the scalar penalties
@@ -36,6 +38,17 @@ export const createScoreReplay = (
     nowMs,
     maxLocationDistanceM,
     alternatives,
+    ...(temperatureHistory
+      ? {
+          temperatureHistory: Object.fromEntries(
+            routes.flatMap(({ id }) =>
+              temperatureHistory[id]
+                ? [[id, temperatureHistory[id]] as const]
+                : [],
+            ),
+          ),
+        }
+      : {}),
     ...(Object.keys(roads).length ? { roads } : {}),
     history: {
       ...metadata,
@@ -97,5 +110,6 @@ export const replayScore = (replay: ScoreReplay) => {
           },
         }
       : undefined,
+    replay.temperatureHistory,
   );
 };

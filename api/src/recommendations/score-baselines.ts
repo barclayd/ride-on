@@ -128,6 +128,7 @@ export const attachPreviousScores = async (
               date: input.date,
               timeZone: input.timeZone,
               preferences: input.preferences,
+              adaptation: best.temperatureAssessment.adaptation?.status,
               roadScoringApplied: best.roadConditions?.scoringApplied,
               roadModel: best.roadConditions?.modelVersion,
               riding: input.riding,

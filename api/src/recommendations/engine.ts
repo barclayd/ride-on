@@ -22,6 +22,12 @@ import {
 import { evidenceLocations } from '../weather/evidence.ts';
 import { summarizePrecipitation } from '../weather/precipitation.ts';
 import { taiwanPrecipitationProbability } from '../weather/taiwan.ts';
+import {
+  type AdaptiveByRoute,
+  type AdaptiveEvidence,
+  coolingLoss,
+  describeAdaptation,
+} from './adaptive-temperature.ts';
 import { assessClimbing, CLIMBING_SHARE } from './climbing.ts';
 import { conditionsSchema } from './conditions.ts';
 import { planDepartures } from './daylight.ts';
@@ -51,7 +57,7 @@ import { windAssistanceBenefit, windExposure } from './wind-comfort.ts';
 import { meanWindFrom } from './wind-direction.ts';
 import { windStretchesFor } from './wind-stretches.ts';
 
-export const ALGORITHM_VERSION = 'comfort-v0.20';
+export const ALGORITHM_VERSION = 'comfort-v0.21';
 export const requiredWeather = [
   descriptors.airTemperature,
   descriptors.windSpeed,
@@ -126,6 +132,7 @@ type Observation = {
   temperature: number;
   blendTemperature: number;
   coldPenalty: number;
+  adaptationLoss: number;
   effectiveMinimumC: number;
   normalMaximumC: number | null;
   wind: number;
@@ -261,6 +268,7 @@ const assessCandidate = (
   history: HistoryAssessment,
   seasonalNormals: ReadonlyMap<Route['legs'][number], number | null>,
   directionality: number,
+  adaptation: AdaptiveEvidence | undefined,
   includeWindStretches = false,
   roads?: RoadLookup,
 ) => {
@@ -274,6 +282,7 @@ const assessCandidate = (
     weights.dryness +
     weights.clearSkies +
     weights.sunshine;
+  const temperatureShare = weights.temperature / weightTotal;
   for (const leg of route.legs) {
     const at =
       departure + (durationMs * (leg.fromM + leg.toM)) / (2 * route.distanceM);
@@ -367,7 +376,25 @@ const assessCandidate = (
       preferences.temperature,
       normalMaximumC,
     );
-    const temperature = thermal.comfort;
+    // A legacy high-sensitivity profile already includes an extra cold loss.
+    // Apply only the excess so the two adjustments never stack.
+    const adaptationLoss =
+      adaptation?.status === 'complete' && normalMaximumC !== null
+        ? Math.max(
+            0,
+            coolingLoss(
+              temperatureC,
+              adaptation.recentC,
+              thermal.effectiveMinimumC,
+              preferences.temperature.comfortMaxC,
+              temperatureShare,
+            ) -
+              thermal.extraColdLoss * temperatureShare,
+          )
+        : 0;
+    const temperature = adaptationLoss
+      ? clamp(thermal.comfort - adaptationLoss / temperatureShare)
+      : thermal.comfort;
     const exposure = windExposure(
       headwindKph,
       crosswindKph,
@@ -419,6 +446,7 @@ const assessCandidate = (
       temperature,
       blendTemperature: thermal.blendComfort,
       coldPenalty: thermal.coldPenalty,
+      adaptationLoss,
       effectiveMinimumC: thermal.effectiveMinimumC,
       normalMaximumC,
       wind: exposure.comfort,
@@ -534,6 +562,8 @@ const assessCandidate = (
       | 'assistance'
       | 'temperature'
       | 'coldPenalty'
+      | 'adaptationLoss'
+      | 'temperatureC'
       | 'wind'
       | 'dryness'
       | 'clearSkies'
@@ -542,6 +572,8 @@ const assessCandidate = (
     rows.reduce((sum, row) => sum + (row[key] ?? 0) * row.distanceM, 0) /
     route.distanceM;
   const windShare = weights.wind / weightTotal;
+  const adaptationLoss =
+    adaptation?.status === 'complete' ? mean('adaptationLoss') : 0;
   // Wind exposure is proportional to distance (and time at the model's fixed
   // speed). Preserve the existing worst-section treatment of other factors.
   type WeatherFactor = keyof typeof weights;
@@ -568,7 +600,7 @@ const assessCandidate = (
         windShare * (ideal === 'wind' ? 1 : mean('wind')) -
         (ideal === 'temperature'
           ? 0
-          : (weights.temperature / weightTotal) * mean('coldPenalty')))
+          : temperatureShare * mean('coldPenalty') + adaptationLoss))
     );
   };
   const unassistedWeatherScore = unassistedScore();
@@ -583,8 +615,8 @@ const assessCandidate = (
   const assistancePoints = preferences.wind.preferTailwind
     ? 100 * windShare * windAssistanceBenefit(mean('assistance'))
     : 0;
-  const weatherScore =
-    100 * clamp((unassistedWeatherScore + assistancePoints) / 100);
+  const rawWeather = (unassistedWeatherScore + assistancePoints) / 100;
+  const weatherScore = 100 * clamp(rawWeather);
   const climbingShare = climbing.status === 'assessed' ? CLIMBING_SHARE : 0;
   const distanceShare = distance.comfort === null ? 0 : DISTANCE_SHARE;
   const weatherShare = 1 - climbingShare - distanceShare;
@@ -634,6 +666,15 @@ const assessCandidate = (
     return roadPenalty === null ? live : Math.max(0, round(live) - roadPenalty);
   };
   const finalScore = afterDeductions(score);
+  // Restore just this deduction before bounding, then reapply all independent
+  // adjustments. Report the actual difference between displayed scores.
+  const scoreWithoutCooling = adaptationLoss
+    ? combinedScore(100 * clamp(rawWeather + adaptationLoss))
+    : score;
+  const adaptivePoints =
+    climbing.status === 'unknown'
+      ? null
+      : round(afterDeductions(scoreWithoutCooling)) - round(finalScore);
   const tailwindOpportunity = assessTailwindOpportunity(
     directionality,
     rows,
@@ -740,6 +781,19 @@ const assessCandidate = (
     },
     sunshineAssessment,
     temperatureAssessment: {
+      ...(adaptation
+        ? {
+            adaptation: describeAdaptation(
+              adaptation,
+              mean('temperatureC'),
+              adaptivePoints,
+              roadPenalty === null
+                ? undefined
+                : round(afterHistory(scoreWithoutCooling)) -
+                    round(afterHistory(score)),
+            ),
+          }
+        : {}),
       coldSensitivity: preferences.temperature.coldSensitivity,
       seasonalTolerance: preferences.temperature.seasonalTolerance,
       idealRangeC: {
@@ -869,6 +923,7 @@ export const recommendRides = (
   exactDepartures?: ReadonlyMap<string, number>,
   outlines?: ReadonlyMap<string, RouteOutline | null>,
   roads?: RoadLookup,
+  temperatureHistory?: AdaptiveByRoute,
 ) => {
   const forecasts = new Map(
     results.map((result) => [
@@ -940,6 +995,14 @@ export const recommendRides = (
         return [leg, monthly ? normalForDate(monthly) : null] as const;
       }),
     );
+    const adaptation =
+      input.preferences.temperature.seasonalTolerance === 'cooler-winters' &&
+      input.preferences.weights.temperature > 0
+        ? (temperatureHistory?.[route.id] ?? {
+            status: 'unavailable' as const,
+            reason: 'missing-history' as const,
+          })
+        : undefined;
     const usualClimate = usualClimateFor(route, input.date);
     const candidates = plan.departures.map((departure) =>
       assessCandidate(
@@ -955,6 +1018,7 @@ export const recommendRides = (
         history,
         seasonalNormals,
         directionality,
+        adaptation,
         false,
         roads,
       ),
@@ -993,6 +1057,7 @@ export const recommendRides = (
         history,
         seasonalNormals,
         directionality,
+        adaptation,
         true,
       );
       return {

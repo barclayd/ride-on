@@ -1,19 +1,19 @@
-# Seasonal temperature comfort (API v0.26.0)
+# Adaptive temperature scoring (API v0.51.0)
 
-`comfort-v0.16` adds two independent, explicit preferences under
-`settings.preferences.temperature`:
+The existing seasonal switch enables adaptive scoring. The API preserves both
+independent preferences under `settings.preferences.temperature`.
 
 | Field | Values | Default | Intent |
 |---|---|---|---|
 | `coldSensitivity` | `standard`, `high` | `standard` | How much being below the comfortable range matters. |
-| `seasonalTolerance` | `none`, `cooler-winters` | `none` | Accept cooler temperatures when the local seasonal daytime reference is cooler. |
+| `seasonalTolerance` | `none`, `cooler-winters` | `none` | Adapt to the local season and recent daytime weather. |
 
 Neither is inferred from an ideal range, sunshine weight, location, account or
 month. Existing profiles resolve to the defaults without a database rewrite.
 An unrelated partial edit preserves both choices. Invalid values (including
 null) are rejected. A temporary recommendation override does not save a choice.
 
-For a rider who has explicitly chosen both:
+To turn on adaptive scoring alone, send this patch with the current version.
 
 ```json
 {
@@ -21,7 +21,6 @@ For a rider who has explicitly chosen both:
   "settings": {
     "preferences": {
       "temperature": {
-        "coldSensitivity": "high",
         "seasonalTolerance": "cooler-winters"
       }
     }
@@ -32,9 +31,59 @@ For a rider who has explicitly chosen both:
 Send this to `PATCH /users/me`, using the actual current version. The same
 preferences object is supported by recommendation and next-window requests.
 Read resolved choices from the existing user/settings and `resolvedPreferences`
-responses. Clients should present separate choices, explain that seasonal
-coverage is limited, and save only an explicit selection. They must not change
-these fields when editing the ideal range or monthly minimum standards.
+responses. Editing the ideal range or minimum standards leaves these choices
+alone. Existing seasonal users keep their choice automatically.
+
+## Recent daytime weather
+
+For each covered UK start, Ride On uses the last 14 **completed** days in the
+planning time zone, ending yesterday even for future ride dates. Each daily
+mean uses the eight hourly temperatures from 09:00 through 16:00. These are
+[Apple Weather](apple-weather.md) historical forecasts near the start, a proxy
+for recent conditions. They do not measure the rider's personal exposure.
+The chosen ride forecast provider stays the same.
+
+The local seasonal maximum and its change from one month ago to one month
+ahead determine how much weight to give recent days. In a cool, cooling season,
+a week of colder weather can replace most of the influence of a warm spell.
+In spring and summer, the older days keep more influence. For day index `i`
+starting at zero for yesterday, the weight is `(1 − i / 14)^(14 / memoryDays − 1)`.
+The 4–14 day parameter controls weighting. All 14 days must be complete.
+
+Each section retains the local seasonal minimum adjustment of up to 6°C.
+Within that adjusted band, the first 3°C of cooling cost nothing. An 8°C
+drop can cost up to three points. Across the next 4°C below the adjusted
+minimum the model blends into a stronger penalty capped at ten points.
+The recent reference is capped at the rider's ideal maximum for scoring.
+Distance, temperature importance and other score limits affect the final loss.
+The larger of the legacy high sensitivity surcharge and the recent cooling
+penalty applies. Warmer weather receives no extra bonus. Hard minimums,
+the saved range and the heat screen are unchanged.
+
+## Explaining an individual score
+
+Clients choose when to show the optional `temperatureAssessment.adaptation`
+on a departure. It is absent when disabled or temperature has zero weight.
+
+* `status: "complete"` includes `recentC`, `deltaC` (distance-weighted ride
+  temperature minus recent temperature), `normalMaximumC`, `seasonalTrendC`,
+  `memoryDays`, inclusive local dates, retrieval and refresh times, and
+  `source` with Apple Weather attribution. The reason is `warmer`, `similar`,
+  `cooler` or `cooler-sections` when the mean hides local cooling.
+* `status: "unavailable"` explains missing climate coverage, incomplete history,
+  provider failure, rate limiting or budget exhaustion. The existing seasonal
+  adjustment still applies wherever climate data is available.
+* `explanation` is a short display string. `appliedPenaltyPoints` is the
+  difference from scoring the same departure without recent cooling, after
+  other deductions. It is zero when there is no impact and null when there is
+  no final score. It is already included in temperature points lost.
+  With road scoring, `penaltyBeforeRoads` allows comparisons when road data
+  becomes unavailable and a previous score reached zero.
+
+Nearby starts share two seven-day requests per 0.05° cell on a cache miss.
+Daily means expire at the earliest of provider expiry, one hour and local
+midnight. D1 counts up to 2,000 attempts per UTC day. Replays carry only
+the derived assessment inputs, without the hourly series.
 
 ## Climate source and coverage
 
@@ -61,8 +110,7 @@ These are **daytime seasonal references**, not hourly normals. A forecast of
 mean daily maximum is around 15°C. The model uses the baseline to express
 seasonal tolerance, not to apply a second weather-anomaly penalty.
 
-No extra weather requests, climate service dependency, or forecast-cache expiry
-are required. `api/scripts/import-seasonal-climate.ts` is an explicit
+The bundled normals require no network access. `api/scripts/import-seasonal-climate.ts` is an explicit
 maintenance command, not a build/CI step. It validates the source's 1,707 cells,
 records hashes of the downloaded maximum and minimum responses, and rounds coordinates to six decimals
 and temperatures to three. It matches minimums by grid ID and verifies identical
@@ -72,7 +120,7 @@ The maximum-only scoring version remains stable when adding display minimums;
 a separate display version identifies the combined bundle. The scoring climate
 version participates in score-baseline keys.
 
-## Current temperature scoring (comfort-v0.19)
+## Base temperature scoring since comfort-v0.19
 
 The shared cold/hot preference curve now grows without a cap and accelerates
 with distance from the saved midpoint. High cold sensitivity and seasonal

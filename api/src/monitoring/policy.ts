@@ -14,6 +14,7 @@ export const COOLDOWN_MS = 3 * 3_600_000;
 export type Reference = {
   contextKey: string;
   roadScoringApplied?: boolean;
+  adaptation?: 'complete' | 'unavailable';
   score: number;
   failures: string[];
   standardsKnown: boolean;
@@ -88,6 +89,7 @@ export const referenceFor = async (
     ),
   }),
   score: snapshot.pick.candidate.score,
+  adaptation: snapshot.pick.candidate.temperatureAssessment?.adaptation?.status,
   roadScoringApplied: snapshot.pick.candidate.roadConditions?.scoringApplied,
   failures: snapshot.pick.candidate.standards.failures
     .map((f) => f.standard)
@@ -183,9 +185,13 @@ export const decide = async (input: {
     state.pendingBreaches = [];
   }
   const before = state.reference;
-  // A change in road coverage is not a change in comfort. Keep independent
+  // A change in supplemental weather coverage is not a change in comfort. Keep independent
   // rain, temperature and minimum-standard crossings eligible on this tick.
-  if (before.roadScoringApplied !== ref.roadScoringApplied) {
+  if (
+    before.roadScoringApplied !== ref.roadScoringApplied ||
+    before.adaptation !== ref.adaptation
+  ) {
+    before.adaptation = ref.adaptation;
     before.roadScoringApplied = ref.roadScoringApplied;
     before.score = ref.score;
     before.alternative = ref.alternative;

@@ -11,6 +11,8 @@ selected dates/windows and returns deduplicated attribution and retrieval bounds
 
 API v0.50.0 applies deductions in the optional [dry roads trial](dry-roads.md#weather-costs-and-storage) with separate hourly requests, cache expiry and usage limits. The provider settings below govern the primary ride forecast.
 
+API v0.51.0 uses historical hourly forecasts for [adaptive temperature scoring](seasonal-temperature.md#recent-daytime-weather) when seasonal scoring is enabled and the route start has UK climate coverage. This lookup has its own budget and leaves the primary forecast provider unchanged.
+
 ## Defaults and selection
 
 New profiles, and requests without a saved profile, use strict Apple Weather with

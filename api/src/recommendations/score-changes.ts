@@ -251,17 +251,19 @@ export const rememberScoreChanges = async (
         const route = routesById.get(ranked.routeId);
         const best = ranked.best;
         if (!best || !route) return [];
+        const adaptation = best.temperatureAssessment.adaptation?.status;
         const mode = !input.preferences.preferDryRoads
           ? 'off'
           : best.roadConditions?.scoringApplied
             ? 'adjusted'
             : 'fallback';
+        const basis = adaptation ? `${mode}-${adaptation}` : mode;
         return [
           (async () => ({
             routeId: route.id,
             planKey,
             score: Math.round(best.score),
-            contextKey: `${mode}:${await fingerprint({
+            contextKey: `${basis}:${await fingerprint({
               algorithm: ALGORITHM_VERSION,
               climateVersion:
                 input.preferences.temperature.seasonalTolerance ===
