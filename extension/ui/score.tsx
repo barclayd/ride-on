@@ -4,12 +4,18 @@ export const isGold = (score: number | null) => score !== null && score >= 90;
 export const ScoreNumber = ({ score }: { score: number | null }) =>
   isGold(score) ? <span class="ro-gold-number">{score}</span> : (score ?? '–');
 
-export const ScoreBar = ({ score }: { score: number | null }) => (
-  <div class="ro-score-bar" aria-hidden="true">
-    <div
-      class="ro-score-fill"
-      data-gold={isGold(score) || undefined}
-      style={{ width: `${score ?? 0}%` }}
-    />
-  </div>
-);
+// The halo sits behind the fill. It's a sibling because the fill clips its own light.
+export const ScoreBar = ({ score }: { score: number | null }) => {
+  const gold = isGold(score);
+  const width = `${score ?? 0}%`;
+  return (
+    <div class="ro-score-bar" aria-hidden="true">
+      {gold && <div class="ro-gold-halo" style={{ width }} />}
+      <div
+        class="ro-score-fill"
+        data-gold={gold || undefined}
+        style={{ width }}
+      />
+    </div>
+  );
+};

@@ -1710,61 +1710,188 @@ a.ro-name:hover {
   transition-timing-function: cubic-bezier(0.65, 0, 0.25, 1);
 }
 
-/* The whole fill and the digits brighten together, with no change in length. */
+/* Gold scores, 90 and above: satin gold under one drifting light (design v13, option B).
+   The light is two slow sways added together, so it wanders both ways without an obvious loop.
+   Everything that moves shares these two timings: change them in one place or the number and bar
+   fall out of step. Nothing here animates a custom property, because @property is ignored in the
+   Journeys page's shadow root. */
 .ro-gold-number {
-  color: #875204;
+  position: relative;
+  display: inline-block;
+  color: transparent;
+  background-color: transparent;
+  background-image:
+    linear-gradient(105deg, #e2b03e00 24%, #e2b03e 50%, #e2b03e00 76%),
+    linear-gradient(#9c6f00, #7f5900);
+  background-repeat: no-repeat;
+  background-size:
+    260% 100%,
+    100% 100%;
+  background-position:
+    124% 0,
+    0 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.ro-meter strong,
+.ro-alerts-score strong {
+  isolation: isolate; /* keeps the number's halo behind the digits and above the tile */
+}
+:is(.ro-meter, .ro-alerts-score) .ro-gold-number::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -6px -8px;
+  background:
+    linear-gradient(90deg, #f7d05c00 22%, #f7d05c5c 50%, #f7d05c00 78%) 124% 0 /
+    260% 100% no-repeat;
+  -webkit-mask-image: radial-gradient(closest-side, #000, transparent);
+  mask-image: radial-gradient(closest-side, #000, transparent);
+}
+.ro-score-bar {
+  position: relative;
 }
 .ro-score-fill[data-gold] {
   position: relative;
-  background:
-    linear-gradient(#fff0a046, #ffe06922 35%, transparent 61%, #94510820),
-    linear-gradient(90deg, #c9840a, #e4a612 40%, #df9e10 72%, #e9ae1d);
-  box-shadow: 0 0 5px #e2a12044;
+  overflow: hidden;
+  background: linear-gradient(#f0cb58, #d8a72a);
 }
-.ro-score-fill[data-gold]::before {
+/* Shade, sheen and halo are the same box: three times the fill's width, centred on the light. */
+.ro-score-fill[data-gold]::before,
+.ro-score-fill[data-gold]::after,
+.ro-gold-halo::before {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  left: -96%;
+  width: 300%;
+}
+/* The gold falls into shade as the light moves away. */
+.ro-score-fill[data-gold]::before {
+  inset-block: 0;
   background: linear-gradient(
-    #ffe485,
-    #ffeb9f 27%,
-    #ffda68 45%,
-    #fbc441 82%,
-    #eda71a
+    90deg,
+    #92580054 27.6%,
+    #9258001d 42%,
+    #92580000 47.6%,
+    #92580000 52.4%,
+    #9258001d 58%,
+    #92580054 72.4%
   );
-  box-shadow: 0 0 9px 1px #f4b8276b;
-  opacity: 0.23;
 }
-@keyframes ro-gold-pulse {
-  0%,
-  100% {
-    opacity: 0;
+/* One broad, soft sheen. */
+.ro-score-fill[data-gold]::after {
+  inset-block: -70%;
+  background:
+    radial-gradient(closest-side, #ffeba4f2, #ffe89a8c 42%, #ffe69400) 50% 0 /
+    32% 100% no-repeat;
+  opacity: 0.86;
+}
+/* A window the length of the score that fades at both ends, so the halo never passes the score. */
+.ro-gold-halo {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 20px;
+  transform: translateY(-50%);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.7;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 18% 82%,
+    transparent
+  );
+  mask-image: linear-gradient(90deg, transparent, #000 18% 82%, transparent);
+}
+.ro-gold-halo::before {
+  inset-block: 0;
+  background:
+    radial-gradient(closest-side, #f3c74c80, #f3c74c33 50%, #f3c74c00) 50% 0 /
+    26.7% 100% no-repeat;
+}
+.ro-alerts-score .ro-gold-halo {
+  height: 13px;
+}
+@keyframes ro-gold-sway-a {
+  from {
+    transform: translateX(-8.667%);
   }
-  25%,
-  75% {
-    opacity: 0.16;
-  }
-  39%,
-  61% {
-    opacity: 0.49;
-  }
-  50% {
-    opacity: 0.94;
+  to {
+    transform: translateX(8.667%);
   }
 }
-@keyframes ro-gold-digits {
-  50% {
-    color: #9e6400;
+@keyframes ro-gold-sway-b {
+  from {
+    transform: translateX(4.333%);
+  }
+  to {
+    transform: translateX(-4.333%);
+  }
+}
+@keyframes ro-gold-sheen {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* The same light, crossing the digits as it nears the end of the bar. */
+@keyframes ro-gold-catch-a {
+  from {
+    background-position:
+      54% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      -54% 0,
+      0 0;
+  }
+}
+@keyframes ro-gold-catch-b {
+  from {
+    background-position:
+      -27% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      27% 0,
+      0 0;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ro-gold-number {
-    animation: ro-gold-digits 5.4s ease-in-out -1.51s infinite;
+  .ro-score-fill[data-gold]::before,
+  .ro-score-fill[data-gold]::after,
+  .ro-gold-halo::before,
+  :is(.ro-meter, .ro-alerts-score) .ro-gold-number,
+  :is(.ro-meter, .ro-alerts-score) .ro-gold-number::before {
+    animation-duration: 5.3s, 3.1s, 7.9s;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    animation-delay: calc(var(--ro-i, 0) * -4.3s);
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+    animation-composition: add, add, replace;
   }
-  .ro-score-fill[data-gold]::before {
-    animation: ro-gold-pulse 5.4s ease-in-out -1.51s infinite;
+  .ro-score-fill[data-gold]::before,
+  .ro-gold-halo::before {
+    animation-name: ro-gold-sway-a, ro-gold-sway-b;
+  }
+  .ro-score-fill[data-gold]::after {
+    animation-name: ro-gold-sway-a, ro-gold-sway-b, ro-gold-sheen;
+  }
+  :is(.ro-meter, .ro-alerts-score) .ro-gold-number,
+  :is(.ro-meter, .ro-alerts-score) .ro-gold-number::before {
+    animation-name: ro-gold-catch-a, ro-gold-catch-b;
+  }
+}
+@media (forced-colors: active) {
+  .ro-gold-number {
+    color: CanvasText;
+    background: none;
   }
 }
 
