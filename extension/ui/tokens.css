@@ -1692,21 +1692,141 @@ a.ro-name:hover {
   background: #fbefe2;
   color: #8a4b17;
 }
-.ro-meter > div {
+.ro-score-bar {
   height: 6px;
   background: var(--ro-tint-2);
   border-radius: 3px;
-  overflow: hidden;
 }
-.ro-meter > div > div {
+.ro-score-fill {
   height: 100%;
   background: var(--ro-lime);
-  border-radius: 3px;
+  border-radius: inherit;
+}
+.ro-meter .ro-score-fill:not([data-gold]) {
   transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1)
     calc(var(--ro-i, 0) * 80ms);
 }
-.ro-panel .ro-meter > div > div {
+.ro-panel .ro-meter .ro-score-fill:not([data-gold]) {
   transition-timing-function: cubic-bezier(0.65, 0, 0.25, 1);
+}
+
+/* Soft focus. The whole fill and the digits brighten together, with no change in length. */
+.ro-gold-number {
+  color: #875204;
+}
+.ro-score-fill[data-gold] {
+  --ro-gold:
+    linear-gradient(#fff0a046, #ffe06922 35%, transparent 61%, #94510820),
+    linear-gradient(90deg, #c9840a, #e4a612 40%, #df9e10 72%, #e9ae1d);
+  position: relative;
+  background: var(--ro-gold);
+  box-shadow: 0 0 5px #e2a12044;
+}
+.ro-score-fill[data-gold]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    #ffe485,
+    #ffeb9f 27%,
+    #ffda68 45%,
+    #fbc441 82%,
+    #eda71a
+  );
+  box-shadow: 0 0 9px 1px #f4b8276b;
+  opacity: 0.23;
+}
+@keyframes ro-gold-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25%,
+  75% {
+    opacity: 0.16;
+  }
+  39%,
+  61% {
+    opacity: 0.49;
+  }
+  50% {
+    opacity: 0.94;
+  }
+}
+@keyframes ro-gold-digits {
+  50% {
+    color: #9e6400;
+  }
+}
+
+/* A little extra room above and below the narrow bar. Clip the reflection to
+   the scored portion and let its softer glow reach beyond the top and bottom. */
+.ro-score-light {
+  position: absolute;
+  inset: -10px 0;
+  border-radius: inherit;
+  overflow: hidden;
+  opacity: 0;
+}
+.ro-score-light[data-lit] {
+  opacity: 0.96;
+}
+.ro-score-light > span {
+  position: absolute;
+  inset: 10px 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--ro-gold);
+  pointer-events: none;
+}
+.ro-score-light::before,
+.ro-score-light > span::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 64%;
+  transform: translateX(var(--ro-light-x, 0px)) translateX(-50%)
+    scaleX(var(--ro-light-spread, 1));
+  background: radial-gradient(
+    ellipse 49% 48%,
+    #ffbd3380,
+    #ffcc443d 43%,
+    #ffcf4300
+  );
+  pointer-events: none;
+}
+.ro-score-light > span::before {
+  background:
+    radial-gradient(ellipse 22% 108%, #fffde9e8, #ffefb2b3 37%, #ffdf7200),
+    linear-gradient(
+      90deg,
+      #ffe38800,
+      #ffcf5626 14%,
+      #ffe17eac 35%,
+      #ffe697,
+      #ffe17eac 65%,
+      #ffcf5626 86%,
+      #ffe38800
+    );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ro-gold-number {
+    animation: ro-gold-digits 5.4s ease-in-out -1.51s infinite;
+  }
+  .ro-score-fill[data-gold]::before {
+    animation: ro-gold-pulse 5.4s ease-in-out -1.51s infinite;
+  }
+  .ro-score-light {
+    transition: opacity 340ms cubic-bezier(0.21, 0.65, 0.18, 1);
+  }
+  .ro-score-light[data-lit] {
+    transition-duration: 150ms;
+  }
+  .ro-score-light[data-lit="moving"]::before,
+  .ro-score-light[data-lit="moving"] > span::before {
+    transition: transform 130ms ease-out;
+  }
 }
 
 /* Banners and passed dates */
@@ -3013,18 +3133,11 @@ a.ro-name:hover {
   font: 700 15px var(--ro-sans);
   color: var(--ro-ink);
 }
-.ro-alerts-bar {
-  display: block;
+.ro-alerts-score .ro-score-bar {
   width: 48px;
   height: 4px;
   border-radius: 2px;
-  overflow: hidden;
   background: var(--ro-border);
-}
-.ro-alerts-bar > span {
-  display: block;
-  height: 100%;
-  background: var(--ro-lime);
 }
 .ro-alerts-move {
   display: flex;
@@ -3493,7 +3606,7 @@ a.ro-name:hover {
   .ro-checkin,
   .ro-checkin-track,
   .ro-checkin-track > *,
-  .ro-meter > div > div,
+  .ro-meter .ro-score-fill:not([data-gold]),
   .ro-ride,
   .ro-medal,
   .ro-chevron,

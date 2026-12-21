@@ -34,6 +34,7 @@ import {
 } from './format';
 import { type Rain, rainPanel } from './rain';
 import { type Roads, rainChip, roadsPanel } from './roads';
+import { isGold, ScoreBar, ScoreNumber } from './score';
 import { type TemperaturePanel, temperaturePanel } from './temperature';
 import {
   alertTimeline,
@@ -812,7 +813,8 @@ const FixedTime = (props: {
       {better && (
         <div class="ro-better">
           <span>
-            {`Better: ${shortDate(better.date)} · ${clock(better.departureAt, view.timeZone)} → ~${clock(better.finishAt, view.timeZone)} scores ${Math.round(better.score)}`}
+            {`Better: ${shortDate(better.date)} · ${clock(better.departureAt, view.timeZone)} → ~${clock(better.finishAt, view.timeZone)} scores `}
+            <ScoreNumber score={Math.round(better.score)} />
           </span>
           <button
             type="button"
@@ -966,7 +968,7 @@ const Tracked = (props: {
   );
 };
 
-// Counts from the old score to the new one: 800ms, ease-in-out cubic.
+// Gold scores appear at their final value with the full bar. Other updates count over 800ms.
 const useCount = (to: number | null) => {
   const [value, setValue] = useState(to);
   const shown = useRef(value);
@@ -976,6 +978,8 @@ const useCount = (to: number | null) => {
     if (
       from === null ||
       to === null ||
+      isGold(from) ||
+      isGold(to) ||
       from === to ||
       reducedMotion() ||
       document.hidden
@@ -992,7 +996,7 @@ const useCount = (to: number | null) => {
     });
     return () => cancelAnimationFrame(frame);
   }, [to]);
-  return value;
+  return isGold(to) || isGold(value) ? to : value;
 };
 
 // How far the score last moved for this plan (15a; docs/api.md, persistent score changes). The API
@@ -1036,12 +1040,13 @@ const Meter = (props: {
           </span>
         )}
         <span>
-          <strong>{shown ?? '–'}</strong>/100
+          <strong>
+            <ScoreNumber score={shown} />
+          </strong>
+          /100
         </span>
       </span>
-      <div>
-        <div style={{ width: `${props.blank ? 0 : (props.score ?? 0)}%` }} />
-      </div>
+      <ScoreBar score={props.blank ? null : props.score} />
     </div>
   );
 };
