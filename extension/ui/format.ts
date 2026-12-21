@@ -890,7 +890,7 @@ export const draftFrom = (p: Preferences, local: LocalPrefs): Draft => {
   };
 };
 
-// The draft owns the sliders and limits. Seasonal scoring is saved separately.
+// The draft owns the sliders and limits. Adaptive scoring is saved separately.
 export const draftPatch = (d: Draft): PreferencesPatch => ({
   temperature: { comfortMinC: d.comfortMinC, comfortMaxC: d.comfortMaxC },
   wind: {
@@ -926,7 +926,7 @@ export const draftLocal = (d: Draft): Partial<LocalPrefs> => ({
   gustKph: d.gustKph,
 });
 
-// The sliders and Seasonal scoring can both change before the same save or retry.
+// The sliders and adaptive scoring can both change before the same save or retry.
 export const mergePreferenceEdits = (
   earlier: PreferencesPatch | null,
   later: PreferencesPatch | null,

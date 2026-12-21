@@ -1349,10 +1349,10 @@ const PrefsTab = ({ view }: { view: View }) => {
           />
         </div>
         <p id="ro-temperature-help" class="ro-help">
-          All temperatures in this range are equally comfortable.
+          Choose the range you find most comfortable.
         </p>
         <PreferenceSwitch
-          label="Seasonal scoring"
+          label="Adaptive temperature scoring"
           on={seasonal}
           describedBy="ro-seasonal-help"
           onClick={() =>
@@ -1367,8 +1367,8 @@ const PrefsTab = ({ view }: { view: View }) => {
           }
         />
         <p id="ro-seasonal-help" class="ro-help">
-          Cooler rides can score higher when temperatures are typical for the
-          area and time of year.
+          Scores reflect the season and the past two weeks. Sudden drops in
+          temperature can cost points.
         </p>
       </section>
       <section class="ro-card" style={{ gap: '14px' }}>
