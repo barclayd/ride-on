@@ -1710,16 +1710,15 @@ a.ro-name:hover {
   transition-timing-function: cubic-bezier(0.65, 0, 0.25, 1);
 }
 
-/* Soft focus. The whole fill and the digits brighten together, with no change in length. */
+/* The whole fill and the digits brighten together, with no change in length. */
 .ro-gold-number {
   color: #875204;
 }
 .ro-score-fill[data-gold] {
-  --ro-gold:
+  position: relative;
+  background:
     linear-gradient(#fff0a046, #ffe06922 35%, transparent 61%, #94510820),
     linear-gradient(90deg, #c9840a, #e4a612 40%, #df9e10 72%, #e9ae1d);
-  position: relative;
-  background: var(--ro-gold);
   box-shadow: 0 0 5px #e2a12044;
 }
 .ro-score-fill[data-gold]::before {
@@ -1760,72 +1759,12 @@ a.ro-name:hover {
   }
 }
 
-/* A little extra room above and below the narrow bar. Clip the reflection to
-   the scored portion and let its softer glow reach beyond the top and bottom. */
-.ro-score-light {
-  position: absolute;
-  inset: -10px 0;
-  border-radius: inherit;
-  overflow: hidden;
-  opacity: 0;
-}
-.ro-score-light[data-lit] {
-  opacity: 0.96;
-}
-.ro-score-light > span {
-  position: absolute;
-  inset: 10px 0;
-  border-radius: inherit;
-  overflow: hidden;
-  background: var(--ro-gold);
-  pointer-events: none;
-}
-.ro-score-light::before,
-.ro-score-light > span::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 64%;
-  transform: translateX(var(--ro-light-x, 0px)) translateX(-50%)
-    scaleX(var(--ro-light-spread, 1));
-  background: radial-gradient(
-    ellipse 49% 48%,
-    #ffbd3380,
-    #ffcc443d 43%,
-    #ffcf4300
-  );
-  pointer-events: none;
-}
-.ro-score-light > span::before {
-  background:
-    radial-gradient(ellipse 22% 108%, #fffde9e8, #ffefb2b3 37%, #ffdf7200),
-    linear-gradient(
-      90deg,
-      #ffe38800,
-      #ffcf5626 14%,
-      #ffe17eac 35%,
-      #ffe697,
-      #ffe17eac 65%,
-      #ffcf5626 86%,
-      #ffe38800
-    );
-}
 @media (prefers-reduced-motion: no-preference) {
   .ro-gold-number {
     animation: ro-gold-digits 5.4s ease-in-out -1.51s infinite;
   }
   .ro-score-fill[data-gold]::before {
     animation: ro-gold-pulse 5.4s ease-in-out -1.51s infinite;
-  }
-  .ro-score-light {
-    transition: opacity 340ms cubic-bezier(0.21, 0.65, 0.18, 1);
-  }
-  .ro-score-light[data-lit] {
-    transition-duration: 150ms;
-  }
-  .ro-score-light[data-lit="moving"]::before,
-  .ro-score-light[data-lit="moving"] > span::before {
-    transition: transform 130ms ease-out;
   }
 }
 

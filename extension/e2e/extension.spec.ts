@@ -2670,7 +2670,7 @@ test('Journeys page: signed out, Sign in opens the popup in a tab when the brows
   );
 });
 
-test('Journeys: every score from 90 gets a fixed gold bar that reflects the pointer', async ({
+test('Journeys: scores from 90 pulse in place and ignore the pointer', async ({
   context,
   worker,
 }) => {
@@ -2687,7 +2687,6 @@ test('Journeys: every score from 90 gets a fixed gold bar that reflects the poin
   const meter = meters.first();
   const bar = meter.locator('.ro-score-bar');
   const fill = bar.locator('.ro-score-fill');
-  const light = bar.locator('.ro-score-light');
   const fraction = () =>
     bar.evaluate(
       (el) =>
@@ -2703,17 +2702,13 @@ test('Journeys: every score from 90 gets a fixed gold bar that reflects the poin
   const pulse = () =>
     fill.evaluate((el) => getComputedStyle(el, '::before').animationName);
   expect(await pulse()).toBe('ro-gold-pulse');
-  await expect(light).toHaveCSS('opacity', '0');
+  // Freeze the pulse to isolate any effect of hovering over the bar.
+  const still = () => bar.screenshot({ animations: 'disabled' });
+  const before = await still();
   await bar.hover({ position: { x: 25, y: 3 } });
-  await expect(light).toHaveCSS('opacity', '0.96');
-  const reflection = () =>
-    light.evaluate((el) => getComputedStyle(el, '::before').transform);
-  const first = await reflection();
   await bar.hover({ position: { x: 175, y: 3 } });
-  await expect.poll(reflection).not.toBe(first);
+  expect((await still()).equals(before)).toBe(true);
   expect(await fraction()).toBeCloseTo(0.96);
-  await meter.locator('strong').hover();
-  await expect(light).toHaveCSS('opacity', '0');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(meter.locator('.ro-gold-number')).toHaveCSS(
@@ -2721,7 +2716,7 @@ test('Journeys: every score from 90 gets a fixed gold bar that reflects the poin
     'none',
   );
   expect(await pulse()).toBe('none');
-  await expect(light).toHaveCSS('transition-duration', '0s');
+  await expect(fill).toHaveCSS('transition-duration', '0s');
 });
 
 test('Rides: 89 stays green and a perfect score is gold in the tile and alerts', async ({
@@ -2738,7 +2733,7 @@ test('Rides: 89 stays green and a perfect score is gold in the tile and alerts',
   await expect(meters.locator('.ro-gold-number')).toHaveText(['100']);
   const lower = meters.nth(1);
   await expect(lower).toHaveText('Conditions89/100');
-  await expect(lower.locator('.ro-score-light')).toHaveCount(0);
+  await expect(lower.locator('[data-gold]')).toHaveCount(0);
   await expect(lower.locator('.ro-score-fill')).toHaveCSS(
     'background-color',
     'rgb(139, 198, 31)',
@@ -2746,7 +2741,7 @@ test('Rides: 89 stays green and a perfect score is gold in the tile and alerts',
   await page.getByRole('button', { name: 'Get alerts for Hilly Loop' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('.ro-gold-number')).toHaveText('100');
-  await expect(dialog.locator('.ro-score-light')).toBeVisible();
+  await expect(dialog.locator('.ro-score-fill[data-gold]')).toBeVisible();
 });
 
 test('Journeys page: Tracked routes, window button, row chips and + Track', async ({
