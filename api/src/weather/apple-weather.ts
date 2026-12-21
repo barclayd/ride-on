@@ -1,6 +1,7 @@
 import { importPKCS8, SignJWT } from 'jose';
 import { z } from 'zod';
 import { haversineKm } from '../geo.ts';
+import { appleWeatherAttribution } from './apple-attribution.ts';
 import { skyConditions } from './conditions.ts';
 import type {
   Coordinate,
@@ -32,17 +33,8 @@ export const appleWeatherSource = {
   productId: 'weatherkit-hourly',
   adapterVersion: '2',
 } as const;
-// URLs returned by Apple's /attribution/en endpoint, verified 2026-10-10.
-export const appleWeatherAttribution = {
-  text: 'Apple Weather',
-  url: 'https://developer.apple.com/weatherkit/data-source-attribution/',
-  logo: {
-    lightUrl: `${ORIGIN}/assets/branding/en/Apple_Weather_blk_en_2X_090122.png`,
-    darkUrl: `${ORIGIN}/assets/branding/en/Apple_Weather_wht_en_2X_090122.png`,
-  },
-  notice:
-    'Ride On route assessments are derived from and modify Apple Weather data.',
-} as const;
+export { appleWeatherAttribution };
+
 const configSchema = z.strictObject({
   teamId: z.string().regex(/^[A-Z0-9]{10}$/),
   keyId: z.string().regex(/^[A-Z0-9]{10}$/),

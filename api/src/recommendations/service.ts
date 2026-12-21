@@ -32,6 +32,7 @@ import {
 } from '../weather/providers.ts';
 import { getForecastForPolicy, rateLimited } from '../weather/source-policy.ts';
 import { taiwanRoutes } from '../weather/taiwan-region.ts';
+import { loadTemperatureHistory } from '../weather/temperature-history.ts';
 import { planDepartures } from './daylight.ts';
 import { recommendRides, requiredWeatherFor } from './engine.ts';
 import { forecastRefreshSeconds } from './freshness.ts';
@@ -405,31 +406,60 @@ export const evaluateComparisons = async (
           route.weatherLocations.some((location) => available.has(location.id)),
       )
     : [];
-  const roads = roadPlans.length
-    ? await prepareRoads(
-        [...new Map(roadPlans.map(({ route }) => [route.id, route])).values()],
-        input.riding.averageSpeedKph,
-        {
+  const adaptiveRoutes =
+    input.preferences.temperature.seasonalTolerance === 'cooler-winters' &&
+    input.preferences.weights.temperature > 0
+      ? [...new Set(feasible.map(({ route }) => route))].filter((route) =>
+          route.weatherLocations.some((l) => available.has(l.id)),
+        )
+      : [];
+  const [temperatureHistory, roads] = await Promise.all([
+    adaptiveRoutes.length
+      ? loadTemperatureHistory(adaptiveRoutes, {
           config: env.APPLE_WEATHER_CONFIG_JSON,
+          timeZone: input.timeZone,
           cache,
           db: env.ROUTES_DB,
           signal: deadline,
           now,
-          startedAt: startedAt.getTime(),
-          latestArrival: Math.max(
-            ...roadPlans.map(
-              ({ plan }) => (plan.departures.at(-1) ?? 0) + plan.durationMs,
+          startedAt,
+        })
+      : undefined,
+    roadPlans.length
+      ? prepareRoads(
+          [
+            ...new Map(
+              roadPlans.map(({ route }) => [route.id, route]),
+            ).values(),
+          ],
+          input.riding.averageSpeedKph,
+          {
+            config: env.APPLE_WEATHER_CONFIG_JSON,
+            cache,
+            db: env.ROUTES_DB,
+            signal: deadline,
+            now,
+            startedAt: startedAt.getTime(),
+            latestArrival: Math.max(
+              ...roadPlans.map(
+                ({ plan }) => (plan.departures.at(-1) ?? 0) + plan.durationMs,
+              ),
             ),
-          ),
-        },
-      )
-    : undefined;
-  // A cached ranking must not outlive weather used for a road deduction.
-  const withRoadExpiry = (expiry: string | null) =>
-    expiry && roads?.refreshAt && roads.refreshAt < expiry
-      ? roads.refreshAt
-      : expiry;
-  const refreshAt = withRoadExpiry(forecastRefreshAt);
+          },
+        )
+      : undefined,
+  ]);
+  // Never outlive the shortest-lived input, including a local day rollover.
+  const withSupplementExpiry = (expiry: string | null) => {
+    if (!expiry) return null;
+    let earliest =
+      roads?.refreshAt && roads.refreshAt < expiry ? roads.refreshAt : expiry;
+    for (const value of Object.values(temperatureHistory ?? {}))
+      if (value.status === 'complete' && value.refreshAt < earliest)
+        earliest = value.refreshAt;
+    return earliest;
+  };
+  const refreshAt = withSupplementExpiry(forecastRefreshAt);
   const comparisons = inputs.map((requested) => {
     const dayInput = { ...requested, ...settings };
     const dayTtl = forecastRefreshSeconds(
@@ -468,6 +498,7 @@ export const evaluateComparisons = async (
         undefined,
         outlines,
         roads,
+        temperatureHistory,
       );
       return {
         input: regionalInput,
@@ -483,6 +514,7 @@ export const evaluateComparisons = async (
                 history,
                 result,
                 roads,
+                temperatureHistory,
               ),
             }
           : {}),
@@ -584,7 +616,7 @@ export const evaluateComparisons = async (
               ),
           );
           return Number.isFinite(expiry)
-            ? withRoadExpiry(new Date(expiry).toISOString())
+            ? withSupplementExpiry(new Date(expiry).toISOString())
             : null;
         })()
       : null,
@@ -601,6 +633,7 @@ export const evaluateComparisons = async (
             new Map([[pinned.routeId, Date.parse(pinned.departureAt)]]),
             outlines,
             roads,
+            temperatureHistory,
           )
         : null,
     history: {

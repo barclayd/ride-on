@@ -44,9 +44,8 @@ export const temperatureComfort = (
     halfRangeC,
   );
   const high = preferences.coldSensitivity === 'high';
-  const coldPenalty = high
-    ? coldBaseLoss + 0.8 * (1 - Math.exp(-deficitC / 1.2))
-    : 0;
+  const extraColdLoss = high ? 0.8 * (1 - Math.exp(-deficitC / 1.2)) : 0;
+  const coldPenalty = high ? coldBaseLoss + extraColdLoss : 0;
   const coldLoss = high ? coldPenalty / 1.8 : coldBaseLoss;
   return {
     comfort: clamp(1 - Math.max(coldLoss, hotLoss)),
@@ -55,6 +54,7 @@ export const temperatureComfort = (
     // a negative blend must keep reducing the overall score in extreme weather.
     blendComfort: 1 - (high ? hotLoss : Math.max(coldLoss, hotLoss)),
     coldPenalty,
+    extraColdLoss,
     effectiveMinimumC,
     adjustmentC,
   };

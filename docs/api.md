@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API v0.51.0 adds [adaptive temperature scoring](seasonal-temperature.md) to the existing seasonal preference. `comfort-v0.21` returns the reason, recent daytime reference and score impact in each departure's optional `temperatureAssessment.adaptation`.
+
 API v0.50.0 applies [Prefer dry roads](dry-roads.md) deductions before ranking for riders who opt in. `comfort-v0.20` preserves the original score if any cycling section is unknown. The API returns merged stretches, recent rain timing and the original score for calibration.
 
 API v0.49.0 introduced [Prefer dry roads](dry-roads.md) as a display-only estimate using Apple Weather.
@@ -1374,8 +1376,8 @@ algorithm-version bump and no weather refetch is needed for this addition.
 
 `preferences.temperature.comfortMinC` and `comfortMaxC` define an equally
 comfortable band, including both endpoints. All temperatures inside the saved
-band receive full temperature comfort; there is no extra reward for moving
-towards its middle or warmer end. From `comfort-v0.19`, losses outside the band
+band receive full base temperature comfort. With adaptive scoring enabled,
+a sudden drop inside the band can cost up to three points. From `comfort-v0.19`, losses outside the band
 continue increasing and accelerate with distance from its midpoint. An independent
 heat screen also limits overall scores above 35°C regardless of that band or
 temperature weight. Its exact thresholds are conservative product policy, not
@@ -1385,7 +1387,7 @@ Minimum standards remain separate.
 From v0.26.0, explicit `coldSensitivity: "high"` and/or
 `seasonalTolerance: "cooler-winters"` select the [seasonal temperature model](seasonal-temperature.md).
 The historical linear curve below has been superseded by `comfort-v0.19`.
-New profiles and old saved profiles retain `standard` / `none` choices.
+New profiles default to `standard` / `none`. Existing profiles keep their choices.
 
 The engine combines that comfort with the saved `weights.temperature`,
 `weights.sunshine` and `sunshine.sunnyIntervalsComfort`. A positive sunshine

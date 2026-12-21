@@ -570,3 +570,37 @@ test('dry road opt-in and missing evidence quietly change score references while
   expect(drier.alert?.scoreDelta).toBe(7);
   expect(drier.alert?.score).toBe(77);
 });
+
+test('losing or recovering recent temperature coverage does not send a score alert', async () => {
+  const original = await trackingSnapshot();
+  const ride = original.pick.candidate;
+  ride.temperatureAssessment.adaptation = {
+    status: 'complete',
+    appliedPenaltyPoints: 8,
+  } as NonNullable<typeof ride.temperatureAssessment.adaptation>;
+  const current = structuredClone(original);
+  current.pick.candidate.score = 88;
+  current.pick.candidate.temperatureAssessment.adaptation = {
+    status: 'unavailable',
+    reason: 'missing-history',
+    appliedPenaltyPoints: 0,
+    explanation: 'Missing history',
+  };
+  const fallback = await check(await initialState(original, at), current);
+  expect(fallback.alert).toBeNull();
+  expect(compareTracking(original, current).scoreDeltaFromBaseline).toBe(0);
+  expect((await check(fallback.state, original)).alert).toBeNull();
+  // The road deduction has already floored the score, hiding the adaptive loss.
+  ride.score = 0;
+  ride.roadConditions = {
+    scoringApplied: true,
+    unadjustedScore: 2,
+  } as NonNullable<typeof ride.roadConditions>;
+  ride.temperatureAssessment.adaptation = {
+    status: 'complete',
+    appliedPenaltyPoints: 0,
+    penaltyBeforeRoads: 8,
+  } as NonNullable<typeof ride.temperatureAssessment.adaptation>;
+  current.pick.candidate.score = 10;
+  expect(compareTracking(original, current).scoreDeltaFromBaseline).toBe(0);
+});

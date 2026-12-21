@@ -11,10 +11,22 @@ export const compareTracking = (baseline: Snapshot, latest: Snapshot) => {
   const comparable =
     !!before.roadConditions?.scoringApplied ===
     !!after.roadConditions?.scoringApplied;
-  const scoreFor = (candidate: typeof before) =>
-    comparable
+  const sameAdaptation =
+    before.temperatureAssessment?.adaptation?.status ===
+    after.temperatureAssessment?.adaptation?.status;
+  const scoreFor = (candidate: typeof before) => {
+    const score = comparable
       ? candidate.score
       : (candidate.roadConditions?.unadjustedScore ?? candidate.score);
+    const adaptation = candidate.temperatureAssessment?.adaptation;
+    if (sameAdaptation || adaptation?.status !== 'complete') return score;
+    // A road loss can floor the final score at zero, hiding part of the
+    // cooling loss. Restore the loss for the same basis as the score.
+    const points = comparable
+      ? adaptation.appliedPenaltyPoints
+      : (adaptation.penaltyBeforeRoads ?? adaptation.appliedPenaltyPoints);
+    return score + (points ?? 0);
+  };
   const delta = Math.round((scoreFor(after) - scoreFor(before)) * 1000) / 1000;
   const original = baseline.context.best;
   const searched = latest.context.best;

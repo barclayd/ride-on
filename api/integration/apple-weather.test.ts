@@ -13,7 +13,7 @@ import {
 } from '../test/fixtures/apple-weather.ts';
 import { groundRoute } from '../test/fixtures/ground.ts';
 import { first, recommend, upload } from './client.ts';
-import { blendedForecast, metOffice } from './fixtures.ts';
+import { blendedForecast, hourlyForecast, metOffice } from './fixtures.ts';
 import { BOB_TOKEN, createHarness, type Harness } from './harness.ts';
 
 const keys = await generateKeyPair('ES256', { extractable: true });
@@ -1042,5 +1042,162 @@ integration(
     const partial = first(missing.unranked).partialAssessment;
     assert.equal(partial.roadConditions.scoringApplied, false);
     assert.equal(partial.roadConditions.unadjustedScore, null);
+  },
+);
+
+const adaptiveRide = z.object({
+  score: z.number(),
+  temperatureAssessment: z.object({
+    adaptation: z
+      .object({
+        status: z.string(),
+        reason: z.string(),
+        explanation: z.string().min(1),
+        recentC: z.number().optional(),
+        appliedPenaltyPoints: z.number(),
+        fromDate: z.string().optional(),
+        throughDate: z.string().optional(),
+        source: z
+          .object({
+            providerId: z.literal('apple-weather'),
+            attribution: z.object({ notice: z.string() }),
+          })
+          .optional(),
+      })
+      .optional(),
+  }),
+});
+const compareTemperature = async (
+  h: Harness,
+  routeIds: string[],
+  seasonal = true,
+) => {
+  const response = await h.send('/recommendations', {
+    body: JSON.stringify({
+      routeIds,
+      date: '2026-10-10',
+      weather: { mode: 'strict', providerId: 'met-office' },
+      forecast: {
+        representation: 'deterministic',
+        freshnessBasis: 'model-run',
+      },
+      preferences: {
+        temperature: {
+          seasonalTolerance: seasonal ? 'cooler-winters' : 'none',
+          comfortMinC: 16,
+          comfortMaxC: 32,
+        },
+      },
+    }),
+  });
+  assert.equal(response.status, 200);
+  return z
+    .object({
+      rankings: z.array(
+        z.object({ best: adaptiveRide, alternatives: z.array(adaptiveRide) }),
+      ),
+      weather: z.object({
+        refreshAt: z.string(),
+        selectedSource: z.object({ providerId: z.literal('met-office') }),
+      }),
+    })
+    .parse(await response.json());
+};
+const mildMetOffice = () =>
+  metOffice(({ request }) =>
+    HttpResponse.json(
+      hourlyForecast(request, { values: () => ({ screenTemperature: 20 }) }),
+    ),
+  );
+const historyCalls = (h: Harness) =>
+  h.requests.filter((r) => new URL(r.url).hostname === 'weatherkit.apple.com');
+
+integration(
+  'adaptive scoring shares only two recent history calls across nearby routes and slots, independently of the Met Office forecast',
+  async (h) => {
+    const ids = [(await upload(h)).id, (await upload(h, 'Nearby', -0.999)).id];
+    h.use(
+      mildMetOffice(),
+      roadWeather((data) => {
+        data.forecastHourly.metadata.expireTime = '2026-10-09T12:20:00.000Z';
+        for (const row of data.forecastHourly.hours) {
+          const hour = new Date(row.forecastStart).getUTCHours();
+          row.temperature = hour >= 8 && hour < 16 ? 28 : 4;
+        }
+      }),
+    );
+    const off = await compareTemperature(h, ids, false);
+    assert.equal(
+      first(off.rankings).best.temperatureAssessment.adaptation,
+      undefined,
+    );
+    assert.equal(historyCalls(h).length, 0);
+    const on = await compareTemperature(h, ids);
+    assert.equal(historyCalls(h).length, 2);
+    assert.equal(on.weather.refreshAt, '2026-10-09T12:20:00.000Z');
+    assert.equal(on.rankings.length, 2);
+    for (const route of on.rankings) {
+      for (const ride of [route.best, ...route.alternatives]) {
+        const adaptation = ride.temperatureAssessment.adaptation;
+        assert.equal(adaptation?.status, 'complete');
+        assert.equal(adaptation.recentC, 28);
+        assert.equal(adaptation.fromDate, '2026-09-25');
+        assert.equal(adaptation.throughDate, '2026-10-08');
+        assert.equal(adaptation.appliedPenaltyPoints, 3);
+        assert.equal(adaptation.reason, 'cooler');
+        assert.ok(adaptation.source?.attribution.notice);
+      }
+    }
+    assert.equal(
+      first(on.rankings).best.score,
+      first(off.rankings).best.score - 3,
+    );
+    await h.restart();
+    const cached = await compareTemperature(h, ids);
+    assert.deepEqual(cached.rankings, on.rankings);
+    assert.equal(historyCalls(h).length, 2);
+  },
+);
+
+integration(
+  'incomplete or rate-limited temperature history falls back to seasonal scoring without poisoning the cache',
+  async (h) => {
+    const ids = [(await upload(h)).id];
+    h.use(
+      mildMetOffice(),
+      roadWeather((data) => {
+        data.forecastHourly.hours.shift();
+      }),
+    );
+    const gap = first((await compareTemperature(h, ids)).rankings).best;
+    assert.equal(
+      gap.temperatureAssessment.adaptation?.reason,
+      'missing-history',
+    );
+    assert.equal(gap.temperatureAssessment.adaptation?.appliedPenaltyPoints, 0);
+    h.use(
+      mildMetOffice(),
+      http.get(
+        'https://weatherkit.apple.com/api/v1/weather/*',
+        () => new HttpResponse(null, { status: 429 }),
+      ),
+    );
+    const limited = first((await compareTemperature(h, ids)).rankings).best;
+    assert.equal(
+      limited.temperatureAssessment.adaptation?.reason,
+      'rate-limited',
+    );
+    assert.equal(limited.score, gap.score);
+    const db = await h.runtime.getD1Database('ROUTES_DB');
+    await db
+      .prepare('UPDATE temperature_history_usage SET attempts=2000')
+      .run();
+    const capped = first((await compareTemperature(h, ids)).rankings).best;
+    assert.equal(
+      capped.temperatureAssessment.adaptation?.reason,
+      'budget-exhausted',
+    );
+    assert.equal(capped.score, gap.score);
+    assert.equal(historyCalls(h).length, 2);
   },
 );
