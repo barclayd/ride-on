@@ -1717,7 +1717,7 @@ test('Adaptive temperature scoring follows the profile and refreshes rides witho
   });
   await expect(seasonal).toBeChecked();
   await expect(seasonal).toHaveAccessibleDescription(
-    'Scores reflect the season and the past two weeks. Sudden drops in temperature can cost points.',
+    'Scores adapt to the season and recent weather. A sudden cold spell can lower a ride’s score.',
   );
   await page.evaluate(() => document.fonts.ready);
   const lines = await card
