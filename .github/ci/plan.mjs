@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const integration = 'api/integration/';
@@ -9,10 +9,16 @@ const fixtures = 'apple/Packages/Infrastructure/Tests/NetworkingTests/Fixtures/'
 // Only narrow Worker scenarios for isolated endpoints and inputs. Unknown
 // source, shared helpers and migrations all exercise the complete Worker.
 const scenarios = [
+  [/^api\/integration\/api-helpers\.ts$/, ['api', 'api-errors']],
+  [/^api\/integration\/apple-weather-helpers\.ts$/, ['apple-weather', 'apple-roads', 'apple-temperature']],
+  [/^api\/integration\/fixed-departure-helpers\.ts$/, ['fixed-departure', 'fixed-alerts']],
+  [/^api\/integration\/monitoring-helpers\.ts$/, [
+    'monitoring', 'monitoring-browser', 'monitoring-devices', 'monitoring-pause', 'monitoring-switches',
+  ]],
   [/^api\/src\/agents\//, ['agent-api', 'key-requests', 'mcp']],
   [/^api\/src\/mcp\//, ['mcp', 'agent-api']],
   [/^api\/src\/strava\//, ['strava', 'strava-imports', 'imports-selection']],
-  [/^api\/src\/monitoring\/browser-page\.ts$/, ['monitoring']],
+  [/^api\/src\/monitoring\/browser-page\.ts$/, ['monitoring-browser']],
   [/^api\/scripts\/(agent-keys|pair-agent-key)\.ts$/, ['agent-api', 'key-requests']],
   [/^api\/scripts\/replay-mcp\.ts$/, ['mcp']],
   [/^evaluation\/sunshine-profile-v4\.json$/, ['api', 'apple-weather', 'users-windows']],
@@ -40,17 +46,25 @@ function affectedSuites(files, full) {
   return [...selected];
 }
 
-// Start the large scenario files first, then fill the lightest shard.
+// Give the longest suites first pick. Unknown files start at the median
+// duration until the next full run is used to update the timings.
+const timings = JSON.parse(readFileSync(new URL('./timings.json', import.meta.url), 'utf8'));
+const ordered = Object.values(timings).sort((a, b) => a - b);
+const typical = ordered[Math.floor(ordered.length / 2)] ?? 1;
+
 function shards(files) {
-  const groups = Array.from({ length: Math.min(8, files.length) }, () => ({
-    bytes: 0,
+  const groups = Array.from({ length: Math.min(12, files.length) }, () => ({
+    seconds: 0,
     files: [],
   }));
-  const sizes = files.map((file) => ({ file, bytes: statSync(integration + file).size }));
-  for (const { file, bytes } of sizes.sort((a, b) => b.bytes - a.bytes)) {
-    const group = groups.reduce((a, b) => (a.bytes <= b.bytes ? a : b));
+  const estimates = files.map((file) => ({
+    file,
+    seconds: timings[file.slice(0, -'.test.ts'.length)] ?? typical,
+  }));
+  for (const { file, seconds } of estimates.sort((a, b) => b.seconds - a.seconds)) {
+    const group = groups.reduce((a, b) => (a.seconds <= b.seconds ? a : b));
     group.files.push('integration/' + file);
-    group.bytes += bytes;
+    group.seconds += seconds;
   }
   return groups.map((group, index) => ({ shard: index + 1, files: JSON.stringify(group.files) }));
 }

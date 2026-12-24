@@ -64,7 +64,9 @@ test('shared contracts, browser page, icons and map assets reach their consumers
   assert.ok(
     plan(['apple/Packages/Infrastructure/Tests/NetworkingTests/Fixtures/selection-empty.json']).contracts,
   );
-  assert.deepEqual(plan(['api/src/monitoring/browser-page.ts']).e2e, ['notification']);
+  const page = plan(['api/src/monitoring/browser-page.ts']);
+  assert.deepEqual(page.e2e, ['notification']);
+  assert.deepEqual(suites(page), ['integration/monitoring-browser.test.ts']);
   assert.ok(plan(['extension/public/icon/32.png']).webBuild);
   assert.ok(!plan(['extension/public/icon/16.png']).webBuild);
   const map = plan(['apple/Packages/Features/Sources/SharedUI/CycleMap/style.json']);
@@ -88,4 +90,16 @@ test('core tests stay local, shared code checks both clients without Xcode', () 
   assert.ok(code.safariBundle && code.e2e.length === 2 && !code.safari);
   const lock = plan(['bun.lock']);
   assert.ok(lock.core && lock.webBuild && lock.extension && lock.safari && !lock.worker);
+});
+
+test('split suites still follow their shared helpers', () => {
+  for (const [helper, pattern] of [
+    ['monitoring', /^integration\/monitoring[.-]/],
+    ['apple-weather', /^integration\/apple-/],
+    ['fixed-departure', /^integration\/fixed-/],
+    ['api', /^integration\/api[.-]/],
+  ]) {
+    const checks = plan(['api/integration/' + helper + '-helpers.ts']);
+    assert.deepEqual(suites(checks), all.filter((file) => pattern.test(file)));
+  }
 });

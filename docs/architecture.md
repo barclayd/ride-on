@@ -172,7 +172,17 @@ Dispatch `ci.yml` to run all suites without deploying.
 
 Bun follows imports for unit tests. Dependencies, migrations and data read from
 disk need full checks. Shared Worker changes run every integration file across
-up to eight runners. Isolated endpoints and test-only changes use narrower sets.
+up to twelve runners. Isolated endpoints and test-only changes use narrower sets.
+The planner assigns the longest suites first using the recorded seconds in
+`.github/ci/timings.json`. New suites start at the median duration.
+
+After splitting a suite or changing the harness, refresh the timings from a
+successful full run. Check that every suite appears once before replacing
+`.github/ci/timings.json` with the output.
+
+```sh
+gh run view "$run" --log | sed -n 's/^.*Worker timings {/{/p' | jq -sS 'add'
+```
 
 Deployments look for a successful same-repository PR run matching the merge's
 second parent. Its check plan artifact name records the base commit and tested
