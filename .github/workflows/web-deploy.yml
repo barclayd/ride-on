@@ -5,16 +5,23 @@ on:
   push:
     branches: [main]
     paths:
-      - "web/app/**"
-      - "api/contracts/client.d.ts"
-      - "web/design-system/**"
-      # build.ts copies the cycle map style and the extension's icons from these.
+      - "web/app/src/**"
+      - "!web/app/src/**/*.test.ts"
+      - "!web/app/src/**/*.d.ts"
+      - "web/app/public/**"
+      - "web/app/build.ts"
+      - "web/app/package.json"
+      - "web/app/bun.lock"
+      - "web/app/tsconfig.json"
+      - "web/app/wrangler.jsonc"
+      - "web/design-system/tokens.css"
       - "apple/Packages/Features/Sources/SharedUI/CycleMap/**"
-      - "extension/public/icon/**"
-      - ".github/workflows/web-deploy.yml"
+      - "extension/public/icon/32.png"
+      - "extension/public/icon/128.png"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: web-deploy
@@ -30,15 +37,20 @@ jobs:
       run:
         working-directory: web/app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
+          fetch-depth: 2
+      - id: ci
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/ci/verified.sh
+      - uses: ./.github/actions/setup
         with:
-          bun-version: 1.4.0
-      - run: bun install --frozen-lockfile
-      - run: bun run check
+          directory: web/app
+      - if: steps.ci.outputs.verified != 'true'
+        run: bun run check
       - run: bun run build
       - run: bunx wrangler deploy --tag "$GITHUB_SHA"
         env:

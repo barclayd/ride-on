@@ -1,56 +1,59 @@
 name: extension
 
 on:
-  pull_request:
-    paths:
-      - "extension/**"
-      - "api/contracts/client.d.ts"
-      - ".github/workflows/extension.yml"
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "extension/**"
-      - "api/contracts/client.d.ts"
-      - ".github/workflows/extension.yml"
-  workflow_dispatch:
-
-# PRs: newest push wins. main: queue, so each release sees the previous run's tag.
-concurrency:
-  group: extension-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+      - "extension/entrypoints/**"
+      - "extension/lib/**"
+      - "extension/public/**"
+      - "extension/ui/**"
+      - "extension/safari/**"
+      - "extension/package.json"
+      - "extension/bun.lock"
+      - "extension/tsconfig.json"
+      - "extension/wxt.config.ts"
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: extension
+  cancel-in-progress: false
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
         working-directory: extension
     outputs:
+      verified: ${{ steps.ci.outputs.verified }}
       version: ${{ steps.version.outputs.version }}
       changed: ${{ steps.version.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # tags + history for the version bump
-      - uses: actions/setup-node@v7
+          fetch-depth: 0 # tags and history for release notes
+      - id: ci
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/ci/verified.sh
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.0
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('extension/bun.lock') }}
-      - run: bun install --frozen-lockfile
-      - run: bun run check
-      # ponytail: browsers aren't cached; Playwright says a restore is about as slow as the download.
-      - run: bunx playwright install --with-deps chromium
-      - run: bun run test:e2e
+          directory: extension
+      - if: steps.ci.outputs.verified != 'true'
+        run: bun run check
+      - if: steps.ci.outputs.verified != 'true'
+        run: |
+          bunx playwright install --with-deps --no-shell chromium
+          bun run test:e2e
 
       # Next version = last extension-v* tag + 1 patch, or package.json's if that's higher
       # (bump it there for minor/major). Tests, docs and store images alone don't count as a change.
@@ -110,33 +113,21 @@ jobs:
           path: extension/test-results
           if-no-files-found: ignore
 
-  # Safari: the same WXT source built into its Xcode container, unsigned (archive.sh signs and uploads).
   safari:
+    needs: build
+    if: needs.build.outputs.verified != 'true'
     runs-on: macos-26
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: extension
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.0
-      - run: bun install --frozen-lockfile
-      - run: brew install xcodegen
-      - run: xcodegen generate --spec safari/project.yml
-      - run: |
-          for destination in 'platform=macOS' 'generic/platform=iOS Simulator'; do
-            xcodebuild -project safari/RideOn.xcodeproj -scheme RideOn \
-              -destination "$destination" CODE_SIGNING_ALLOWED=NO build
-          done
+      - uses: ./.github/actions/safari
 
   release:
     needs: [build, safari]
-    if: github.ref == 'refs/heads/main' && needs.build.outputs.changed == 'true'
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' &&
+      needs.build.outputs.changed == 'true' &&
+      (needs.build.outputs.verified == 'true' || needs.safari.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write

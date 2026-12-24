@@ -1,0 +1,19 @@
+name: Build Safari
+description: Build the unsigned Safari extension for macOS and the iOS simulator
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+      with:
+        directory: extension
+    - shell: bash
+      working-directory: extension
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+      run: |
+        command -v xcodegen || brew install xcodegen
+        xcodegen generate --spec safari/project.yml
+        for destination in 'platform=macOS' 'generic/platform=iOS Simulator'; do
+          xcodebuild -project safari/RideOn.xcodeproj -scheme RideOn \
+            -destination "$destination" CODE_SIGNING_ALLOWED=NO build
+        done
