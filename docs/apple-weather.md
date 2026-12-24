@@ -11,7 +11,9 @@ selected dates/windows and returns deduplicated attribution and retrieval bounds
 
 API v0.50.0 applies deductions in the optional [dry roads trial](dry-roads.md#weather-costs-and-storage) with separate hourly requests, cache expiry and usage limits. The provider settings below govern the primary ride forecast.
 
-API v0.51.0 uses historical hourly forecasts for [adaptive temperature scoring](seasonal-temperature.md#recent-daytime-weather) when seasonal scoring is enabled and the route start has UK climate coverage. This lookup has its own budget and leaves the primary forecast provider unchanged.
+API v0.51.0 uses historical hourly forecasts for [adaptive temperature scoring](seasonal-temperature.md#recent-daytime-weather) when seasonal scoring is enabled and the route start has a local seasonal reference. This lookup has its own budget and leaves the primary forecast provider unchanged.
+
+API v0.53.0 fills gaps outside HadUK-Grid with [WeatherKit monthly temperature statistics](seasonal-temperature.md#weatherkit-coverage-and-cost). The Worker requests `GET /api/v2/statistics/monthly/{latitude}/{longitude}?dataSets=temperature&start=1&end=12`. The response must contain all twelve monthly high and low pairs for the requested location, the 1970 baseline and current expiry metadata. Statistics timestamps use Unix seconds. The scoring response includes Apple Weather attribution even when a different provider supplies the forecast.
 
 ## Defaults and selection
 

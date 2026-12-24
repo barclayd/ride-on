@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API v0.53.0 extends [seasonal temperature scoring](seasonal-temperature.md#weatherkit-coverage-and-cost) beyond the UK with Apple Weather monthly averages. `comfort-v0.23` keeps HadUK-Grid wherever available. The existing switch, saved preferences, hard limits, forecast selection and sunshine model stay the same.
+
 API v0.52.0 extends [Seasonal scoring](#seasonal-sunshine) to sunshine. `comfort-v0.22` can halve the loss for a grey ride. The existing switch still controls adaptive temperature scoring.
 
 API v0.51.0 adds [adaptive temperature scoring](seasonal-temperature.md) to the existing seasonal preference. `comfort-v0.21` returns the reason, recent daytime reference and score impact in each departure's optional `temperatureAssessment.adaptation`.
@@ -1281,13 +1283,15 @@ adjustment. `feelsLikeBasis` is `provider`, `derived`, `mixed`, or `null` when n
 is available. These values never enter scoring.
 
 `usual` uses distance-weighted **raw calendar-month** high and low values for the
-departure's local date, even when seasonal tolerance is off. The API computes the
+departure's local date. HadUK values are available even when Seasonal scoring is
+off. Elsewhere, the chart can reuse WeatherKit averages fetched for scoring.
+The API computes the
 [monthly daily curve](seasonal-temperature.md#display-only-monthly-comparison-v0350)
 in the resolved time zone. `differenceC` is the duration-weighted mean air
 minus mean usual temperature, rounded to 0.1°C. Air is integrated over each
 section's hourly linear segments; usual uses time-weighted ten-minute trapezoids
 before display rounding. An incomplete air trace has `differenceC: null`.
-`coveredDistanceFraction` describes the route share within the UK grid. No covered
+`coveredDistanceFraction` describes the share with a local reference. No covered
 section means `usual: null` and all `usualC: null`; no nearest-cell extrapolation.
 Clients must display the source attribution whenever they display the comparison.
 
@@ -1411,8 +1415,10 @@ without coverage). Forecast availability remains in `sunshineAssessment.status`.
 The offline importer `bun scripts/import-sunshine-climate.ts` in `api/`
 checks the pinned source, calculates monthly daylight across the reference
 period and bundles 1,673 complete station records. No live climate requests
-are needed. Sunshine and UK temperature coverage are independent. Station
+are needed. Sunshine and temperature coverage are independent. Station
 averages are approximate, especially across coasts and changes in elevation.
+The [global sunshine investigation](global-sunshine.md) describes a potential
+fallback for places beyond the station network.
 
 WMO Member Nations (2023).
 [WMO Climatological Standard Normals for 1991–2020](https://doi.org/10.25921/800j-vn07)

@@ -1,4 +1,4 @@
-# Adaptive temperature scoring (API v0.51.0)
+# Adaptive temperature scoring (API v0.53.0)
 
 The **Seasonal scoring** switch enables adaptive temperature scoring and, from API v0.52.0,
 [seasonal sunshine scoring](api.md#seasonal-sunshine). The API preserves both
@@ -37,7 +37,7 @@ alone. Existing seasonal users keep their choice automatically.
 
 ## Recent daytime weather
 
-For each covered UK start, Ride On uses the last 14 **completed** days in the
+For each start with a seasonal temperature reference, Ride On uses the last 14 **completed** days in the
 planning time zone, ending yesterday even for future ride dates. Each daily
 mean uses the eight hourly temperatures from 09:00 through 16:00. These are
 [Apple Weather](apple-weather.md) historical forecasts near the start, a proxy
@@ -99,17 +99,49 @@ and provenance accompany the bundled data and API assessment. Source citation:
 Met Office; Hollis, D.; McCarthy, M.; Kendon, M.; Legg, T. (2022), HadUK-Grid
 Gridded Climate Observations on a 12km grid over the UK, v1.1.0.0 (1836–2021).
 
-Each route section uses its containing grid cell. There is no nearest-cell
-extrapolation: outside the dataset (including coastal gaps), the section receives
-no seasonal relaxation. Partial coverage is reported. Grid values are an
-approximate local reference; this release does not interpolate between cells or
-correct for route elevation. Monthly values interpolate between the 15th of each
-month, including year boundaries and leap years, using the ride's local date.
+Each section uses its containing HadUK cell first. From API v0.53.0
+(`comfort-v0.23`), sections outside that grid, including coastal gaps, can
+use [Apple Weather historical averages](https://developer.apple.com/videos/play/wwdc2024/10067/).
+The boundary follows data coverage. Ride On never assigns a distant UK cell
+to a route abroad. Apple uses a longer reference period starting in January
+1970, so values near a change of source can differ.
 
-These are **daytime seasonal references**, not hourly normals. A forecast of
-7°C at 8am must not be described as unusually cold simply because the monthly
-mean daily maximum is around 15°C. The model uses the baseline to express
-seasonal tolerance, not to apply a second weather-anomaly penalty.
+The local ride date determines the month in either hemisphere. Mean daily
+highs interpolate between the 15th of each month, including across year
+boundaries and leap years. The effective minimum falls by half the gap between
+the saved minimum and this reference, up to 6°C. A 16°C preference and a 10°C
+local reference give an effective minimum of 13°C. Hard limits stay fixed.
+The reference is for daytime comfort. It cannot tell us how unusual 7°C is
+at 8am. Neither dataset corrects for the route's precise elevation.
+
+### WeatherKit coverage and cost
+
+* Lookups need Seasonal scoring, positive temperature weight, a feasible
+  departure and forecast evidence. They use the existing WeatherKit credentials
+  independently of the selected ride forecast. UK-only coverage needs no
+  monthly requests.
+* Each uncovered 0.05° cell uses one WeatherKit v2 monthly statistics request
+  for January to December. This is Ride On's sampling interval. It does not
+  describe the resolution of Apple's model. Nearby routes, dates and departure
+  times share results. Starts take priority, followed by the greatest distance
+  ridden, up to 64 cells per comparison. Four concurrent lookups share a
+  five-second time budget within the overall request deadline.
+* D1 limits this supplement to 1,000 attempts per UTC day across all users,
+  separate from the recent-history limit. Both consume the same Apple account
+  allowance. Valid responses are cached temporarily in KV until Apple's
+  expiry or 24 hours from the read time, whichever comes first. They also
+  bound recommendation freshness. See the
+  [WeatherKit terms, attachment 8](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/).
+* If a cell is missing, expired, invalid or over budget, only its sections
+  lose the seasonal temperature adjustment. Missing start coverage also
+  disables recent-weather adaptation. A failure of recent history alone
+  preserves usable monthly averages. Sunshine coverage is independent.
+* The assessment identifies both sources on mixed routes. Score comparison
+  keys include the reference version and covered fraction. Replay inputs
+  include only the resolved values for the cells and date used. No annual
+  tables are included in replays.
+
+### Updating the UK bundle
 
 The bundled normals require no network access. `api/scripts/import-seasonal-climate.ts` is an explicit
 maintenance command, not a build/CI step. It validates the source's 1,707 cells,
@@ -181,7 +213,7 @@ Each assessed candidate adds `temperatureAssessment`:
 - `seasonal.normalMaximumC`: the range of available seasonal references, or
   null with no coverage/disabled. This is not an observed forecast range.
 - `seasonal.source`: version, reference period, statistic, source URL, licence
-  and attribution; null when disabled.
+  and attribution. This is null when disabled or uncovered.
 
 Actual `conditions.temperatureC`, forecast details and hard-standard failure
 evidence always retain the forecast temperatures. UI score explanations should
@@ -241,11 +273,12 @@ The Met Office [minimum-temperature portal dataset](https://www.arcgis.com/home/
 is bundled alongside the maximums, adding twelve values to each cell. Attribution
 and licence are the same as above. No runtime network lookup is needed.
 
-Every returned recommendation looks up its sections for display, independently
-of `seasonalTolerance`. For the departure's local month, the covered sections'
+UK sections remain available for display independently of `seasonalTolerance`.
+Elsewhere, the chart reuses monthly averages already fetched for scoring.
+There are no additional calls for display. For the departure's local month, the covered sections'
 raw monthly high and low values are distance-weighted and rounded to 0.1°C.
 Unlike scoring, this comparison does not interpolate between mid-month anchors.
-Outside grid coverage there is no usual-temperature comparison. Partial routes
+Without coverage there is no usual-temperature comparison. Partial routes
 use only covered sections and report their covered distance fraction.
 
 For local time `h` in hours, define:
