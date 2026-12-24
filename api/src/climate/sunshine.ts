@@ -1,9 +1,11 @@
 import { haversineKm } from '../geo.ts';
 import type { Coordinate } from '../weather/contracts.ts';
+import { era5Source, era5SunshineAt } from './era5-sunshine.ts';
 import type { compileSeasonalNormal } from './seasonal.ts';
 import data from './sunshine.json' with { type: 'json' };
 
 export const sunshineClimateVersion = data.version;
+export const sunshineModelVersion = `${data.version}+${era5Source.version}`;
 
 // One degree of latitude exceeds the 100 km search radius. Keep the index
 // immutable and use actual distances for the final cutoff, including at ±180°.
@@ -18,7 +20,7 @@ for (const station of data.stations) {
 /** Fraction of daylight with bright sunshine, never a forecast probability.
  * Blend local stations by inverse distance squared, tapering to zero weight
  * at the boundary so adding a distant station cannot cause a sudden jump. */
-export const normalSunshineAt = (
+export const stationSunshineAt = (
   { latitude, longitude }: Coordinate,
   normalForDate: ReturnType<typeof compileSeasonalNormal>,
 ) => {
@@ -43,3 +45,20 @@ export const normalSunshineAt = (
   }
   return weight ? total / weight : null;
 };
+
+// Keep the station calculation independent of the model, including at the
+// outermost edge of the 100 km search. A valid zero still takes priority.
+export const sunshineReferenceAt = (
+  point: Coordinate,
+  normalForDate: ReturnType<typeof compileSeasonalNormal>,
+) => {
+  const observed = stationSunshineAt(point, normalForDate);
+  if (observed !== null) return { fraction: observed, grid: false };
+  const estimate = era5SunshineAt(point, normalForDate);
+  return estimate === null ? null : { fraction: estimate, grid: true };
+};
+
+export const normalSunshineAt = (
+  point: Coordinate,
+  normalForDate: ReturnType<typeof compileSeasonalNormal>,
+) => sunshineReferenceAt(point, normalForDate)?.fraction ?? null;
