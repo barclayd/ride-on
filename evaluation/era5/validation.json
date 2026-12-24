@@ -1,0 +1,412 @@
+{
+  "inputHash": "775fdd6c217303a2214adcfee2578834f1b0b4eac4ffbdd41fac78110acbb8d2",
+  "hours": 8640,
+  "folds": [
+    {
+      "fold": 0,
+      "train": 1243,
+      "test": 381
+    },
+    {
+      "fold": 1,
+      "train": 1329,
+      "test": 300
+    },
+    {
+      "fold": 2,
+      "train": 946,
+      "test": 651
+    },
+    {
+      "fold": 3,
+      "train": 1255,
+      "test": 341
+    }
+  ],
+  "physical": {
+    "all": {
+      "months": 4476,
+      "biasPP": 24.546,
+      "maePP": 24.546,
+      "unadjustedMAE": 2.039,
+      "scoreBias": -1.821,
+      "scoreMAE": 1.821,
+      "p90": 8.387,
+      "p95": 12.037,
+      "above8Pct": 10.657
+    },
+    "below40": {
+      "months": 1235,
+      "biasPP": 27.675,
+      "maePP": 27.677,
+      "unadjustedMAE": 7.389,
+      "scoreBias": -6.601,
+      "scoreMAE": 6.601,
+      "p90": 12.5,
+      "p95": 12.5,
+      "above8Pct": 38.623
+    },
+    "pass": false
+  },
+  "calibrated": {
+    "all": {
+      "months": 4476,
+      "biasPP": -1.284,
+      "maePP": 4.649,
+      "unadjustedMAE": 2.039,
+      "scoreBias": -0.137,
+      "scoreMAE": 0.695,
+      "p90": 2.725,
+      "p95": 4.593,
+      "above8Pct": 1.005
+    },
+    "below40": {
+      "months": 1235,
+      "biasPP": 1.837,
+      "maePP": 4.143,
+      "unadjustedMAE": 7.389,
+      "scoreBias": -0.879,
+      "scoreMAE": 2.133,
+      "p90": 5.557,
+      "p95": 7.302,
+      "above8Pct": 3.239
+    },
+    "pass": true
+  },
+  "groups": {
+    "north": {
+      "months": 4056,
+      "biasPP": -1.645,
+      "maePP": 4.374,
+      "unadjustedMAE": 1.925,
+      "scoreBias": 0.007,
+      "scoreMAE": 0.569,
+      "p90": 2.122,
+      "p95": 4.037,
+      "above8Pct": 0.567
+    },
+    "south": {
+      "months": 420,
+      "biasPP": 2.201,
+      "maePP": 7.306,
+      "unadjustedMAE": 3.141,
+      "scoreBias": -1.52,
+      "scoreMAE": 1.905,
+      "p90": 6.169,
+      "p95": 8.203,
+      "above8Pct": 5.238
+    },
+    "tropical": {
+      "months": 1056,
+      "biasPP": -0.002,
+      "maePP": 6.677,
+      "unadjustedMAE": 1.775,
+      "scoreBias": -0.619,
+      "scoreMAE": 1.346,
+      "p90": 5.143,
+      "p95": 7.185,
+      "above8Pct": 3.125
+    },
+    "mid": {
+      "months": 3012,
+      "biasPP": -2.098,
+      "maePP": 4.142,
+      "unadjustedMAE": 1.698,
+      "scoreBias": 0.028,
+      "scoreMAE": 0.476,
+      "p90": 1.765,
+      "p95": 3.291,
+      "above8Pct": 0.266
+    },
+    "high": {
+      "months": 408,
+      "biasPP": 1.405,
+      "maePP": 3.138,
+      "unadjustedMAE": 5.234,
+      "scoreBias": -0.105,
+      "scoreMAE": 0.627,
+      "p90": 2.327,
+      "p95": 3.89,
+      "above8Pct": 0.98
+    },
+    "upland": {
+      "months": 384,
+      "biasPP": -2.692,
+      "maePP": 6.398,
+      "unadjustedMAE": 0.685,
+      "scoreBias": -0.129,
+      "scoreMAE": 0.363,
+      "p90": 0.257,
+      "p95": 3.371,
+      "above8Pct": 0.26
+    },
+    "coast": {
+      "months": 1764,
+      "biasPP": -1.002,
+      "maePP": 4.998,
+      "unadjustedMAE": 2.233,
+      "scoreBias": -0.239,
+      "scoreMAE": 0.869,
+      "p90": 3.476,
+      "p95": 5.149,
+      "above8Pct": 1.644
+    },
+    "winter": {
+      "months": 1119,
+      "biasPP": -0.15,
+      "maePP": 5.001,
+      "unadjustedMAE": 3.657,
+      "scoreBias": -0.09,
+      "scoreMAE": 0.56,
+      "p90": 2.203,
+      "p95": 3.932,
+      "above8Pct": 0.894
+    },
+    "summer": {
+      "months": 1119,
+      "biasPP": -0.382,
+      "maePP": 4.046,
+      "unadjustedMAE": 1.438,
+      "scoreBias": -0.438,
+      "scoreMAE": 0.951,
+      "p90": 3.876,
+      "p95": 5.158,
+      "above8Pct": 1.43
+    },
+    "below25": {
+      "months": 360,
+      "biasPP": 0.96,
+      "maePP": 3.253,
+      "unadjustedMAE": 12.5,
+      "scoreBias": -0.68,
+      "scoreMAE": 0.68,
+      "p90": 1.088,
+      "p95": 5.777,
+      "above8Pct": 3.889
+    },
+    "transition": {
+      "months": 875,
+      "biasPP": 2.198,
+      "maePP": 4.509,
+      "unadjustedMAE": 5.286,
+      "scoreBias": -0.961,
+      "scoreMAE": 2.731,
+      "p90": 5.981,
+      "p95": 7.367,
+      "above8Pct": 2.971
+    },
+    "sunny": {
+      "months": 3241,
+      "biasPP": -2.474,
+      "maePP": 4.842,
+      "unadjustedMAE": 0.0,
+      "scoreBias": 0.146,
+      "scoreMAE": 0.146,
+      "p90": 0.0,
+      "p95": 0.62,
+      "above8Pct": 0.154
+    }
+  },
+  "eligibleStations": 373,
+  "splitSample": {
+    "months": 4476,
+    "biasPP": -0.23,
+    "maePP": 2.683,
+    "unadjustedMAE": 1.93,
+    "scoreBias": -0.019,
+    "scoreMAE": 0.36,
+    "p90": 1.474,
+    "p95": 2.422,
+    "above8Pct": 0.0
+  },
+  "outOfFold": {
+    "all": {
+      "months": 19776,
+      "biasPP": 0.342,
+      "maePP": 5.034,
+      "unadjustedMAE": 2.116,
+      "scoreBias": -0.43,
+      "scoreMAE": 0.837,
+      "p90": 3.355,
+      "p95": 5.308,
+      "above8Pct": 1.77
+    },
+    "below40": {
+      "months": 5686,
+      "biasPP": 3.937,
+      "maePP": 5.531,
+      "unadjustedMAE": 7.359,
+      "scoreBias": -1.763,
+      "scoreMAE": 2.642,
+      "p90": 6.572,
+      "p95": 8.382,
+      "above8Pct": 5.821
+    },
+    "pass": true
+  },
+  "allGroups": {
+    "north": {
+      "months": 16680,
+      "biasPP": 0.153,
+      "maePP": 4.799,
+      "unadjustedMAE": 2.313,
+      "scoreBias": -0.409,
+      "scoreMAE": 0.856,
+      "p90": 3.397,
+      "p95": 5.278,
+      "above8Pct": 1.661
+    },
+    "south": {
+      "months": 3096,
+      "biasPP": 1.361,
+      "maePP": 6.305,
+      "unadjustedMAE": 1.052,
+      "scoreBias": -0.544,
+      "scoreMAE": 0.737,
+      "p90": 2.995,
+      "p95": 5.572,
+      "above8Pct": 2.358
+    },
+    "tropical": {
+      "months": 3348,
+      "biasPP": -0.186,
+      "maePP": 6.445,
+      "unadjustedMAE": 1.179,
+      "scoreBias": -0.47,
+      "scoreMAE": 0.882,
+      "p90": 3.719,
+      "p95": 5.724,
+      "above8Pct": 1.971
+    },
+    "mid": {
+      "months": 15144,
+      "biasPP": 0.466,
+      "maePP": 4.78,
+      "unadjustedMAE": 2.026,
+      "scoreBias": -0.436,
+      "scoreMAE": 0.789,
+      "p90": 3.125,
+      "p95": 5.063,
+      "above8Pct": 1.578
+    },
+    "high": {
+      "months": 1284,
+      "biasPP": 0.261,
+      "maePP": 4.358,
+      "unadjustedMAE": 5.62,
+      "scoreBias": -0.247,
+      "scoreMAE": 1.289,
+      "p90": 4.427,
+      "p95": 6.695,
+      "above8Pct": 3.505
+    },
+    "upland": {
+      "months": 4200,
+      "biasPP": 0.992,
+      "maePP": 6.346,
+      "unadjustedMAE": 1.037,
+      "scoreBias": -0.537,
+      "scoreMAE": 0.889,
+      "p90": 3.777,
+      "p95": 6.242,
+      "above8Pct": 2.595
+    },
+    "coast": {
+      "months": 6900,
+      "biasPP": 1.25,
+      "maePP": 5.378,
+      "unadjustedMAE": 2.133,
+      "scoreBias": -0.663,
+      "scoreMAE": 1.0,
+      "p90": 3.946,
+      "p95": 6.126,
+      "above8Pct": 2.754
+    },
+    "winter": {
+      "months": 4944,
+      "biasPP": 1.148,
+      "maePP": 5.666,
+      "unadjustedMAE": 4.397,
+      "scoreBias": -0.78,
+      "scoreMAE": 1.213,
+      "p90": 4.524,
+      "p95": 6.837,
+      "above8Pct": 3.378
+    },
+    "summer": {
+      "months": 4944,
+      "biasPP": 0.092,
+      "maePP": 4.668,
+      "unadjustedMAE": 0.936,
+      "scoreBias": -0.403,
+      "scoreMAE": 0.673,
+      "p90": 2.772,
+      "p95": 4.798,
+      "above8Pct": 1.254
+    },
+    "below25": {
+      "months": 1563,
+      "biasPP": 3.922,
+      "maePP": 5.301,
+      "unadjustedMAE": 12.5,
+      "scoreBias": -1.705,
+      "scoreMAE": 1.705,
+      "p90": 6.653,
+      "p95": 10.338,
+      "above8Pct": 7.742
+    },
+    "transition": {
+      "months": 4123,
+      "biasPP": 3.942,
+      "maePP": 5.618,
+      "unadjustedMAE": 5.41,
+      "scoreBias": -1.785,
+      "scoreMAE": 2.997,
+      "p90": 6.558,
+      "p95": 8.04,
+      "above8Pct": 5.093
+    },
+    "sunny": {
+      "months": 14090,
+      "biasPP": -1.108,
+      "maePP": 4.834,
+      "unadjustedMAE": 0.0,
+      "scoreBias": 0.108,
+      "scoreMAE": 0.108,
+      "p90": 0.0,
+      "p95": 0.0,
+      "above8Pct": 0.135
+    }
+  },
+  "physicalAllStations": {
+    "all": {
+      "months": 20076,
+      "biasPP": 26.35,
+      "maePP": 26.352,
+      "unadjustedMAE": 2.164,
+      "scoreBias": -1.95,
+      "scoreMAE": 1.95,
+      "p90": 9.208,
+      "p95": 12.5,
+      "above8Pct": 11.785
+    },
+    "below40": {
+      "months": 5854,
+      "biasPP": 29.478,
+      "maePP": 29.483,
+      "unadjustedMAE": 7.42,
+      "scoreBias": -6.687,
+      "scoreMAE": 6.687,
+      "p90": 12.5,
+      "p95": 12.5,
+      "above8Pct": 40.417
+    },
+    "pass": false
+  },
+  "allStationsCovered": 1648,
+  "scoreMAEIncludingGaps": 0.904,
+  "version": "era5-wmo-1991-2020-v1",
+  "stationHash": "cb0b057c724999e4ea7dc92f6769c43cf6cbc2a3dff8742d6a63976356449e72",
+  "gridHash": "544bb1c784e2262b3fc45309e38731d69ca3a72b969dfefab99ad41248e3bd33",
+  "gridPoints": 246240
+}
