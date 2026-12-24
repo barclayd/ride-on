@@ -1,7 +1,9 @@
-import type { components } from '../../api/contracts/client';
+import type { components } from '../../../api/contracts/client';
+
 // Live API contracts (v0.12.0): api/src/recommendations/input.ts, docs/api.md and docs/ride-history.md.
 // Fields the extension needs but the API lacks are in docs/extension-api-brief-v2.md, -v3.md and -v4.md.
-import type { SurfaceInput } from './surface';
+
+type SurfaceInput = components['schemas']['SurfaceInput'];
 
 export type Climbing = 'flatter' | 'neutral' | 'hillier';
 export type Distance = { minKm: number; maxKm: number };

@@ -1,8 +1,10 @@
 // "Temperature along the ride": the temperature chip's panel (handoff v7, 24a; chart v9, 26b). Pure,
 // like format.ts. Air and feels like over the ride against the rider's ideal range, with the month's
 // usual temperature behind them (docs/extension-api-brief-v9.md), on a scale that fits all of them.
-import type { Departure, Preferences, TemperaturePoint } from '../lib/types';
+
 import { clock, degrees, METRIC, type Units } from './format';
+import { item } from './item';
+import type { Departure, Preferences, TemperaturePoint } from './types';
 
 const SHORT_MIN = 10; // crossings shorter than this are ignored
 const TICK_GAP = 13; // a gridline this close to a range edge, in % of the plot, would collide with its label
@@ -46,9 +48,9 @@ const series = (points: TemperaturePoint[], i: 1 | 2 | 3): Point[] =>
 // Linear between points, held flat beyond the ends.
 const at = (s: Point[], m: number) => {
   const next = s.findIndex((p) => p.m >= m);
-  if (next < 0) return s[s.length - 1].c;
-  if (next === 0) return s[0].c;
-  const [a, b] = [s[next - 1], s[next]];
+  if (next < 0) return item(s, s.length - 1).c;
+  if (next === 0) return item(s, 0).c;
+  const [a, b] = [item(s, next - 1), item(s, next)];
   return a.c + ((b.c - a.c) * (m - a.m)) / (b.m - a.m);
 };
 // A line that breaks where the API has no value.
@@ -62,7 +64,7 @@ const path = (
     .map((p, k) =>
       p[i] === null
         ? ''
-        : `${k && points[k - 1][i] !== null ? 'L' : 'M'}${x(p[0])} ${y(p[i])}`,
+        : `${k && item(points, k - 1)[i] !== null ? 'L' : 'M'}${x(p[0])} ${y(p[i])}`,
     )
     .filter(Boolean)
     .join(' ');
@@ -93,7 +95,12 @@ const runsOf = (s: Point[], minutes: number, lo: number, hi: number) => {
       }
     } else if (!last && short && raw.length > 1)
       // A short start takes the zone of what follows, without its extremes.
-      runs.push({ ...r, zone: raw[1].zone, min: Infinity, max: -Infinity });
+      runs.push({
+        ...r,
+        zone: item(raw, 1).zone,
+        min: Infinity,
+        max: -Infinity,
+      });
     else runs.push({ ...r });
   }
   // Folding can leave neighbours in the same zone.
@@ -182,17 +189,17 @@ export const temperaturePanel = (
         ? `cooler${range} (down to ${t(r.min)})`
         : `warmer${range} (up to ${t(r.max)})`;
   };
-  const headline =
-    runs.length === 1
-      ? runs[0].zone === 'in'
-        ? 'Feels in your preferred range the whole ride'
-        : `Feels ${runs[0].zone === 'cool' ? 'cooler' : 'warmer'} than your preferred range the whole ride, ${span(judged.map((p) => p.c))}`
-      : `Feels ${runs
-          .map(
-            (r, i) =>
-              `${phrase(r, i === 0)}${i < runs.length - 1 ? ` until about ${time(r.end)}` : ' to the finish'}`,
-          )
-          .join(', then ')}`;
+  const only = runs.length === 1 ? item(runs, 0) : null;
+  const headline = only
+    ? only.zone === 'in'
+      ? 'Feels in your preferred range the whole ride'
+      : `Feels ${only.zone === 'cool' ? 'cooler' : 'warmer'} than your preferred range the whole ride, ${span(judged.map((p) => p.c))}`
+    : `Feels ${runs
+        .map(
+          (r, i) =>
+            `${phrase(r, i === 0)}${i < runs.length - 1 ? ` until about ${time(r.end)}` : ' to the finish'}`,
+        )
+        .join(', then ')}`;
   const inRange = runs
     .filter((r) => r.zone === 'in')
     .reduce((sum, r) => sum + r.end - r.start, 0);
@@ -202,9 +209,9 @@ export const temperaturePanel = (
   const plateau = feels.filter((p) => p.c === peak);
   const extreme =
     feels.length && (cool || runs.some((r) => r.zone === 'warm'))
-      ? plateau[Math.floor((plateau.length - 1) / 2)]
+      ? item(plateau, Math.floor((plateau.length - 1) / 2))
       : null;
-  const ends = [air[0], air[air.length - 1]].map((p, i) => {
+  const ends = [item(air, 0), item(air, air.length - 1)].map((p, i) => {
     const f = feels.length ? at(feels, p.m) : null;
     return {
       x: x(p.m),
@@ -248,7 +255,7 @@ export const temperaturePanel = (
       feels.length ? `, feels like ${span(feels.map((p) => p.c))}` : ''
     }${seasonal ? `, usual for ${month}` : ''}. Show temperature along the ride`,
     headline,
-    tone: runs.length === 1 && runs[0].zone !== 'in' ? runs[0].zone : 'even',
+    tone: only && only.zone !== 'in' ? only.zone : 'even',
     usual: usualPanel,
     air: path(points, 1, x, y),
     feels: feels.length ? path(points, 2, x, y) : null,

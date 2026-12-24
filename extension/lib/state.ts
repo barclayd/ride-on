@@ -1,8 +1,4 @@
-import { browser } from 'wxt/browser';
-import { METRIC, regionUnits, type Units } from '../ui/format';
-import type { PushStatus } from './push';
-import type { SurfaceInput } from './surface';
-import type { Tracker } from './tracking';
+import { METRIC, regionUnits, type Units } from '@ride-on/core/format';
 import type {
   AlertTriggers,
   Attribution,
@@ -20,7 +16,11 @@ import type {
   SettingsPatch,
   User,
   WeatherProvider,
-} from './types';
+} from '@ride-on/core/types';
+import { browser } from 'wxt/browser';
+import type { PushStatus } from './push';
+import type { SurfaceInput } from './surface';
+import type { Tracker } from './tracking';
 
 export type Tab = 'rides' | 'when' | 'prefs' | 'history';
 export type Provider = 'google' | 'apple';
@@ -102,7 +102,7 @@ export type Checkin = {
   alert: string | null; // the ride with alerts when the window ended; asked about instead of the top pick
 };
 // Paused: no forecasts, scores, alerts or check-in. The profile's pause, shown here before its PUT lands.
-export type { Pause } from './types';
+export type { Pause } from '@ride-on/core/types';
 
 // One shared view state. The background owns writes; popup and page render it.
 export type State = {

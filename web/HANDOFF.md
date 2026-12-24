@@ -76,7 +76,7 @@ Read it with:
    - The page is a glass card where the panel sits once you're in, over a still map of London's
      cycle network (`CycleMap backdrop`). It has the app icon and the two providers' own buttons and
      logos.
-10. **Satin gold is built** (PR 2): `isGold` in `client/view.ts` is the rule, and `.gold` and
+10. **Satin gold is built** (PR 2): `isGold` in `@ride-on/core/score` is the rule, and `.gold` and
     `.gold.live` in `app.css` are the look. PR 3's day strip and PR 6's score ring reuse them.
 11. **The day strip is built** (PR 3).
     - `strip()` in `client/view.ts` turns `days[]` into tiles, `DayStrip` in `client/panel.tsx` draws
@@ -87,6 +87,17 @@ Read it with:
       right on Apple Weather, but a low limit can put the umbrella on a day the best pick calls dry.
     - The map's three credits moved up, clear of the strip and the phone's sheet. SPEC §5.1's single
       fading credit waits for About to hold the others (PR 7).
+12. **`packages/core` is built** (PR 4), and the extension and the web app both use it.
+    - It holds `wind`, `temperature`, `rain`, `roads`, `conditions`, `score`, `format`, `types` and `api`.
+      Import one at a time, such as `@ride-on/core/wind`. There's no build step.
+    - The root `package.json` is a Bun workspace of `extension`, `web/app` and `packages/*`, with one
+      `bun.lock`. `api`, `landing` and `maps/style` keep their own.
+    - The panel now says "Sunny intervals" and "30% chance of rain", in the extension's words.
+    - `client/view.ts` keeps its own API types until PR 6, and `client/library.ts` its own fetch, which
+      goes through the BFF.
+    - Any change to `packages/core/src` releases the extension and deploys the web app when it merges.
+    - CI's Bun is 1.4.0. If you change the lockfile with a newer one, check that
+      `bunx bun@1.4.0 install --frozen-lockfile` still accepts it.
 
 ## Decisions since the spec
 
@@ -237,7 +248,7 @@ road surface.
   rank higher.
 - `scoreChange` compares like with like: its baseline belongs to one plan (days and window).
 - **Which days can't be selected:** `availability: none` and days with no feasible ride. Use the
-  extension's words from `extension/ui/format.ts`: Not yet, No fit, Passed, No data.
+  extension's words from `@ride-on/core/conditions`: Not yet, No fit, Passed, No data.
 - **A rain-out** shows an umbrella and a stub, and stays selectable. The API has no rain-out flag. The
   suggestion is a day whose `best.standards.failures` includes the rain chance limit. Check it reads
   right on real data.
@@ -257,7 +268,7 @@ unit tests:
 
 They're pure TypeScript with no browser APIs. Things to get right:
 
-- There's no root `package.json` or lockfile yet, so CI installs and path filters change:
+- The root `package.json` and lockfile are new, so CI installs and path filters change:
   `web-ci.yml`, `web-deploy.yml` and `extension.yml` all need `packages/**`.
 - The extension's look and behaviour mustn't change. Check Chrome and Safari.
 - Where the extension's wording differs from the prototype's, use the extension's.

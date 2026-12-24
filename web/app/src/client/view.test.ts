@@ -8,7 +8,6 @@ import {
   dayName,
   dayParam,
   dayToShow,
-  isGold,
   libraryFacts,
   panel,
   type Ranking,
@@ -16,7 +15,6 @@ import {
   shownDay,
   source,
   strip,
-  word,
 } from './view.ts';
 
 // Trimmed from a local `POST /recommendations` answer (30 October 2026, Met Office data).
@@ -52,6 +50,7 @@ const best = (
   conditions: {
     temperatureC: { minimum: 15.3, maximum: 15.4 },
     averageWindSpeedKph: 5.06,
+    maximumPrecipitationProbability: 0.04,
     precipitationSummary: 'dry',
     skyConditionDistanceFractions: null,
   },
@@ -115,28 +114,6 @@ const input = {
   query: '',
 };
 
-test('scores keep their words at the old band thresholds', () => {
-  expect([82, 75, 74.4, 60, 59.6, 50, 49].map(word)).toEqual([
-    'Great',
-    'Great',
-    'Good',
-    'Good',
-    'Good',
-    'Fair',
-    'Not recommended',
-  ]);
-});
-
-test('gold starts at 90, on the rounded score', () => {
-  expect([97.47, 90, 89.5, 89.49, 75].map(isGold)).toEqual([
-    true,
-    true,
-    true,
-    false,
-    false,
-  ]);
-});
-
 test('the pill takes its words from the kind of recommendation', () => {
   const kind = (kind: 'best_pick' | 'best_available') =>
     panel({
@@ -185,14 +162,27 @@ test('chips show the sky for most of the ride, and the rain in words', () => {
     chips({
       temperatureC: { minimum: 13.2, maximum: 15.4 },
       averageWindSpeedKph: null,
+      maximumPrecipitationProbability: 0.4,
       precipitationSummary: 'light_showers',
       skyConditionDistanceFractions: { sunnyIntervals: 0.7, cloudy: 0.3 },
     }),
   ).toEqual([
     { icon: 'thermometer', text: '13–15°' },
-    { icon: 'cloudSun', text: 'Sunny spells' },
+    { icon: 'cloudSun', text: 'Sunny intervals' },
     { icon: 'cloudRain', text: 'Light showers' },
   ]);
+  const { conditions } = best('', '', 0);
+  const rain = (precipitationSummary: string, chance: number) =>
+    chips({
+      ...conditions,
+      precipitationSummary,
+      maximumPrecipitationProbability: chance,
+    }).at(-1);
+  expect(rain('possible', 0.3)).toEqual({
+    icon: 'cloudRain',
+    text: '30% chance of rain',
+  });
+  expect(rain('dry', 0.04)).toEqual({ icon: 'dropletOff', text: 'Dry' });
 });
 
 test('shortlist rows: the score, its change, the window and the conditions', () => {

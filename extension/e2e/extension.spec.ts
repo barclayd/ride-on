@@ -9,27 +9,25 @@ import {
   type Page,
   type Worker,
 } from '@playwright/test';
-import { encodePolyline } from '../lib/cycletravel';
+import {
+  addDays,
+  clock,
+  datesLabel,
+  dayOfMonth,
+  instant,
+  longWeekday,
+  shortDate,
+  weekday,
+} from '@ride-on/core/format';
 import type {
   Ride,
   RidePlan,
   RouteSummary,
   ScoreChange,
   User,
-} from '../lib/types';
-import {
-  addDays,
-  applyPatch,
-  clock,
-  datesLabel,
-  dayOfMonth,
-  instant,
-  longWeekday,
-  newest,
-  planningDates,
-  shortDate,
-  weekday,
-} from '../ui/format';
+} from '@ride-on/core/types';
+import { encodePolyline } from '../lib/cycletravel';
+import { applyPatch, newest, planningDates } from '../ui/format';
 import { alertTimeline } from '../ui/triggers';
 
 const EXTENSION = path.resolve('.output/chrome-mv3-e2e');

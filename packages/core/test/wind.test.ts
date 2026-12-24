@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test';
+import { METRIC } from '../src/format';
 import type {
   Conditions,
   Departure,
   Outline,
   Preferences,
   WindStretch,
-} from '../lib/types';
-import { METRIC } from '../ui/format';
-import { compass, SKETCH, windPanel, windSketch } from '../ui/wind';
+} from '../src/types';
+import { compass, SKETCH, windPanel, windSketch } from '../src/wind';
 
 const C = (more: Partial<Conditions> = {}): Conditions => ({
   temperatureC: { minimum: 10, maximum: 14 },
@@ -129,8 +129,9 @@ test('ride hours make the bar, the legend and the gusts until stretches arrive',
   expect(w.sketch).toBeNull();
 });
 
+type Hour = NonNullable<Departure['rideHours']>[number];
 test('neighbouring hours with the same effect and direction share a block', () => {
-  const [first, second] = hourly.rideHours ?? [];
+  const [first, second] = hourly.rideHours as [Hour, Hour];
   const w = windPanel(
     ride({ rideHours: [first, { ...first, start: second.start }] }),
     null,
@@ -282,15 +283,16 @@ test('the sketch fits right of the wind key, draws the return beside the way out
     expect(y).toBeGreaterThanOrEqual(10);
     expect(y).toBeLessThanOrEqual(86);
   }
+  const at = (i: number, axis: 0 | 1) => Number(casing[i]?.[axis]);
   // The way back sits 3px beside the way out instead of on top of it.
-  expect(casing[3][0]).toBeCloseTo(casing[1][0] - 3);
-  expect(casing[3][1]).toBeCloseTo(casing[1][1]);
+  expect(at(3, 0)).toBeCloseTo(at(1, 0) - 3);
+  expect(at(3, 1)).toBeCloseTo(at(1, 1));
   // The sliver takes the colour of the longer side; the bar still shows it.
   expect(s.runs.map((r) => r.effect)).toEqual(['tailwind', 'headwind']);
   // The hover pointer starts on the start dot facing north, up the page, and comes back south.
   expect(s.track).toHaveLength(201);
   expect(s.track[0]).toMatchObject({ x: s.start.x, y: s.start.y, angle: -90 });
-  expect(Math.abs(s.track[150].angle - 90)).toBeLessThan(5);
+  expect(Math.abs(Number(s.track[150]?.angle) - 90)).toBeLessThan(5);
   // Back where it started: a start dot, no finish.
   expect(s.finish).toBeNull();
   expect(s.start.label.text).toBe('Start');

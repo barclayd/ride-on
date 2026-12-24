@@ -1,0 +1,5 @@
+{
+  "name": "ride-on",
+  "private": true,
+  "workspaces": ["extension", "web/app", "packages/*"]
+}

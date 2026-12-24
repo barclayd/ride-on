@@ -343,10 +343,10 @@ Build:
 - [x] Notes and factor sentences measured against your preferences (`resolvedPreferences`), live
 - [x] Footer shows the forecast provider's own attribution (`weather.attribution`)
 - [x] "Wind from the …" footnote from `windFromDegrees` in 16 compass words, hidden when null or when "Wind on the Ride" shows ([reviewed contract](ride-detail-api-requests.md) §1)
-- [x] "Sky on the Ride": the extension's sky chip rules (`extension/ui/format.ts` `skyChip`) over
+- [x] "Sky on the Ride": the extension's sky chip rules (`packages/core/src/conditions.ts` `skyChip`) over
       `conditions.skyConditionShares` per ride hour and for the ride, `sunshineAssessment` for
       the part of the ride with no sky data (`RideDetail.SkyBreakdown`)
-- [x] "Wind on the Ride": the extension's wind panel (`extension/ui/wind.ts`) over `windStretches`,
+- [x] "Wind on the Ride": the extension's wind panel (`packages/core/src/wind.ts`) over `windStretches`,
       falling back to `rideHours[]` without "Show Wind on Map"; gusts sentence against your comfort and limit
       in your units and the response time zone (`RideDetail.WindBreakdown`)
 - [x] Both checked in light, dark and at accessibility sizes on the simulator

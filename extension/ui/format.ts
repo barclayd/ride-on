@@ -1,22 +1,36 @@
 // Pure view-model helpers shared by the popup, the Journeys page and the background.
 // Type-only imports keep this loadable by `bun test` without wxt/browser.
+import {
+  conditionsText,
+  failureText,
+  NO_FORECAST,
+  rainText,
+  tempText,
+} from '@ride-on/core/conditions';
+import {
+  addDays,
+  clock,
+  datesLabel,
+  dayOfMonth,
+  degrees,
+  duration,
+  instant,
+  localDate,
+  longWeekday,
+  METRIC,
+  MI,
+  noon,
+  oneDecimal,
+  shortDate,
+  span,
+  type Units,
+  validateRange,
+  weekday,
+} from '@ride-on/core/format';
+import { notRecommended } from '@ride-on/core/score';
 import type {
-  Checkin,
-  Days,
-  LocalPrefs,
-  Pause,
-  Pick,
-  Planning,
-  Search,
-  Shown,
-  State,
-} from '../lib/state';
-import type {
-  Conditions,
   DaySummary,
   Departure,
-  Failure,
-  Levels,
   NextWindow,
   Outline,
   Preferences,
@@ -28,53 +42,24 @@ import type {
   RideSummary,
   RouteResult,
   RouteSummary,
-  SkyShares,
-  Standard,
   StandardsStatus,
   TrackedDeparture,
   Window,
-} from '../lib/types';
+} from '@ride-on/core/types';
+import type {
+  Checkin,
+  Days,
+  LocalPrefs,
+  Pause,
+  Pick,
+  Planning,
+  Search,
+  Shown,
+  State,
+} from '../lib/state';
 
 type Unit = State['unit'];
 
-const noon = (date: string) => new Date(`${date}T12:00:00Z`);
-const utcFormat = (options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options });
-const weekdayFormat = utcFormat({ weekday: 'short' });
-const longWeekdayFormat = utcFormat({ weekday: 'long' });
-const monthFormat = utcFormat({ month: 'short' });
-const longMonthFormat = utcFormat({ month: 'long' });
-
-export const weekday = (date: string) => weekdayFormat.format(noon(date));
-export const dayOfMonth = (date: string) => Number(date.slice(8, 10));
-// en-GB says "Sept"; the design says "Sep".
-const month = (date: string) => monthFormat.format(noon(date)).slice(0, 3);
-export const longWeekday = (date: string) =>
-  longWeekdayFormat.format(noon(date));
-export const shortDate = (date: string) =>
-  `${weekday(date)} ${dayOfMonth(date)} ${month(date)}`;
-export const addDays = (date: string, days: number) =>
-  new Date(noon(date).getTime() + days * 86_400_000).toISOString().slice(0, 10);
-export const localDate = (at: Date | string, timeZone: string) =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(at));
-export const clock = (at: Date | string, timeZone: string) =>
-  new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(at));
-export const hours = (at: string, timeZone: string) => {
-  const [h, m] = clock(at, timeZone).split(':').map(Number);
-  return h + m / 60;
-};
-export const duration = (minutes: number) =>
-  `${Math.floor(minutes / 60)}h ${String(Math.round(minutes % 60)).padStart(2, '0')}m`;
 // "Tuesday to Friday" for a run of days, else "Tuesday, Wednesday and Friday".
 const join = (dates: string[]) => {
   const names = dates.map(longWeekday);
@@ -89,29 +74,8 @@ const join = (dates: string[]) => {
       : last;
 };
 
-// Under 50 a ride is Not recommended, so it never carries the Best pick or Best available flag.
-export const notRecommended = (score: number | null) =>
-  score !== null && score < 50;
-
 export const qualityColour = (score: number) =>
   score >= 75 ? '#8bc61f' : score >= 60 ? '#c9b458' : '#d98b4a';
-
-// A local date and time as a UTC instant.
-// ponytail: can be an hour out within an hour of a DST change; fine for "has the window ended".
-export const instant = (date: string, time: string, timeZone: string) => {
-  const guess = new Date(`${date}T${time}:00Z`);
-  const local = Date.parse(
-    `${localDate(guess, timeZone)}T${clock(guess, timeZone)}:00Z`,
-  );
-  return new Date(2 * guess.getTime() - local).toISOString();
-};
-
-// The days from start to end, inclusive.
-export const span = (start: string, end: string) => {
-  const dates: string[] = [];
-  for (let date = start; date <= end; date = addDays(date, 1)) dates.push(date);
-  return dates;
-};
 
 // The planned dates as the API resolves them (api/src/recommendations/planning.ts); null once passed.
 // Next 5 days starts tomorrow: the API's next-five-days, not its next, which starts today.
@@ -146,28 +110,6 @@ export const toggleDay = (
     ? selected.filter((d) => d !== date)
     : [...(selected ?? []), date].sort();
   return dates.length ? { kind: 'dates', dates } : null;
-};
-
-// Runs of days read as spans and the month shows where it changes: "Tue 13 – Thu 15 & Sat 17 Oct".
-export const datesLabel = (dates: string[]) => {
-  const runs: [string, string][] = [];
-  for (const date of dates) {
-    const run = runs.at(-1);
-    if (run && addDays(run[1], 1) === date) run[1] = date;
-    else runs.push([date, date]);
-  }
-  const day = (date: string, next?: string) =>
-    next && month(next) === month(date)
-      ? `${weekday(date)} ${dayOfMonth(date)}`
-      : shortDate(date);
-  const parts = runs.map(([start, end], i) => {
-    const next = runs[i + 1]?.[0];
-    return start === end
-      ? day(start, next)
-      : `${day(start, end)} – ${day(end, next)}`;
-  });
-  const last = parts.pop() ?? '';
-  return parts.length ? `${parts.join(', ')} & ${last}` : last;
 };
 
 export const timeText = (
@@ -208,31 +150,6 @@ export const coverageText = (selected: DaySummary[], timeZone: string) => {
   return text[0].toUpperCase() + text.slice(1);
 };
 
-const NONE: Record<string, [string, string]> = {
-  outside_forecast_horizon: ['Not yet', 'Forecast not available yet'],
-  no_feasible_departure: ['No fit', 'No ride fits your window'],
-  no_remaining_window: ['Passed', 'Your window has passed'],
-  provider_unavailable: ['No data', 'Your forecast provider returned no data'],
-};
-// Display units; the API and stored preferences stay in °C and km/h.
-export type Units = { temperature: '°C' | '°F'; wind: 'km/h' | 'mph' };
-export const METRIC: Units = { temperature: '°C', wind: 'km/h' };
-// ponytail: the US reads °F and mph, the UK °C and mph, everywhere else metric. Add regions as riders ask.
-export const regionUnits = (locale: string): Units => {
-  const region = new Intl.Locale(locale).maximize().region;
-  return {
-    temperature: region === 'US' ? '°F' : '°C',
-    wind: region === 'US' || region === 'GB' ? 'mph' : 'km/h',
-  };
-};
-// From the whole °C, so °F always matches what °C would show (10–11°C reads 50–52°F).
-export const degrees = (c: number, u: Units) =>
-  Math.round(u.temperature === '°F' ? Math.round(c) * 1.8 + 32 : c);
-const speedValue = (kph: number, u: Units) =>
-  Math.round(u.wind === 'mph' ? kph * 0.621371 : kph);
-export const speed = (kph: number, u: Units) =>
-  `${speedValue(kph, u)} ${u.wind}`;
-
 // A day strip tile from the API's summary of that day; '–' until it arrives.
 export const tile = (
   d: DaySummary | undefined,
@@ -242,7 +159,7 @@ export const tile = (
   const blank = { kind: 'full', label: '–', title: undefined, quality: null };
   if (!d) return blank;
   if (d.availability === 'none') {
-    const [label, title] = NONE[d.availabilityReason] ?? [
+    const [label, title] = NO_FORECAST[d.availabilityReason] ?? [
       'No data',
       'Forecast unavailable',
     ];
@@ -266,271 +183,6 @@ export const tile = (
             : `${degrees(d.temperatureMaxC, u)}°`,
         quality: d.quality,
       };
-};
-
-export const conditionsText = (c: Conditions, u: Units = METRIC) => {
-  const low = degrees(c.temperatureC.minimum, u);
-  const high = degrees(c.temperatureC.maximum, u);
-  const winds: [string, number][] = [
-    ['tailwind', c.averageTailwindKph],
-    ['headwind', c.averageHeadwindKph],
-    ['crosswind', c.averageCrosswindKph],
-  ];
-  const [kind, kph] = winds.reduce((a, b) => (b[1] > a[1] ? b : a));
-  const wind =
-    c.averageWindSpeedKph < 5 ? 'light wind' : `${kind} ${speed(kph, u)}`;
-  return `${low === high ? high : `${low}–${high}`}° · ${wind} · ${rainText(c)}`;
-};
-export const tempText = (c: Conditions, u: Units = METRIC) =>
-  `${degrees(c.temperatureC.maximum, u)}°`;
-// ponytail: under 10% reads as dry; the card is a summary, the API keeps the detail.
-export const rainText = (c: Conditions) => {
-  const rain = Math.round(c.maximumPrecipitationProbability * 100);
-  return rain < 10 ? 'dry' : `${rain}% rain`;
-};
-
-// Journeys tile chips, always temperature · wind · rain; amber where that condition lowers the score.
-export const NAMED_WIND_KPH = 10; // below this, the wind's direction isn't worth naming, whatever the unit
-const WET: Record<string, string> = {
-  drizzle: 'Drizzle',
-  light_showers: 'Light showers',
-  showers: 'Showers',
-  heavy_showers: 'Heavy showers',
-  light_rain: 'Light rain',
-  rain: 'Rain',
-  heavy_rain: 'Heavy rain',
-  sleet: 'Sleet',
-  hail: 'Hail',
-  snow: 'Snow',
-  thunder: 'Thunderstorms',
-};
-export type Chip = {
-  icon:
-    | 'temperature'
-    | 'wind'
-    | 'dry'
-    | 'wet'
-    | 'sun'
-    | 'sunCloud'
-    | 'cloud'
-    | 'fog';
-  text: string;
-  label: string;
-  warn: boolean; // amber: against what the rider asked for
-};
-// The API's defaults, for users that predate them (planning-api.md).
-export const DEFAULT_LEVELS: Levels = { sunshine: 'nice', rain: 'light-ok' };
-export const conditionChips = (
-  c: Conditions,
-  u: Units = METRIC,
-  prefs: Partial<Preferences> = {},
-  levels: Levels = DEFAULT_LEVELS,
-): Chip[] => {
-  const { temperature: comfort, wind: windComfort } = prefs;
-  const low = Math.round(c.temperatureC.minimum);
-  const high = Math.round(c.temperatureC.maximum);
-  const [from, to] = [degrees(low, u), degrees(high, u)];
-  const temp = `${from === to ? to : `${from}–${to}`}${u.temperature}`;
-  const shown = speed(c.averageWindSpeedKph, u);
-  const f = c.windDistanceFractions;
-  // Named only when one direction covers most of the route.
-  const kind =
-    f && c.averageWindSpeedKph >= NAMED_WIND_KPH
-      ? (['tailwind', 'crosswind', 'headwind'] as const).find((k) => f[k] > 0.5)
-      : undefined;
-  const pct = Math.round(c.maximumPrecipitationProbability * 100);
-  const chance = `${pct}% chance of rain`;
-  const summary = c.precipitationSummary ?? (pct < 10 ? 'dry' : 'possible');
-  const rain =
-    summary === 'dry'
-      ? null
-      : summary === 'possible'
-        ? chance
-        : (WET[summary] ?? 'Rain');
-  return [
-    {
-      icon: 'temperature',
-      text: temp,
-      label: `Temperature ${temp}`,
-      warn:
-        !!comfort && (low < comfort.comfortMinC || high > comfort.comfortMaxC),
-    },
-    // The wind pill opens "Wind along the ride", where the gusts are; the pill never shows them.
-    {
-      icon: 'wind',
-      text: kind ? `${shown} ${kind}` : shown,
-      label: kind
-        ? `${kind[0].toUpperCase()}${kind.slice(1)} ${shown}`
-        : `Wind ${shown}`,
-      // The speed shown against the comfort for its direction; a mix includes some headwind.
-      // A rider who prefers calm loses points to any named wind, a tailwind too.
-      warn:
-        (!!windComfort &&
-          !windComfort.preferTailwind &&
-          c.averageWindSpeedKph >= NAMED_WIND_KPH) ||
-        (kind !== 'tailwind' &&
-          c.averageWindSpeedKph >
-            (kind === 'crosswind'
-              ? (windComfort?.comfortableCrosswindKph ?? 20)
-              : (windComfort?.comfortableHeadwindKph ?? 15))),
-    },
-    rain
-      ? {
-          icon: 'wet',
-          text: rain,
-          label: rain === chance ? chance : `Rain: ${rain.toLowerCase()}`,
-          // A bare chance is held to the rider's rain limit, when they've set one.
-          warn:
-            levels.rain !== 'dont-mind' &&
-            (rain !== chance ||
-              c.maximumPrecipitationProbability >
-                (prefs.minimumStandards?.maximumPrecipitationProbability ?? 0)),
-        }
-      : { icon: 'dry', text: 'Dry', label: 'Dry, no rain', warn: false },
-  ];
-};
-// The sky chip (handoff v4, 18a), between temperature and wind. Sun and sunny intervals get the
-// timeline; a mostly cloudy or misty sky keeps its one-word chip, amber only when sunshine is Important.
-// Null hides it: sunshine isn't weighed, or no symbol is forecast at all.
-export type SkyKind = 'sunny' | 'sunnyIntervals' | 'other' | 'unknown';
-export type Sky = Chip & {
-  partial?: boolean; // part of the ride has no sky data: the dashed chip
-  segments?: { kind: SkyKind; share: number }[]; // ride order, neighbours merged, shares of distance
-  legend?: { kind: SkyKind; name: string; share: string }[];
-};
-const SKY_KINDS = ['sunny', 'sunnyIntervals', 'other', 'unknown'] as const;
-const SKY_NAMES: Record<SkyKind, string> = {
-  sunny: 'Sunny',
-  sunnyIntervals: 'Sunny intervals',
-  other: 'Cloud',
-  unknown: 'Data unavailable',
-};
-const GAP: Record<SkyKind, number> = {
-  sunny: 0,
-  sunnyIntervals: 0,
-  other: 0,
-  unknown: 1,
-};
-// Cloud, overcast, mist, showers and night all count as 'other'.
-const skyKinds = (c: Conditions | null): Record<SkyKind, number> | null => {
-  const f: SkyShares | null | undefined =
-    c?.skyConditionShares ?? c?.skyConditionDistanceFractions;
-  if (!f) return null;
-  const { sunny = 0, sunnyIntervals = 0, unknown = 0, ...rest } = f;
-  const other = Object.values(rest).reduce((a, b) => a + b, 0);
-  return { sunny, sunnyIntervals, other, unknown };
-};
-// ponytail: 10% of the forecast distance makes sun a real part of a mix; below it the ride is mostly intervals.
-const REAL_PART = 0.1;
-export const approx = (x: number) =>
-  x < 0.025 ? '<5%' : `~${Math.round(x * 20) * 5}%`;
-export const skyChip = (
-  b: Departure,
-  sunshine: Levels['sunshine'] = 'nice',
-): Sky | null => {
-  const assessed = b.sunshineAssessment;
-  if (!assessed || assessed.status === 'unavailable') return null;
-  const hours = (b.rideHours ?? []).flatMap((h) =>
-    h.conditions?.distanceKm
-      ? [{ km: h.conditions.distanceKm, k: skyKinds(h.conditions) ?? GAP }]
-      : [],
-  );
-  const km = hours.reduce((sum, h) => sum + h.km, 0);
-  const all =
-    skyKinds(b.conditions) ??
-    (km
-      ? (Object.fromEntries(
-          SKY_KINDS.map((kind) => [
-            kind,
-            hours.reduce((sum, h) => sum + h.k[kind] * h.km, 0) / km,
-          ]),
-        ) as Record<SkyKind, number>)
-      : null);
-  if (!all) return null;
-  const { sunny, sunnyIntervals, other, unknown } = all;
-  const known = sunny + sunnyIntervals + other;
-  if (!known) return null;
-  if (sunny + sunnyIntervals < other) {
-    const f: SkyShares =
-      b.conditions.skyConditionShares ??
-      b.conditions.skyConditionDistanceFractions ??
-      {};
-    const cloud = (f.cloudy ?? 0) + (f.overcast ?? 0);
-    const fog = f.obscured ?? 0;
-    if (!cloud && !fog) return null;
-    const text =
-      fog > cloud
-        ? 'Fog'
-        : (f.overcast ?? 0) >= (f.cloudy ?? 0)
-          ? 'Overcast'
-          : 'Cloudy';
-    return {
-      icon: fog > cloud ? 'fog' : 'cloud',
-      text,
-      label: `Sky: ${fog > cloud ? 'fog or mist' : text.toLowerCase()} on ${Math.round(Math.max(cloud, fog) * 100)}% of the route`,
-      warn: sunshine === 'important',
-    };
-  }
-  // A rounded share of 1 isn't enough: every ride hour must be sun alone.
-  const pure = [all, ...hours.map((h) => h.k)].every(
-    (k) => !k.sunnyIntervals && !k.other,
-  );
-  const partial =
-    assessed.status !== 'complete' ||
-    assessed.unknownDistanceFraction > 0 ||
-    unknown > 0;
-  const text = pure
-    ? partial
-      ? 'Sunny where forecast'
-      : 'Sunny throughout'
-    : sunny / known < REAL_PART
-      ? 'Sunny intervals'
-      : sunnyIntervals >= other
-        ? 'Sun and sunny intervals'
-        : 'Sun and cloud';
-  // The order within an hour isn't known: carry on the last colour, then the rest, the gap last.
-  const segments: NonNullable<Sky['segments']> = [];
-  for (const h of hours.length ? hours : [{ km: 1, k: all }]) {
-    const last = segments.at(-1);
-    for (const kind of new Set([last?.kind ?? 'sunny', ...SKY_KINDS])) {
-      const share = (h.k[kind] * h.km) / (km || 1);
-      if (share <= 0) continue;
-      const tail = segments.at(-1);
-      if (tail?.kind === kind) tail.share += share;
-      else segments.push({ kind, share });
-    }
-  }
-  const present = SKY_KINDS.filter((kind) => all[kind] > 0);
-  return {
-    icon: pure ? 'sun' : 'sunCloud',
-    text,
-    label: `Sky: ${text.toLowerCase()}${partial && !pure ? ' where forecast' : ''}`,
-    warn: false,
-    partial,
-    segments,
-    legend: present.map((kind) => ({
-      kind,
-      name: SKY_NAMES[kind],
-      share: present.length === 1 ? 'Throughout' : approx(all[kind]),
-    })),
-  };
-};
-
-const FAILURES: Record<
-  Standard,
-  (f: Failure, timeZone: string, u: Units) => string
-> = {
-  maximumTemperatureC: (f, _, u) =>
-    `Reaches ${degrees(f.actual, u)}° (your limit ${degrees(f.limit, u)}°)`,
-  maximumGustKph: (f, _, u) =>
-    `Gusts reach ${speed(f.actual, u)} (your limit ${speed(f.limit, u)})`,
-  maximumPrecipitationProbability: (f) =>
-    `${Math.round(f.actual * 100)}% chance of rain (your limit ${Math.round(f.limit * 100)}%)`,
-  // ponytail: the first failing section's time; the API doesn't say when the minimum occurs.
-  minimumTemperatureC: (f, timeZone, u) =>
-    `${degrees(f.actual, u)}° at ${clock(f.sections[0].observedAt, timeZone)} (your limit ${degrees(f.limit, u)}°)`,
-  maximumPrecipitationRateMmH: (f) =>
-    `Rain reaches ${f.actual} mm/h (your limit ${f.limit} mm/h)`,
 };
 
 export type CardState = 'meets' | 'below' | 'incomplete' | 'nofit' | 'pending';
@@ -654,9 +306,7 @@ export const buildResults = (
               : 'Forecast incomplete',
         when: `${shortDate(b.date)} · depart ${clock(b.departureAt, timeZone)} · finish ~${clock(b.finishAt, timeZone)}`,
         weather: `At ride time: ${conditionsText(b.conditions, u)}`,
-        drawbacks: b.standards.failures.map((f) =>
-          FAILURES[f.standard](f, timeZone, u),
-        ),
+        drawbacks: b.standards.failures.map((f) => failureText(f, timeZone, u)),
         coverage:
           [
             ...(state === 'incomplete'
@@ -753,40 +403,6 @@ export const buildResults = (
   };
 };
 
-// Distance and climbing: typed as text, validated like the design's form.
-const MI = 1.609344;
-const NUMBER = /^\d*\.?\d+$/;
-const oneDecimal = (x: number) => String(Math.round(x * 10) / 10);
-
-export const validateRange = (from: string, to: string, unit: Unit) => {
-  const k = unit === 'mi' ? MI : 1;
-  const check = (raw: string) => {
-    const v = raw.trim();
-    if (v === '') return 'Enter a distance.';
-    if (v.startsWith('-')) return "Can't be below 0.";
-    return NUMBER.test(v) ? null : 'Use numbers only, for example 15 or 22.5.';
-  };
-  let fromError = check(from);
-  let toError = check(to);
-  const f = Number.parseFloat(from);
-  const t = Number.parseFloat(to);
-  if (!toError && t <= 0) toError = 'Must be more than 0.';
-  if (!toError && t * k > 400.0001)
-    toError = `Can be up to ${unit === 'mi' ? '248.5 mi' : '400 km'}.`;
-  if (!fromError && !toError && f > t) fromError = "Can't be more than To.";
-  return {
-    fromError,
-    toError,
-    km: fromError || toError ? null : ([f * k, t * k] as [number, number]),
-  };
-};
-
-export const convert = (value: string, from: Unit, to: Unit) => {
-  if (!NUMBER.test(value.trim())) return value;
-  const km = Number.parseFloat(value) * (from === 'mi' ? MI : 1);
-  return oneDecimal(to === 'mi' ? km / MI : km);
-};
-
 export const usualSearch = (p: Preferences, unit: Unit): Search => {
   const k = unit === 'mi' ? MI : 1;
   const [min, max] = p.distance
@@ -819,11 +435,6 @@ export const searchPatch = (s: Search, unit: Unit): PreferencesPatch => {
         : {}),
   };
 };
-
-export const scaleMaxKm = (km: [number, number] | null) =>
-  Math.max(120, km ? Math.ceil((km[1] * 1.15) / 10) * 10 : 0);
-export const unitLabel = (km: number, unit: Unit) =>
-  `${oneDecimal(unit === 'mi' ? km / MI : km)} ${unit}`;
 
 const CLIMBING = { flatter: 'Flatter', neutral: '', hillier: 'Hillier' };
 export const rideSummary = (s: Search, unit: Unit) => {
@@ -1176,12 +787,6 @@ export const rankText = (rank: number | null) =>
       ? 'your top pick'
       : `your ${rank}${SUFFIX[ordinals.select(rank)] ?? 'th'} pick`;
 
-// "22 Sep", with the year when it isn't this year's.
-export const dayMonth = (date: string, today: string) =>
-  `${dayOfMonth(date)} ${month(date)}${date.slice(0, 4) === today.slice(0, 4) ? '' : ` ${date.slice(0, 4)}`}`;
-export const monthLabel = (date: string, today: string) =>
-  `${longMonthFormat.format(noon(date))}${date.slice(0, 4) === today.slice(0, 4) ? '' : ` ${date.slice(0, 4)}`}`;
-
 // A route's ride tags: today's from its summary, the last before today from either.
 export const ridden = (
   summary: RideSummary | undefined,
@@ -1245,19 +850,6 @@ export const windowLabel = (
   return one && planning.time.mode === 'custom'
     ? day + partOf(planning.time)
     : day;
-};
-
-// "Updated just now", then "Updated 5 minutes ago".
-export const updatedText = (at: string, now: Date) => {
-  const minutes = Math.floor((now.getTime() - Date.parse(at)) / 60_000);
-  if (minutes < 1) return 'Updated just now';
-  const [n, unit] =
-    minutes < 60
-      ? [minutes, 'minute' as const]
-      : minutes < 1440
-        ? [Math.floor(minutes / 60), 'hour' as const]
-        : [Math.floor(minutes / 1440), 'day' as const];
-  return `Updated ${new Intl.RelativeTimeFormat('en-GB').format(-n, unit)}`;
 };
 
 // Line 2 of a window card: its dates and times.

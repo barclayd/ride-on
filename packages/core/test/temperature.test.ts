@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
+import { regionUnits } from '../src/format';
+import { temperaturePanel } from '../src/temperature';
 import type {
   Departure,
   TemperatureAlongRide,
   TemperaturePoint,
-} from '../lib/types';
-import { regionUnits } from '../ui/format';
-import { temperaturePanel } from '../ui/temperature';
+} from '../src/types';
 
 const USUAL: NonNullable<TemperatureAlongRide['usual']> = {
   month: 10,

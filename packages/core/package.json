@@ -1,0 +1,19 @@
+{
+  "name": "@ride-on/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "check": "biome check . && tsc --noEmit && bun test test",
+    "lint:fix": "biome check --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.3",
+    "@types/bun": "^1.4.2",
+    "typescript": "^6.0.3"
+  }
+}

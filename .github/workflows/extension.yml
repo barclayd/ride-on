@@ -4,12 +4,18 @@ on:
   pull_request:
     paths:
       - "extension/**"
+      - "packages/**"
+      - "package.json"
+      - "bun.lock"
       - "api/contracts/client.d.ts"
       - ".github/workflows/extension.yml"
   push:
     branches: [main]
     paths:
       - "extension/**"
+      - "packages/**"
+      - "package.json"
+      - "bun.lock"
       - "api/contracts/client.d.ts"
       - ".github/workflows/extension.yml"
   workflow_dispatch:
@@ -45,8 +51,9 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('extension/bun.lock') }}
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
+      - run: bun run --cwd ../packages/core check
       - run: bun run check
       # ponytail: browsers aren't cached; Playwright says a restore is about as slow as the download.
       - run: bunx playwright install --with-deps chromium
@@ -56,7 +63,7 @@ jobs:
       # (bump it there for minor/major). Tests, docs and store images alone don't count as a change.
       - id: version
         run: |
-          src=(. ':!e2e' ':!unit' ':!store' ':!*.md' ':!playwright.config.ts')
+          src=(. ':/packages/core/src' ':!e2e' ':!unit' ':!store' ':!*.md' ':!playwright.config.ts')
           last=$(git tag -l 'extension-v*' --sort=-v:refname | head -1)
           pkg=$(jq -r .version package.json)
           if [ -z "$last" ]; then

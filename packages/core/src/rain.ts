@@ -1,7 +1,9 @@
 // "Rain along the ride": the rain chip's panel (handoff v7, 25b). Pure, like format.ts.
 // One card per ride hour with its chance and amount, which often disagree, so both always show.
-import type { Departure } from '../lib/types';
+
 import { clock } from './format';
+import { item } from './item';
+import type { Departure } from './types';
 
 const WET_CHANCE = 40; // %: the hour is wet, the chip turns blue
 const SMALL_CHANCE = 20; // %: under this every hour, the ride is dry
@@ -84,16 +86,16 @@ export const rainPanel = (b: Departure, timeZone: string): Rain | null => {
     SEVERE[b.conditions.precipitationSummary ?? ''] ??
     (peak.mm < 1 ? 'Drizzle' : 'Rain');
   const odds = `${word} ${most >= LIKELY_CHANCE ? 'likely' : 'possible'}`;
-  const headline = `${odds} ${start === 0 ? 'from the start' : `from about ${hours[start].time}`}`;
+  const headline = `${odds} ${start === 0 ? 'from the start' : `from about ${item(hours, start).time}`}`;
   const easing = hours.findIndex((h, i) => i > start && h.chance < WET_CHANCE);
-  const text = `${odds} ${start === 0 ? 'at start' : hours[start].time}`;
+  const text = `${odds} ${start === 0 ? 'at start' : item(hours, start).time}`;
   return {
     text,
     label: `${text}. Show rain along the ride`,
     wet: true,
     dry: false,
     headline,
-    sentence: `${headline}${easing > 0 ? `, easing by about ${hours[easing].time}` : ' until the finish'}. ${
+    sentence: `${headline}${easing > 0 ? `, easing by about ${item(hours, easing).time}` : ' until the finish'}. ${
       peak.level
         ? `Heaviest around ${peak.time}: ${peak.word.toLowerCase()}, ${peak.mm} mm in the hour, ${peak.chance}% chance.`
         : `Under 0.1 mm in any hour, up to ${most}% chance.`

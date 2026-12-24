@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
+import { ApiError } from '@ride-on/core/api';
 import { browser } from 'wxt/browser';
-import { API_URL, ApiError, api, getSecret, getToken, setSecret } from './api';
+import { API_URL, api, getSecret, getToken, setSecret } from './api';
 import { readState } from './state';
 
 declare const self: ServiceWorkerGlobalScope;

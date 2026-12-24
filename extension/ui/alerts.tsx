@@ -1,9 +1,10 @@
 // The alerts dialog (handoff v10, 29c): an off bell asks which changes to hear about first. Once the
 // API keeps the time fixed (v11, 30d) it says so, and Change alerts (30c) opens it to edit the switches.
+
+import { clock, localDate, shortDate } from '@ride-on/core/format';
+import type { AlertTriggers } from '@ride-on/core/types';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { AlertTriggers } from '../lib/types';
 import { BellIcon, type Tracking, type View } from './components';
-import { clock, localDate, shortDate } from './format';
 import { ScoreBar, ScoreNumber } from './score';
 import {
   ALL_TRIGGERS,
