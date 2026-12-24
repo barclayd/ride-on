@@ -46,9 +46,20 @@ export type Ranking = {
     reason: string;
   };
 };
+/** One of the next seven days, whichever day was asked for (api/docs/planning-api.md, "Day tiles"). */
+export type DaySummary = {
+  date: string;
+  availability: 'full' | 'partial' | 'none';
+  availabilityReason: string;
+  /** The score of that day's top ride; null when nothing could be scored. */
+  quality: number | null;
+  best: Pick<Best, 'standards'> | null;
+  selected: boolean;
+};
 export type Recommendations = {
   generatedAt: string;
   timeZone: string;
+  days: DaySummary[];
   recommendation: {
     routeId: string;
     kind: 'best_pick' | 'best_available';
@@ -123,22 +134,26 @@ const clock = (iso: string, timeZone: string) =>
     timeZone,
   }).format(new Date(iso));
 
-/** YYYY-MM-DD in `timeZone`. */
-const localDate = (iso: string, timeZone: string) =>
+/** YYYY-MM-DD in `timeZone`, or in the browser's own. */
+export const localDate = (iso: string, timeZone?: string) =>
   new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(iso));
 
-const nextDate = (date: string) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+export const addDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 864e5)
+    .toISOString()
+    .slice(0, 10);
+
+const weekday = (date: string, weekday: 'long' | 'short') =>
+  new Intl.DateTimeFormat('en-GB', { weekday, timeZone: 'UTC' }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
 
 /** Today, Tomorrow, or the weekday, against when the recommendations were made. */
 export const dayName = (date: string, recs: Recommendations) => {
   const today = localDate(recs.generatedAt, recs.timeZone);
   if (date === today) return 'Today';
-  if (date === nextDate(today)) return 'Tomorrow';
-  return new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long',
-    timeZone: 'UTC',
-  }).format(new Date(`${date}T12:00:00Z`));
+  if (date === addDays(today, 1)) return 'Tomorrow';
+  return weekday(date, 'long');
 };
 
 const span = (best: Best, recs: Recommendations) =>
@@ -356,17 +371,13 @@ export const panel = ({
     if (r === top || !r.best || !recs || !match(r.routeId, r.routeName))
       continue;
     const by = r.best.scoreChange?.by ?? 0;
-    const day =
-      top?.best && r.best.date !== top.best.date
-        ? `${dayName(r.best.date, recs)} `
-        : '';
     rows.push({
       id: r.routeId,
       name: name(r.routeId, r.routeName),
       score: String(Math.round(r.best.score)),
       gold: isGold(r.best.score),
       delta: by > 0 ? `▲ ${by}` : by < 0 ? `▼ ${-by}` : '',
-      l1: `${word(r.best.score)} · ${day}${span(r.best, recs)}`,
+      l1: `${word(r.best.score)} · ${span(r.best, recs)}`,
       l2: [`${km(r.distanceM)} km`, ...conditionsLine(r.best.conditions)].join(
         ' · ',
       ),
@@ -438,5 +449,124 @@ export const panel = ({
       updated: `Updated ${clock(recs.generatedAt, recs.timeZone)}${retrieved ? ` · forecast retrieved ${clock(retrieved, recs.timeZone)}` : ''}`,
       attribution: recs.weather?.attribution ?? [],
     },
+  };
+};
+
+/** A day the rider can choose: the API has a forecast for it, and a ride that fits. */
+const canRide = (day: DaySummary) => day.availability !== 'none';
+
+/** The day to show when the rider hasn't chosen one: the highest score, the earliest on a tie. */
+export const bestDay = (days: DaySummary[]) => {
+  const top = Math.max(...days.map((day) => day.quality ?? -1));
+  return (
+    days.find((day) => day.quality !== null && day.quality === top) ??
+    days.find(canRide) ??
+    days[0]
+  )?.date;
+};
+
+/** `asked` if it's one of the days and can be chosen, or else the best day. */
+export const dayToShow = (days: DaySummary[], asked: string | null) =>
+  days.find((day) => day.date === asked && canRide(day))?.date ?? bestDay(days);
+
+/** The one day these scores are for. */
+export const shownDay = (recs: Recommendations | null) =>
+  recs?.days.find((day) => day.selected)?.date;
+
+/** `?day=` when it's a real date, so a mistyped link gets the best day and not an error. */
+export const dayParam = (search: string) => {
+  const day = new URLSearchParams(search).get('day') ?? '';
+  const time = Date.parse(`${day}T00:00:00Z`);
+  return !Number.isNaN(time) &&
+    new Date(time).toISOString().slice(0, 10) === day
+    ? day
+    : null;
+};
+
+// Why a day can't be chosen: the extension's words (extension/ui/format.ts), short then in full.
+const NONE: Record<string, [string, string]> = {
+  outside_forecast_horizon: ['Not yet', 'Forecast not available yet'],
+  no_feasible_departure: ['No fit', 'No ride fits your window'],
+  no_remaining_window: ['Passed', 'Your window has passed'],
+  provider_unavailable: ['No data', 'Your forecast provider returned no data'],
+};
+const NO_DATA: [string, string] = ['No data', 'Forecast unavailable'];
+
+/** Even the day's top ride goes past the rider's rain chance limit. */
+const rainedOut = ({ best }: DaySummary) =>
+  !!best?.standards.failures.some(
+    ({ standard }) => standard === 'maximumPrecipitationProbability',
+  );
+
+export type DayTile = {
+  date: string;
+  name: string;
+  /** What a screen reader says. */
+  label: string;
+  /** The score, – without one, or why the day can't be chosen. Blank until the forecast is in. */
+  text: string;
+  kind: 'score' | 'rain' | 'off';
+  gold: boolean;
+  /** The bar, in px: 26 at 100, and a 3px stub without a score. */
+  height: number;
+  selected: boolean;
+};
+
+const dayTile = (
+  date: string,
+  day: DaySummary | undefined,
+  selected: string | null,
+): DayTile => {
+  const long = weekday(date, 'long');
+  const tile: DayTile = {
+    date,
+    name: weekday(date, 'short'),
+    label: `${long}, checking the forecast`,
+    text: '',
+    kind: 'off',
+    gold: false,
+    height: 3,
+    selected: !!day && date === selected,
+  };
+  if (!day) return tile;
+  if (!canRide(day)) {
+    const [text, why] = NONE[day.availabilityReason] ?? NO_DATA;
+    return { ...tile, text, label: `${long}, ${why}` };
+  }
+  if (rainedOut(day))
+    return { ...tile, kind: 'rain', label: `${long}, rain past your limit` };
+  if (day.quality === null)
+    return { ...tile, kind: 'score', text: '–', label: `${long}, no score` };
+  const score = Math.round(day.quality);
+  return {
+    ...tile,
+    kind: 'score',
+    text: String(score),
+    label: `${long}, ${score}, ${word(score)}`,
+    gold: isGold(score),
+    height: Math.round(score * 0.26),
+  };
+};
+
+/** The seven days from today (SPEC §8), blank until the forecast is in, and one sentence that sums them up. */
+export const strip = (
+  days: DaySummary[],
+  selected: string | null,
+  today: string,
+): { tiles: DayTile[]; summary: string } => {
+  const dates = days.length
+    ? days.map((day) => day.date)
+    : Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  const best = days.find((day) => day.date === bestDay(days));
+  const showing = selected && days.length ? weekday(selected, 'long') : null;
+  return {
+    tiles: dates.map((date, i) => dayTile(date, days[i], selected)),
+    summary: [
+      best?.quality != null &&
+        `Best day: ${weekday(best.date, 'long')}, ${Math.round(best.quality)}.`,
+      showing && `Showing ${showing}.`,
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 };

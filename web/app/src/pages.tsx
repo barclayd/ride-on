@@ -1,6 +1,6 @@
 import type { Handle, RemixNode } from 'remix/component';
 import { CycleMap } from './client/cycle-map.tsx';
-import { Overlays, Panel } from './client/panel.tsx';
+import { DayStrip, Overlays, Panel } from './client/panel.tsx';
 import { routes } from './routes.ts';
 
 function Document(handle: Handle<{ title?: string; children?: RemixNode }>) {
@@ -39,7 +39,11 @@ function MapShell(handle: Handle<Slots>) {
       <main class="shell">
         <CycleMap />
         {panel && <aside class="panel glass">{panel}</aside>}
-        {dayStrip && <nav class="day-strip glass">{dayStrip}</nav>}
+        {dayStrip && (
+          <fieldset class="day-strip glass" aria-label="Day">
+            {dayStrip}
+          </fieldset>
+        )}
         {controls && <div class="controls">{controls}</div>}
         {overlay}
       </main>
@@ -52,6 +56,7 @@ export function Home() {
     <Document>
       <MapShell
         panel={<Panel />}
+        dayStrip={<DayStrip />}
         overlay={<Overlays />}
         controls={
           // ponytail: sign-out moves into Preferences (SPEC §7.4) with the v1 panel.

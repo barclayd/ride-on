@@ -7,7 +7,17 @@ import {
   type Selection,
 } from './library.ts';
 import { handOver, routeSlots } from './slots.ts';
-import { MAX, type Recommendations } from './view.ts';
+import {
+  addDays,
+  bestDay,
+  type DaySummary,
+  dayParam,
+  dayToShow,
+  localDate,
+  MAX,
+  type Recommendations,
+  shownDay,
+} from './view.ts';
 
 type Swap = { add: string; out: string };
 const json = { 'Content-Type': 'application/json' };
@@ -29,6 +39,10 @@ class Board extends TypedEventTarget<{
   /** Each shortlisted route's colour slot (client/slots.ts). */
   slots = new Map<string, number>();
   recs: Recommendations | null = null;
+  /** The day on show: the rider's choice (`?day=`), or the best day once the forecast is in. */
+  day: string | null = null;
+  /** The day strip: today and the six days after it. */
+  days: DaySummary[] = [];
   /** A recommendations request is in flight. */
   asking = false;
   /** Shortlisted since the last answer, so they read "Checking the forecast…". */
@@ -54,8 +68,14 @@ class Board extends TypedEventTarget<{
     return this.library?.routes.find((route) => route.id === id)?.name ?? '';
   }
 
+  /** The scores on show are for another day, and the chosen day's are on their way. */
+  get stale() {
+    return this.asking && !!this.recs && shownDay(this.recs) !== this.day;
+  }
+
   /** Loads the library once, then scores the shortlist. */
   load() {
+    if (!this.#loading) this.day = dayParam(location.search);
     this.#loading ??= loadLibrary().then(
       (library) => {
         this.library = library;
@@ -84,12 +104,12 @@ class Board extends TypedEventTarget<{
   /**
    * Shows the change at once, then saves it. `edit` applies it to a list, so after a 409 it can be
    * applied again to the newer list on the server. `recs`, from an undo, restores the scores the
-   * old list had instead of asking again.
+   * old list had instead of asking again, unless the day has changed since.
    */
   #commit(edit: (ids: string[]) => string[], recs?: Recommendations | null) {
     const before = new Set(this.shortlist);
     this.#setShortlist(edit(this.shortlist));
-    if (recs === undefined) {
+    if (!recs || shownDay(recs) !== this.day) {
       for (const id of this.shortlist)
         if (!before.has(id)) this.checking.add(id);
       this.#recommend();
@@ -97,6 +117,7 @@ class Board extends TypedEventTarget<{
       this.#asked++;
       this.asking = false;
       this.recs = recs;
+      this.days = recs.days;
       this.checking.clear();
       this.#emit('change');
     }
@@ -148,7 +169,27 @@ class Board extends TypedEventTarget<{
     return selection.routeIds;
   }
 
-  /** Scores the current shortlist. Only the latest answer counts. */
+  /** The shortlist's rides from `start` to `end`, and the strip's seven days. */
+  async #ask(routeIds: string[], start: string, end: string) {
+    const response = await api('/api/recommendations', {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({
+        routeIds,
+        days: { kind: 'range', start, end },
+        previewDays: 7,
+      }),
+    });
+    if (!response.ok)
+      throw new Error(`recommendations answered ${response.status}`);
+    return (await response.json()) as Recommendations;
+  }
+
+  /**
+   * Scores the current shortlist on the day on show. Only the latest answer counts. Without a day, the
+   * first answer only finds the best one: a week's answer ranks each route once, on its own best day, so
+   * the list needs a second.
+   */
   async #recommend() {
     const asked = ++this.#asked;
     const routeIds = [...this.shortlist];
@@ -156,6 +197,7 @@ class Board extends TypedEventTarget<{
     if (!routeIds.length) {
       this.asking = false;
       this.recs = null;
+      this.days = [];
       this.checking.clear();
       this.#emit('change');
       return;
@@ -163,28 +205,54 @@ class Board extends TypedEventTarget<{
     this.asking = true;
     this.#emit('change');
     try {
-      const response = await api('/api/recommendations', {
-        method: 'POST',
-        headers: json,
-        // ponytail: today to today+4 until the day strip (2.3) asks for its 7-day range.
-        body: JSON.stringify({
-          routeIds,
-          days: { kind: 'preset', preset: 'next' },
-        }),
-      });
-      if (!response.ok)
-        throw new Error(`recommendations answered ${response.status}`);
-      const recs = (await response.json()) as Recommendations;
+      const today = localDate(new Date().toISOString());
+      const last = addDays(today, 6);
+      // An old link, or a tab left open past midnight, asks for the week again.
+      const day =
+        this.day && this.day >= today && this.day <= last ? this.day : null;
+      let recs = await this.#ask(routeIds, day ?? today, day ?? last);
       if (asked !== this.#asked) return;
+      const show = dayToShow(recs.days, day);
+      if (show && show !== day) {
+        this.days = recs.days;
+        this.#show(show, false);
+        this.#emit('change');
+        recs = await this.#ask(routeIds, show, show);
+        if (asked !== this.#asked) return;
+      }
+      this.days = recs.days;
       this.recs = recs;
       this.checking.clear();
     } catch (error) {
       if (asked !== this.#asked) return;
       console.warn('Ride On: no recommendations', error);
       this.recsFailed = true;
+      // The list still shows the last day's rides, so the strip goes back to it.
+      const last = shownDay(this.recs);
+      if (last && last !== this.day) {
+        this.#show(last, last !== bestDay(this.days));
+        this.#showToast("Couldn't check the forecast", false);
+      }
     }
     this.asking = false;
     this.#emit('change');
+  }
+
+  /** A chosen day goes in the URL (SPEC §4). The best day doesn't: `/` always means the best day. */
+  #show(day: string, chosen: boolean) {
+    this.day = day;
+    const url = new URL(location.href);
+    if (chosen) url.searchParams.set('day', day);
+    else url.searchParams.delete('day');
+    if (url.href !== location.href)
+      history.replaceState(history.state, '', url);
+  }
+
+  /** Choosing the same day again only asks again after a failure. */
+  chooseDay(day: string) {
+    if (day === this.day && !this.recsFailed) return;
+    this.#show(day, true);
+    this.#recommend();
   }
 
   /** Adds a library route; with a full shortlist, asks which route makes way. */

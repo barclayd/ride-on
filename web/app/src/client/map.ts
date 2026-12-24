@@ -62,11 +62,20 @@ const around = (lines: Iterable<Line>): Bounds | null => {
     : null;
 };
 
-/** SPEC §4: a bare URL fits the selected route, or else the library. An empty library rests on GB (§7.6). */
+const inGb = (line: Line) =>
+  line.every(
+    ([lon, lat]) =>
+      lon >= gb[0][0] && lon <= gb[1][0] && lat >= gb[0][1] && lat <= gb[1][1],
+  );
+
+/**
+ * SPEC §4: a bare URL fits the selected route, or else the library. Routes outside GB are left out, as
+ * the map can't reach them. With no routes left it rests on GB (§7.6).
+ */
 const camera = ({ lines }: Library) => {
   const selected = location.pathname.match(/^\/routes\/([^/]+)/)?.[1];
   const line = selected && lines.get(selected);
-  return around(line ? [line] : lines.values()) ?? gb;
+  return around((line ? [line] : [...lines.values()]).filter(inGb)) ?? gb;
 };
 
 /** `backdrop`: the map behind sign-in. It has no routes, stays still and keeps its camera out of the URL. */
