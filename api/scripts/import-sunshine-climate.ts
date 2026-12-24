@@ -1,8 +1,8 @@
 /** Offline maintenance only. Run with bun scripts/import-sunshine-climate.ts.
  * Pin the composite so new station data cannot change scores unnoticed. */
 import { createHash } from 'node:crypto';
-import { getTimes } from 'suncalc';
 import { z } from 'zod';
+import { daylightHours } from './sunshine-daylight.ts';
 
 const source =
   'https://www.ncei.noaa.gov/data/oceans/archive/arc0216/0253808/6.6/data/0-data/data-composite-primary-parameters-min24/wmo_normals_9120_TSUN_min24.csv';
@@ -14,25 +14,6 @@ if (!response.ok)
 const csv = await response.arrayBuffer();
 if (createHash('sha256').update(new Uint8Array(csv)).digest('hex') !== sha256)
   throw new Error('Review and version the changed sunshine dataset first.');
-
-// Use the station's mean available daylight in each month, including leap days.
-// Calculate once at import time. Longitude only determines the local solar date.
-const daylightHours = (latitude: number) => {
-  const hours = Array<number>(12).fill(0);
-  const date = new Date(Date.UTC(1991, 0, 1, 12));
-  while (date.getUTCFullYear() <= 2020) {
-    const { sunrise, sunset, alwaysUp } = getTimes(date, latitude, 0, 0, 0);
-    const duration = alwaysUp
-      ? 24
-      : sunrise && sunset
-        ? (sunset.getTime() - sunrise.getTime()) / 3_600_000
-        : 0;
-    const month = date.getUTCMonth();
-    hours[month] = (hours[month] ?? 0) + duration / 30;
-    date.setUTCDate(date.getUTCDate() + 1);
-  }
-  return hours;
-};
 
 const stations = [];
 // This pinned composite has 22 unquoted columns. Missing months use -99.9.
