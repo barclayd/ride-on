@@ -484,6 +484,24 @@ export const signAppleWeather = async (
     .sign(key);
 };
 
+export const requestAppleMonths = (
+  point: Coordinate,
+  token: string,
+  signal: AbortSignal,
+) => {
+  const url = new URL(
+    `${ORIGIN}/api/v2/statistics/monthly/${point.latitude.toFixed(3)}/${point.longitude.toFixed(3)}`,
+  );
+  url.searchParams.set('dataSets', 'temperature');
+  url.searchParams.set('start', '1');
+  url.searchParams.set('end', '12');
+  return fetch(url, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    signal,
+    redirect: 'manual',
+  });
+};
+
 export const requestAppleHours = (
   point: Coordinate,
   range: TimeRange,

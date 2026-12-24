@@ -1,3 +1,4 @@
+import type { AppleTemperature } from '../climate/apple-temperature.ts';
 import type { prepareHistory } from '../rides/overlap.ts';
 import type { RoadConditions, RoadLookup } from '../roads/assessment.ts';
 import type { Route } from '../routes/model.ts';
@@ -18,6 +19,7 @@ export const createScoreReplay = (
   result: ReturnType<typeof recommendRides>,
   trial?: RoadLookup,
   temperatureHistory?: AdaptiveByRoute,
+  appleTemperature?: AppleTemperature,
 ) => {
   const { assess, ...metadata } = history;
   // Every searched slot can affect the winner. Retain the scalar penalties
@@ -38,6 +40,7 @@ export const createScoreReplay = (
     nowMs,
     maxLocationDistanceM,
     alternatives,
+    ...(appleTemperature && { appleTemperature }),
     ...(temperatureHistory
       ? {
           temperatureHistory: Object.fromEntries(
@@ -111,5 +114,6 @@ export const replayScore = (replay: ScoreReplay) => {
         }
       : undefined,
     replay.temperatureHistory,
+    replay.appleTemperature,
   );
 };

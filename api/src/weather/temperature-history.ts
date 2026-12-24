@@ -17,6 +17,7 @@ import {
 } from './apple-weather.ts';
 import type { ForecastCache } from './cache.ts';
 import { readBoundedJson } from './http.ts';
+import { loadTemperatureStatistics } from './temperature-statistics.ts';
 
 const temperature = z.number().min(-100).max(70);
 const summary = z.object({
@@ -63,10 +64,12 @@ type Options = {
   startedAt: Date;
 };
 
-export const loadTemperatureHistory = async (
+export const loadSeasonalTemperature = async (
   routes: readonly Route[],
-  { config, timeZone, cache, db, signal, now, startedAt }: Options,
-): Promise<Record<string, AdaptiveEvidence>> => {
+  options: Options,
+) => {
+  const { config, timeZone, cache, db, signal, now, startedAt } = options;
+  const statistics = await loadTemperatureStatistics(routes, options);
   const credentials = parseAppleWeatherConfig(config);
   const { today, days, midnight } = daytimeHistoryWindow(startedAt, timeZone);
   const fromDate = days.at(-1)?.date;
@@ -176,7 +179,10 @@ export const loadTemperatureHistory = async (
   const run = async () => {
     for (let route = queue.shift(); route; route = queue.shift()) {
       const start = route.weatherLocations[0]?.coordinate;
-      const monthly = start && monthlyClimateAt(start);
+      const monthly =
+        start &&
+        (monthlyClimateAt(start) ??
+          statistics.get(cellFor(start).id)?.maximumC);
       if (!start || !monthly) {
         result[route.id] = unavailable('missing-climate');
         continue;
@@ -206,9 +212,20 @@ export const loadTemperatureHistory = async (
     }
   };
   await Promise.all(Array.from({ length: 4 }, run));
-  const checkedAt = iso(now().getTime());
-  for (const [id, value] of Object.entries(result))
-    if (value.status === 'complete' && value.refreshAt <= checkedAt)
-      result[id] = unavailable('missing-history');
-  return result;
+  const checkedAt = now().getTime();
+  for (const [id, value] of statistics)
+    if (value.expiresAt <= checkedAt) statistics.delete(id);
+  for (const route of routes) {
+    const start = route.weatherLocations[0]?.coordinate;
+    const value = result[route.id];
+    if (value?.status !== 'complete') continue;
+    if (
+      !start ||
+      (!monthlyClimateAt(start) && !statistics.has(cellFor(start).id))
+    )
+      result[route.id] = unavailable('missing-climate');
+    else if (value.refreshAt <= iso(checkedAt))
+      result[route.id] = unavailable('missing-history');
+  }
+  return { temperatureHistory: result, monthly: statistics };
 };

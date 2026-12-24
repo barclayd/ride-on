@@ -256,7 +256,10 @@ export const rememberScoreChanges = async (
           : best.roadConditions?.scoringApplied
             ? 'adjusted'
             : 'fallback';
-        const basis = adaptation ? `${mode}-${adaptation}` : mode;
+        const seasonal = best.temperatureAssessment.seasonal;
+        const basis = adaptation
+          ? `${mode}-${adaptation}-${seasonal.source?.version ?? 'none'}-${seasonal.coveredDistanceFraction}`
+          : mode;
         return [
           (async () => ({
             routeId: route.id,
@@ -264,7 +267,10 @@ export const rememberScoreChanges = async (
             score: Math.round(best.score),
             contextKey: `${basis}:${await fingerprint({
               algorithm: ALGORITHM_VERSION,
-              climateVersion: climateVersionsFor(input),
+              climateVersion: climateVersionsFor(
+                input,
+                best.temperatureAssessment.seasonal,
+              ),
               route: {
                 sourceHash: route.sourceHash,
                 surface: input.preferences.preferDryRoads
