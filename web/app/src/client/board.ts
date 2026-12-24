@@ -1,3 +1,4 @@
+import { addDays } from '@ride-on/core/format';
 import { TypedEventTarget } from 'remix/component';
 import {
   api,
@@ -8,12 +9,11 @@ import {
 } from './library.ts';
 import { handOver, routeSlots } from './slots.ts';
 import {
-  addDays,
   bestDay,
+  browserToday,
   type DaySummary,
   dayParam,
   dayToShow,
-  localDate,
   MAX,
   type Recommendations,
   shownDay,
@@ -205,7 +205,7 @@ class Board extends TypedEventTarget<{
     this.asking = true;
     this.#emit('change');
     try {
-      const today = localDate(new Date().toISOString());
+      const today = browserToday();
       const last = addDays(today, 6);
       // An old link, or a tab left open past midnight, asks for the week again.
       const day =

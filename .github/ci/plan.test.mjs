@@ -77,3 +77,13 @@ test('only native and build inputs need macOS', () => {
   assert.ok(plan(['apple/app/RideOn.icon/icon.json']).safari);
   assert.ok(plan(['extension/wxt.config.ts']).safari);
 });
+
+test('core tests stay local, shared code checks both clients without Xcode', () => {
+  const tests = plan(['packages/core/test/score.test.ts']);
+  assert.ok(tests.core && !tests.web && !tests.extension && !tests.release);
+  const code = plan(['packages/core/src/score.ts']);
+  assert.ok(code.core && code.webBuild && code.webUnit && code.fullExtensionUnit);
+  assert.ok(code.safariBundle && code.e2e.length === 2 && !code.safari);
+  const lock = plan(['bun.lock']);
+  assert.ok(lock.core && lock.webBuild && lock.extension && lock.safari && !lock.worker);
+});

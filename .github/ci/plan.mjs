@@ -84,7 +84,11 @@ export function plan(paths, manual = false) {
   // Bun follows imports, but cannot see SQL and JSON loaded via the filesystem.
   const fullUnit = workerConfig || database || touches('api/contracts/fixtures/', 'evaluation/');
 
-  const webConfig = all || workflow('web-deploy') || config('web/app/');
+  // The clients share a workspace. Bun's changed-test graph stops at
+  // node_modules, so a core edit must include both clients' unit suites.
+  const workspace = all || files.includes('bun.lock') || files.includes('package.json');
+  const core = workspace || config('packages/core/') || touches('packages/core/src/');
+  const webConfig = core || workflow('web-deploy') || config('web/app/');
   const webCode = webConfig || files.some((f) => f.startsWith('web/app/src/') && !f.endsWith('.test.ts'));
   const icons = touches('extension/public/icon/32.png', 'extension/public/icon/128.png');
   const webBuild =
@@ -108,10 +112,11 @@ export function plan(paths, manual = false) {
     );
 
   const extensionConfig =
-    all || workflow('extension') || config('extension/') || touches('extension/wxt.config.');
+    workspace || workflow('extension') || config('extension/') || touches('extension/wxt.config.');
   const safari =
     extensionConfig || touches('.github/actions/safari/', 'extension/safari/', 'apple/app/RideOn.icon/');
   const extension =
+    core ||
     extensionConfig ||
     touches('extension/entrypoints/', 'extension/lib/', 'extension/ui/', 'extension/public/');
   const browserPage = touches('api/src/monitoring/browser-page.ts');
@@ -124,6 +129,7 @@ export function plan(paths, manual = false) {
     fullUnit,
     workerBuild,
     integration: shards(affectedSuites(files, workerConfig)),
+    core: core || client || touches('packages/core/'),
     web: webBuild || client || touches('web/app/src/', 'web/app/scripts/', 'web/app/biome.'),
     webUnit: webConfig || touches('web/app/src/'),
     webConfig,
@@ -133,6 +139,7 @@ export function plan(paths, manual = false) {
     landingBuild,
     extension: extension || client || e2e || touches('extension/unit/', 'extension/biome.'),
     extensionUnit: extension || touches('extension/unit/'),
+    fullExtensionUnit: core || extensionConfig,
     safariBundle: extension && !safari,
     safari,
     extensionConfig,

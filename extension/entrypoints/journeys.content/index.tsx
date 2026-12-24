@@ -1,3 +1,5 @@
+import { longWeekday } from '@ride-on/core/format';
+import { MAX_TRACKED, type RouteSummary } from '@ride-on/core/types';
 import { type ComponentChildren, render } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -6,7 +8,6 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { fetchJourney, fetchJourneyGpx } from '../../lib/cycletravel';
 import { send } from '../../lib/state';
 import { surfaceSeenKey } from '../../lib/surface';
-import { MAX_TRACKED, type RouteSummary } from '../../lib/types';
 import { AlertsDialog } from '../../ui/alerts';
 import {
   Banners,
@@ -25,7 +26,7 @@ import {
   useTracking,
   useView,
 } from '../../ui/components';
-import { buildResults, longWeekday } from '../../ui/format';
+import { buildResults } from '../../ui/format';
 import css from '../../ui/tokens.css?inline';
 
 type Row = {

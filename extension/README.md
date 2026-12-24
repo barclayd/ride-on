@@ -17,7 +17,7 @@ using the Ride On API (v0.9.0). Design: handoff 3 (`design_handoff_ride_on_v2`),
 ## Run it
 
 ```sh
-bun install
+bun install          # the whole workspace: extension, web/app and packages/core
 bun run build        # → .output/chrome-mv3, load unpacked at chrome://extensions
 bun run dev          # watch mode with a fresh Chrome profile
 ```
@@ -109,6 +109,7 @@ Chrome 121+ subscribes to Web Push. `notifications` is a required permission the
 
 ```sh
 bun run check        # Biome, tsc, unit tests (bun test unit)
+(cd ../packages/core && bun run check)   # the wind, temperature, rain, road and format rules
 bun run test:e2e     # e2e build against a mock API on 127.0.0.1:8787 + Playwright
 ```
 

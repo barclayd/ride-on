@@ -1,25 +1,22 @@
 // The shortlist panel's text, from the library and `POST /recommendations` (docs/api.md). Pure, so it
 // runs in tests; panel.tsx turns it into markup. Formats follow design/gen/proto-logic.js.
+
+import { NO_FORECAST, SKY_NAMES, wetText } from '@ride-on/core/conditions';
+import {
+  addDays,
+  clock,
+  localDate,
+  longWeekday,
+  weekday,
+} from '@ride-on/core/format';
+import { isGold, scoreWord } from '@ride-on/core/score';
 import type { LibraryRoute } from './library.ts';
 
-type Precipitation =
-  | 'dry'
-  | 'possible'
-  | 'drizzle'
-  | 'light_showers'
-  | 'light_rain'
-  | 'showers'
-  | 'rain'
-  | 'heavy_showers'
-  | 'heavy_rain'
-  | 'sleet'
-  | 'snow'
-  | 'hail'
-  | 'thunder';
 export type Conditions = {
   temperatureC: { minimum: number; maximum: number } | null;
   averageWindSpeedKph: number | null;
-  precipitationSummary: Precipitation | null;
+  maximumPrecipitationProbability: number;
+  precipitationSummary: string | null;
   skyConditionDistanceFractions: Record<string, number> | null;
 };
 type Failure = { standard: string; limit: number; actual: number };
@@ -94,21 +91,6 @@ export type Tone = 'meets' | 'close' | 'low';
 
 export const MAX = 12;
 
-/** The band thresholds survive as words only (HANDOFF: identity colours replace the bands). */
-export const word = (score: number) => {
-  const s = Math.round(score);
-  return s >= 75
-    ? 'Great'
-    : s >= 60
-      ? 'Good'
-      : s >= 50
-        ? 'Fair'
-        : 'Not recommended';
-};
-
-/** Satin gold from 90, on the score the rider sees (HANDOFF). The same rule as the extension. */
-export const isGold = (score: number) => Math.round(score) >= 90;
-
 export const verdictLine = ({
   verdict,
   best,
@@ -127,33 +109,16 @@ export const verdictLine = ({
 
 export const km = (m: number) => (m / 1000).toFixed(1);
 
-const clock = (iso: string, timeZone: string) =>
-  new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone,
-  }).format(new Date(iso));
-
-/** YYYY-MM-DD in `timeZone`, or in the browser's own. */
-export const localDate = (iso: string, timeZone?: string) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(iso));
-
-export const addDays = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * 864e5)
-    .toISOString()
-    .slice(0, 10);
-
-const weekday = (date: string, weekday: 'long' | 'short') =>
-  new Intl.DateTimeFormat('en-GB', { weekday, timeZone: 'UTC' }).format(
-    new Date(`${date}T12:00:00Z`),
-  );
+/** Today where the browser is, before any forecast says which time zone counts. */
+export const browserToday = () =>
+  localDate(new Date(), new Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 /** Today, Tomorrow, or the weekday, against when the recommendations were made. */
 export const dayName = (date: string, recs: Recommendations) => {
   const today = localDate(recs.generatedAt, recs.timeZone);
   if (date === today) return 'Today';
   if (date === addDays(today, 1)) return 'Tomorrow';
-  return weekday(date, 'long');
+  return longWeekday(date);
 };
 
 const span = (best: Best, recs: Recommendations) =>
@@ -169,8 +134,8 @@ const wind = ({ averageWindSpeedKph: w }: Conditions) =>
   w === null ? null : `${Math.round(w)} km/h`;
 
 const SKY: Record<string, Chip | null> = {
-  sunny: { icon: 'sun', text: 'Sunny' },
-  sunnyIntervals: { icon: 'cloudSun', text: 'Sunny spells' },
+  sunny: { icon: 'sun', text: SKY_NAMES.sunny },
+  sunnyIntervals: { icon: 'cloudSun', text: SKY_NAMES.sunnyIntervals },
   cloudy: { icon: 'cloud', text: 'Cloudy' },
   overcast: { icon: 'cloud', text: 'Overcast' },
   obscured: { icon: 'cloudFog', text: 'Fog' },
@@ -186,15 +151,7 @@ const sky = ({ skyConditionDistanceFractions: f }: Conditions) => {
   return (top && SKY[top[0]]) ?? null;
 };
 
-const rainText = (p: Precipitation) =>
-  p === 'dry'
-    ? 'Dry'
-    : p === 'possible'
-      ? 'Chance of rain'
-      : `${p[0]?.toUpperCase()}${p.slice(1).replaceAll('_', ' ')}`;
-
-const RAIN_ICON: Partial<Record<Precipitation, IconName>> = {
-  dry: 'dropletOff',
+const RAIN_ICON: Record<string, IconName> = {
   drizzle: 'cloudDrizzle',
   sleet: 'cloudSnow',
   snow: 'cloudSnow',
@@ -203,25 +160,23 @@ const RAIN_ICON: Partial<Record<Precipitation, IconName>> = {
 };
 
 export const chips = (c: Conditions): Chip[] => {
-  const [t, w] = [temps(c), wind(c)];
+  const [t, w, wet] = [temps(c), wind(c), wetText(c)];
   const list: (Chip | null)[] = [
     t ? { icon: 'thermometer', text: t } : null,
     w ? { icon: 'wind', text: w } : null,
     sky(c),
-    c.precipitationSummary && {
-      icon: RAIN_ICON[c.precipitationSummary] ?? 'cloudRain',
-      text: rainText(c.precipitationSummary),
-    },
+    wet
+      ? {
+          icon: RAIN_ICON[c.precipitationSummary ?? ''] ?? 'cloudRain',
+          text: wet,
+        }
+      : { icon: 'dropletOff', text: 'Dry' },
   ];
   return list.filter((chip): chip is Chip => !!chip);
 };
 
 const conditionsLine = (c: Conditions) =>
-  [
-    temps(c),
-    wind(c),
-    c.precipitationSummary && rainText(c.precipitationSummary).toLowerCase(),
-  ].filter(Boolean);
+  [temps(c), wind(c), (wetText(c) ?? 'Dry').toLowerCase()].filter(Boolean);
 
 const failureText = ({ standard, actual }: Failure) => {
   const n = Math.round(actual);
@@ -358,7 +313,7 @@ export const panel = ({
           facts: `↔ ${km(top.distanceM)} km · ${Math.round(top.ascentM)} m climb`,
           score: Math.round(top.best.score),
           gold: isGold(top.best.score),
-          word: word(top.best.score),
+          word: scoreWord(top.best.score),
           chips: chips(top.best.conditions),
           verdict: verdictLine(top),
         }
@@ -377,7 +332,7 @@ export const panel = ({
       score: String(Math.round(r.best.score)),
       gold: isGold(r.best.score),
       delta: by > 0 ? `▲ ${by}` : by < 0 ? `▼ ${-by}` : '',
-      l1: `${word(r.best.score)} · ${span(r.best, recs)}`,
+      l1: `${scoreWord(r.best.score)} · ${span(r.best, recs)}`,
       l2: [`${km(r.distanceM)} km`, ...conditionsLine(r.best.conditions)].join(
         ' · ',
       ),
@@ -483,13 +438,6 @@ export const dayParam = (search: string) => {
     : null;
 };
 
-// Why a day can't be chosen: the extension's words (extension/ui/format.ts), short then in full.
-const NONE: Record<string, [string, string]> = {
-  outside_forecast_horizon: ['Not yet', 'Forecast not available yet'],
-  no_feasible_departure: ['No fit', 'No ride fits your window'],
-  no_remaining_window: ['Passed', 'Your window has passed'],
-  provider_unavailable: ['No data', 'Your forecast provider returned no data'],
-};
 const NO_DATA: [string, string] = ['No data', 'Forecast unavailable'];
 
 /** Even the day's top ride goes past the rider's rain chance limit. */
@@ -517,10 +465,10 @@ const dayTile = (
   day: DaySummary | undefined,
   selected: string | null,
 ): DayTile => {
-  const long = weekday(date, 'long');
+  const long = longWeekday(date);
   const tile: DayTile = {
     date,
-    name: weekday(date, 'short'),
+    name: weekday(date),
     label: `${long}, checking the forecast`,
     text: '',
     kind: 'off',
@@ -530,7 +478,7 @@ const dayTile = (
   };
   if (!day) return tile;
   if (!canRide(day)) {
-    const [text, why] = NONE[day.availabilityReason] ?? NO_DATA;
+    const [text, why] = NO_FORECAST[day.availabilityReason] ?? NO_DATA;
     return { ...tile, text, label: `${long}, ${why}` };
   }
   if (rainedOut(day))
@@ -542,7 +490,7 @@ const dayTile = (
     ...tile,
     kind: 'score',
     text: String(score),
-    label: `${long}, ${score}, ${word(score)}`,
+    label: `${long}, ${score}, ${scoreWord(score)}`,
     gold: isGold(score),
     height: Math.round(score * 0.26),
   };
@@ -558,12 +506,12 @@ export const strip = (
     ? days.map((day) => day.date)
     : Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const best = days.find((day) => day.date === bestDay(days));
-  const showing = selected && days.length ? weekday(selected, 'long') : null;
+  const showing = selected && days.length ? longWeekday(selected) : null;
   return {
     tiles: dates.map((date, i) => dayTile(date, days[i], selected)),
     summary: [
       best?.quality != null &&
-        `Best day: ${weekday(best.date, 'long')}, ${Math.round(best.quality)}.`,
+        `Best day: ${longWeekday(best.date)}, ${Math.round(best.quality)}.`,
       showing && `Showing ${showing}.`,
     ]
       .filter(Boolean)

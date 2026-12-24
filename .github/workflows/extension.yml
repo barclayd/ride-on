@@ -5,13 +5,17 @@ on:
   push:
     branches: [main]
     paths:
+      - "package.json"
+      - "bun.lock"
+      - "packages/core/package.json"
+      - "packages/core/tsconfig.json"
+      - "packages/core/src/**"
       - "extension/entrypoints/**"
       - "extension/lib/**"
       - "extension/public/**"
       - "extension/ui/**"
       - "extension/safari/**"
       - "extension/package.json"
-      - "extension/bun.lock"
       - "extension/tsconfig.json"
       - "extension/wxt.config.ts"
 
@@ -49,7 +53,7 @@ jobs:
         with:
           directory: extension
       - if: steps.ci.outputs.verified != 'true'
-        run: bun run check
+        run: bun run --cwd ../packages/core check && bun run check
       - if: steps.ci.outputs.verified != 'true'
         run: |
           bunx playwright install --with-deps --no-shell chromium
@@ -59,7 +63,7 @@ jobs:
       # (bump it there for minor/major). Tests, docs and store images alone don't count as a change.
       - id: version
         run: |
-          src=(. ':!e2e' ':!unit' ':!store' ':!*.md' ':!playwright.config.ts')
+          src=(. ':/packages/core/src' ':!e2e' ':!unit' ':!store' ':!*.md' ':!playwright.config.ts')
           last=$(git tag -l 'extension-v*' --sort=-v:refname | head -1)
           pkg=$(jq -r .version package.json)
           if [ -z "$last" ]; then
@@ -116,7 +120,8 @@ jobs:
   safari:
     needs: build
     if: needs.build.outputs.verified != 'true'
-    runs-on: macos-26
+    # Standard Intel runners avoid the arm64 queue. Retry on the other pool.
+    runs-on: ${{ github.run_attempt == 1 && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

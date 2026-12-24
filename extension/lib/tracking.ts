@@ -1,5 +1,5 @@
+import type { AlertTriggers, Departure } from '@ride-on/core/types';
 import { api, getSecret, setSecret } from './api';
-import type { AlertTriggers, Departure } from './types';
 
 export type TrackedRide = {
   id: string;

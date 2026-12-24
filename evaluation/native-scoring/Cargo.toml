@@ -1,0 +1,25 @@
+[package]
+name = "native-scoring"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bincode = "1.3.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[features]
+alternative-allocator = ["dep:mimalloc"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+mimalloc = { version = "0.1", optional = true }

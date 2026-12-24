@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { RoadCondition, RoadConditions } from '../lib/types';
-import type { Rain } from '../ui/rain';
-import { rainChip, roadHeadline, roadSegments, roadsPanel } from '../ui/roads';
+import type { Rain } from '../src/rain';
+import { rainChip, roadHeadline, roadSegments, roadsPanel } from '../src/roads';
+import type { RoadCondition, RoadConditions } from '../src/types';
 
 // The design's rides (handoff v12, 1a): [from %, to %, condition] along a route of km.
 const roads = (

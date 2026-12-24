@@ -27,7 +27,9 @@ api/
   src/<capability>/     existing account, route, recommendation and tracking services
   contracts/            generated OpenAPI, TypeScript declarations and JSON fixtures
   docs/protocol.md      wire semantics and explicit contract coverage
-web/, extension/, landing/, maps/ remain independent consumers
+packages/core/          @ride-on/core: pure TypeScript shared by extension/ and web/app
+web/, extension/        clients in one root Bun workspace with packages/core
+landing/, maps/         independent consumers, each with its own lockfile
 ```
 
 `apple/app` intentionally holds the existing **multiplatform** shell. Duplicating
@@ -131,11 +133,12 @@ routes can use OpenAPIHono's automatic validation when compatible with their
 parser requirements. Schemas own TypeScript shapes via `z.infer`; browser
 consumers import generated declarations **type-only**, never server code.
 
-The extension consumes canonical surface and selection types; the web app uses
-the selection type as a view projection. Swift's Networking adapters decode the
-same API-owned selection/error fixtures used by Zod and JSON Schema checks.
-Generation checks the copies in its test bundle. Other existing client adapters
-remain intentionally tolerant of older responses and cached data.
+The extension consumes canonical surface and selection types through
+`packages/core`; the web app uses the selection type as a view projection.
+Swift's Networking adapters decode the same API-owned selection/error fixtures
+used by Zod and JSON Schema checks. Generation checks the copies in its test
+bundle. Other existing client adapters remain intentionally tolerant of older
+responses and cached data.
 
 ## Local verification and delivery
 
@@ -157,7 +160,7 @@ apple/scripts/run-on-device.sh --preflight
 Run the shared test plan on an available iOS 27.1 simulator for app integration
 and fixture-world UI tests. Live-network snapshot/classify checks remain opt-in.
 For API checks use `bun run check` and `bun run build:check` inside `api/`.
-Check extension Chrome E2E and Safari output, web checks/build, and map/landing
+Check `packages/core`, extension Chrome E2E and Safari output, web checks/build, and map/landing
 builds after touching their shared asset paths.
 
 ### CI

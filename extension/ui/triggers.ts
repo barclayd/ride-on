@@ -1,7 +1,6 @@
 // The alerts dialog's words (handoff v10, 29c): its triggers, when alerts run and its button. What
 // we're tracking (v11, 30c) shows the same triggers and timing.
-import type { PushStatus } from '../lib/push';
-import type { AlertTriggers, Preferences } from '../lib/types';
+
 import {
   addDays,
   clock,
@@ -12,7 +11,9 @@ import {
   shortDate,
   speed,
   type Units,
-} from './format';
+} from '@ride-on/core/format';
+import type { AlertTriggers, Preferences } from '@ride-on/core/types';
+import type { PushStatus } from '../lib/push';
 
 export const ALL_TRIGGERS: AlertTriggers = {
   rain: true,

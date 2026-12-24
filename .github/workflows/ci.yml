@@ -92,6 +92,19 @@ jobs:
           test "${#suites[@]}" -gt 0
           node --test "${suites[@]}"
 
+  core:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).core
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          directory: packages/core
+      - run: bun run check
+        working-directory: packages/core
+
   web:
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).web
@@ -169,7 +182,7 @@ jobs:
           directory: extension
       - run: bunx biome check . && bunx tsc --noEmit
       - if: fromJSON(needs.changes.outputs.plan).extensionUnit
-        run: bun run test:unit ${{ !fromJSON(needs.changes.outputs.plan).extensionConfig && '--changed=HEAD^1' || '' }}
+        run: bun run test:unit ${{ !fromJSON(needs.changes.outputs.plan).fullExtensionUnit && '--changed=HEAD^1' || '' }}
       - if: fromJSON(needs.changes.outputs.plan).safariBundle
         run: bun run build:safari
       - if: fromJSON(needs.changes.outputs.plan).extensionConfig
@@ -207,7 +220,8 @@ jobs:
   safari:
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).safari
-    runs-on: macos-26
+    # Standard Intel runners avoid the arm64 queue. Retry on the other pool.
+    runs-on: ${{ github.run_attempt == 1 && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

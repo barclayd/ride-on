@@ -13,7 +13,7 @@ runs:
       run: |
         command -v xcodegen || brew install xcodegen
         xcodegen generate --spec safari/project.yml
-        for destination in 'platform=macOS' 'generic/platform=iOS Simulator'; do
+        for destination in 'generic/platform=macOS' 'generic/platform=iOS Simulator'; do
           xcodebuild -project safari/RideOn.xcodeproj -scheme RideOn \
-            -destination "$destination" CODE_SIGNING_ALLOWED=NO build
+            -destination "$destination" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
         done
