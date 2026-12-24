@@ -1,19 +1,20 @@
 # Adaptive temperature scoring (API v0.51.0)
 
-The existing seasonal switch enables adaptive scoring. The API preserves both
+The **Seasonal scoring** switch enables adaptive temperature scoring and, from API v0.52.0,
+[seasonal sunshine scoring](api.md#seasonal-sunshine). The API preserves both
 independent preferences under `settings.preferences.temperature`.
 
 | Field | Values | Default | Intent |
 |---|---|---|---|
 | `coldSensitivity` | `standard`, `high` | `standard` | How much being below the comfortable range matters. |
-| `seasonalTolerance` | `none`, `cooler-winters` | `none` | Adapt to the local season and recent daytime weather. |
+| `seasonalTolerance` | `none`, `cooler-winters` | `none` | Adapt to local temperature and sunshine averages and recent daytime temperatures. |
 
 Neither is inferred from an ideal range, sunshine weight, location, account or
 month. Existing profiles resolve to the defaults without a database rewrite.
 An unrelated partial edit preserves both choices. Invalid values (including
 null) are rejected. A temporary recommendation override does not save a choice.
 
-To turn on adaptive scoring alone, send this patch with the current version.
+To turn on Seasonal scoring, send this patch with the current version.
 
 ```json
 {

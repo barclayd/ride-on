@@ -3,6 +3,10 @@ import {
   compileSeasonalNormal,
   monthlyClimateAt,
 } from '../climate/seasonal.ts';
+import {
+  normalSunshineAt,
+  sunshineClimateVersion,
+} from '../climate/sunshine.ts';
 import { haversineKm } from '../geo.ts';
 import { type HistoryAssessment, prepareHistory } from '../rides/overlap.ts';
 import type { RoadLookup } from '../roads/assessment.ts';
@@ -52,12 +56,23 @@ import { compileSeries } from './weather-sampling.ts';
 
 export { sampleAt } from './weather-sampling.ts';
 
+import { sunshineComfort } from './sunshine-comfort.ts';
 import { heatScoreCeiling, temperatureComfort } from './temperature-comfort.ts';
 import { windAssistanceBenefit, windExposure } from './wind-comfort.ts';
 import { meanWindFrom } from './wind-direction.ts';
 import { windStretchesFor } from './wind-stretches.ts';
 
-export const ALGORITHM_VERSION = 'comfort-v0.21';
+export const ALGORITHM_VERSION = 'comfort-v0.22';
+// Both baseline stores must rebase when an active climate reference changes.
+export const climateVersionsFor = ({ preferences }: RecommendationInput) =>
+  preferences.temperature.seasonalTolerance === 'cooler-winters'
+    ? {
+        temperature: climateSource.version,
+        sunshine:
+          preferences.weights.sunshine > 0 ? sunshineClimateVersion : null,
+      }
+    : null;
+
 export const requiredWeather = [
   descriptors.airTemperature,
   descriptors.windSpeed,
@@ -255,6 +270,50 @@ const summarize = (rows: readonly Observation[], sunshineEnabled: boolean) => {
   });
 };
 
+// Resolve once per section and local date, shared by all departures. The two
+// datasets have independent coverage, even when temperature carries no weight.
+const seasonalForRoute = (
+  route: Route,
+  preferences: RecommendationInput['preferences'],
+  normalForDate: ReturnType<typeof compileSeasonalNormal>,
+) => {
+  if (preferences.temperature.seasonalTolerance === 'none') return null;
+  const byLeg = new Map<
+    Route['legs'][number],
+    {
+      normalMaximumC: number | null;
+      normalSunshine: number | null;
+    }
+  >();
+  let coveredM = 0;
+  let weightedSunshine = 0;
+  for (const leg of route.legs) {
+    const monthly = monthlyClimateAt(leg.coordinate);
+    const normalSunshine =
+      preferences.weights.sunshine > 0
+        ? normalSunshineAt(leg.coordinate, normalForDate)
+        : null;
+    byLeg.set(leg, {
+      normalMaximumC: monthly ? normalForDate(monthly) : null,
+      normalSunshine,
+    });
+    if (normalSunshine !== null) {
+      coveredM += leg.toM - leg.fromM;
+      weightedSunshine += normalSunshine * (leg.toM - leg.fromM);
+    }
+  }
+  return {
+    byLeg,
+    sunshine: {
+      source: sunshineClimateVersion,
+      coveredDistanceFraction: clamp(coveredM / route.distanceM),
+      normalDaylightFraction: coveredM
+        ? round(weightedSunshine / coveredM)
+        : null,
+    },
+  };
+};
+
 const assessCandidate = (
   route: Route,
   departure: number,
@@ -266,7 +325,7 @@ const assessCandidate = (
   climbing: ReturnType<typeof assessClimbing>,
   distance: ReturnType<typeof assessDistance>,
   history: HistoryAssessment,
-  seasonalNormals: ReadonlyMap<Route['legs'][number], number | null>,
+  seasonalNormals: ReturnType<typeof seasonalForRoute>,
   directionality: number,
   adaptation: AdaptiveEvidence | undefined,
   includeWindStretches = false,
@@ -370,7 +429,8 @@ const assessCandidate = (
     const headwindKph = speedMs * 3.6 * Math.cos(angle);
     const crosswindKph = Math.abs(speedMs * 3.6 * Math.sin(angle));
     const gustKph = gustMs * 3.6;
-    const normalMaximumC = seasonalNormals.get(leg) ?? null;
+    const normals = seasonalNormals?.byLeg.get(leg);
+    const normalMaximumC = normals?.normalMaximumC ?? null;
     const thermal = temperatureComfort(
       temperatureC,
       preferences.temperature,
@@ -408,14 +468,11 @@ const assessCandidate = (
       );
     const clearSkies =
       cloudCoverFraction === null ? null : 1 - cloudCoverFraction;
-    const sunshine =
-      skyCondition === null
-        ? null
-        : skyCondition === skyConditions.sunny
-          ? 1
-          : skyCondition === skyConditions.sunnyIntervals
-            ? preferences.sunshine.sunnyIntervalsComfort
-            : 0;
+    const sunshine = sunshineComfort(
+      skyCondition,
+      preferences.sunshine.sunnyIntervalsComfort,
+      normals?.normalSunshine ?? null,
+    );
     rows.push({
       at,
       distanceM: leg.toM - leg.fromM,
@@ -468,6 +525,7 @@ const assessCandidate = (
   const sunshineAssessment =
     weights.sunshine > 0
       ? {
+          ...(seasonalNormals && { seasonal: seasonalNormals.sunshine }),
           status: !unknownSunshine.length
             ? ('complete' as const)
             : unknownSunshine.length === rows.length
@@ -985,15 +1043,10 @@ export const recommendRides = (
       route.distanceM,
       input.preferences.distance,
     );
-    // Resolve once per leg/day, shared by every departure. No climate network calls.
-    const seasonalNormals = new Map(
-      route.legs.map((leg) => {
-        const monthly =
-          input.preferences.temperature.seasonalTolerance === 'cooler-winters'
-            ? monthlyClimateAt(leg.coordinate)
-            : null;
-        return [leg, monthly ? normalForDate(monthly) : null] as const;
-      }),
+    const seasonalNormals = seasonalForRoute(
+      route,
+      input.preferences,
+      normalForDate,
     );
     const adaptation =
       input.preferences.temperature.seasonalTolerance === 'cooler-winters' &&

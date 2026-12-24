@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API v0.52.0 extends [Seasonal scoring](#seasonal-sunshine) to sunshine. `comfort-v0.22` can halve the loss for a grey ride. The existing switch still controls adaptive temperature scoring.
+
 API v0.51.0 adds [adaptive temperature scoring](seasonal-temperature.md) to the existing seasonal preference. `comfort-v0.21` returns the reason, recent daytime reference and score impact in each departure's optional `temperatureAssessment.adaptation`.
 
 API v0.50.0 applies [Prefer dry roads](dry-roads.md) deductions before ranking for riders who opt in. `comfort-v0.20` preserves the original score if any cycling section is unknown. The API returns merged stretches, recent rain timing and the original score for calibration.
@@ -737,6 +739,10 @@ preference scores, **not an assertion that sunny intervals mean 70% sunshine**.
 sampled route distance received each category. The fractions may sum to 0.99 or
 1.01 after rounding. The separate `sunshine` factor is a comfort score.
 
+With Seasonal scoring enabled, the API adjusts the base comfort values above
+using [local sunshine averages](#seasonal-sunshine). The forecast symbols and
+their distance shares stay unchanged.
+
 Since v0.41.0, `conditions.skyConditionShares` preserves those shares even when
 some symbols are missing. It contains all eight category names above plus
 `unknown`, with each value between 0 and 1. Every value uses the summary's own
@@ -1371,6 +1377,47 @@ recommendations again, or continue their normal refresh schedule. No cache-key o
 algorithm-version bump and no weather refetch is needed for this addition.
 
 ## Algorithm
+
+### Seasonal sunshine
+
+From API v0.52.0, `temperature.seasonalTolerance: "cooler-winters"` also
+enables seasonal sunshine scoring whenever `weights.sunshine` is positive.
+The same switch controls [temperature](seasonal-temperature.md). Existing
+riders keep their saved choice. Missing preferences default to off.
+
+For each section, the reference is the fraction of daylight hours with
+bright sunshine. Dividing by available daylight accounts for shorter days.
+The API interpolates between adjacent mid-month values for the local ride date.
+Stations within 100 km contribute with weight `(1 / max(distanceKm, 0.1) - 1 / 100)²`.
+A section outside coverage keeps ordinary sunshine scoring.
+
+For known sky symbols, apply `base + (1 - base) × relief` before combining
+weather factors. The calibrated relief is 50% at or below 25% sunny daylight,
+zero at or above 40%, and linear in between. Saved weights, clear skies, rain,
+wind, temperature and hard limits retain their existing rules. Missing symbols
+still contribute neutral comfort and keep the existing uncertainty reporting.
+
+For an otherwise ideal Richmond ride with a 25% sunshine share of the score,
+December scores are 87.5 for overcast skies, 96.25 for sunny intervals at the
+default comfort level, and 100 for full sunshine. In July the same examples
+score 75, 92.5 and 100. The loss shown by `pointsLost.sunshine` uses the adjusted comfort.
+
+When enabled with positive sunshine weight, `sunshineAssessment.seasonal`
+reports the dataset version in `source`, the climate coverage in
+`coveredDistanceFraction` and the distance-weighted fraction of daylight
+normally sunny over covered sections in `normalDaylightFraction` (null
+without coverage). Forecast availability remains in `sunshineAssessment.status`.
+
+The offline importer `bun scripts/import-sunshine-climate.ts` in `api/`
+checks the pinned source, calculates monthly daylight across the reference
+period and bundles 1,673 complete station records. No live climate requests
+are needed. Sunshine and UK temperature coverage are independent. Station
+averages are approximate, especially across coasts and changes in elevation.
+
+WMO Member Nations (2023).
+[WMO Climatological Standard Normals for 1991–2020](https://doi.org/10.25921/800j-vn07)
+(NCEI Accession 0253808). Monthly sunshine duration, TSUN min24, version 6.6.
+NOAA National Centers for Environmental Information. Accessed 24 December 2026.
 
 ### Temperature and sunshine preference intent
 

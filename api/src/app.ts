@@ -195,7 +195,7 @@ export const createApp = (
   registerRoute(app, libraryRoutes.health, (c) =>
     c.json({
       ok: true,
-      version: '0.51.0',
+      version: '0.52.0',
       algorithmVersion: ALGORITHM_VERSION,
       revision: c.env.CF_VERSION_METADATA?.tag || null,
     }),
@@ -1068,6 +1068,12 @@ export const createApp = (
           : []),
         ...(input.preferences.weights.sunshine > 0
           ? [
+              ...(input.preferences.temperature.seasonalTolerance ===
+              'cooler-winters'
+                ? [
+                    'Seasonal scoring reduces the sunshine penalty by up to half when sunshine is scarce locally at this time of year. Forecasts and minimum conditions stay the same.',
+                  ]
+                : []),
               'Sunshine comfort uses forecast weather symbols: sunny, sunny intervals or other conditions. Category shares describe route sections, not sunshine duration or probability. Unknown symbols remain missing and contribute neutral comfort (0.5) only in the combined score; sunshineAssessment reports the unknown distance fraction. They do not block otherwise usable forecast coverage.',
             ]
           : []),
