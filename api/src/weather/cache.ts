@@ -60,6 +60,15 @@ export const isFreshForecast = (
   now >= Date.parse(result.provenance.retrievedAt) &&
   now < forecastStaleAt(result, request, ttlSeconds) &&
   now - freshnessAt(result, request) >= -300_000;
+const aggregation = z.enum([
+  'mean',
+  'minimum',
+  'maximum',
+  'accumulation',
+  'event',
+  'categorical-summary',
+]);
+
 /** Validated cacheable evidence; offline calibration uses the same snapshot shape. */
 const forecastSnapshotSchema = z.object({
   status: z.enum(['complete', 'partial']),
@@ -79,14 +88,7 @@ const forecastSnapshotSchema = z.object({
             z.object({
               kind: z.literal('period'),
               range,
-              aggregation: z.enum([
-                'mean',
-                'minimum',
-                'maximum',
-                'accumulation',
-                'event',
-                'categorical-summary',
-              ]),
+              aggregation,
             }),
           ]),
         }),
@@ -133,24 +135,106 @@ const contiguous = (samples: readonly ForecastSample[]) => {
   }
   return samples.length > 0;
 };
+type Snapshot = z.infer<typeof forecastSnapshotSchema>;
+const continuousEssentials = (result: Snapshot) =>
+  !result.issues.some((i) => i.code === 'missing-data') ||
+  (result.series.some(
+    (s) =>
+      s.descriptor.kind === 'category' &&
+      s.descriptor.quantity === 'sky-condition',
+  ) &&
+    result.series.every(
+      ({ descriptor, samples }) =>
+        descriptor.kind === 'category' ||
+        optionalDisplayDescriptors.some(
+          (d) => descriptorKey(d) === descriptorKey(descriptor),
+        ) ||
+        contiguous(samples),
+    ));
 export const cachedForecastSchema = forecastSnapshotSchema.refine(
-  (result) =>
-    !result.issues.some((i) => i.code === 'missing-data') ||
-    (result.series.some(
-      (s) =>
-        s.descriptor.kind === 'category' &&
-        s.descriptor.quantity === 'sky-condition',
-    ) &&
-      result.series.every(
-        ({ descriptor, samples }) =>
-          descriptor.kind === 'category' ||
-          optionalDisplayDescriptors.some(
-            (d) => descriptorKey(d) === descriptorKey(descriptor),
-          ) ||
-          contiguous(samples),
-      )),
+  continuousEssentials,
   'Only missing sunshine may be retained in an otherwise continuous snapshot.',
 );
+
+// A typical horizon repeats the same timestamps thousands of times. Store
+// one axis only if every field has identical validity times and each period
+// ends at the next instant. Keep the final endpoint explicitly and fall back
+// to the original snapshot whenever a field has different timing.
+const alignedSchema = forecastSnapshotSchema
+  .extend({
+    format: z.literal('aligned-v1'),
+    times: z.array(utcInstant).min(1),
+    series: z
+      .array(
+        forecastSnapshotSchema.shape.series.element
+          .omit({ samples: true })
+          .extend({
+            period: z.object({ aggregation, end: utcInstant }).nullable(),
+            values: z.array(z.number().nullable()),
+          }),
+      )
+      .min(1),
+  })
+  .refine((s) =>
+    s.series.every((field) => field.values.length === s.times.length),
+  );
+
+const compactSnapshot = (snapshot: Snapshot) => {
+  const first = snapshot.series[0];
+  if (!first?.samples.length) return snapshot;
+  const times = first.samples.map((sample) => sample.validAt);
+  const series = [];
+  for (const { samples, ...metadata } of snapshot.series) {
+    if (samples.length !== times.length) return snapshot;
+    const last = samples.at(-1)?.time;
+    const period =
+      last?.kind === 'period'
+        ? { aggregation: last.aggregation, end: last.range.end }
+        : null;
+    const values = [];
+    for (const [i, { validAt, time, value }] of samples.entries()) {
+      if (validAt !== times[i]) return snapshot;
+      if (time.kind === 'instant') {
+        if (period || time.at !== validAt) return snapshot;
+      } else if (
+        !period ||
+        time.aggregation !== period.aggregation ||
+        time.range.start !== validAt ||
+        time.range.end !== (times[i + 1] ?? period.end)
+      )
+        return snapshot;
+      values.push(value);
+    }
+    series.push({ ...metadata, period, values });
+  }
+  return { ...snapshot, format: 'aligned-v1', times, series };
+};
+
+const readSnapshot = (value: unknown): Snapshot | undefined => {
+  if (!value || typeof value !== 'object' || !('format' in value))
+    return cachedForecastSchema.safeParse(value).data;
+  const parsed = alignedSchema.safeParse(value);
+  if (!parsed.success) return;
+  const { times, series, format: _, ...metadata } = parsed.data;
+  const result: Snapshot = {
+    ...metadata,
+    series: series.map(({ values, period, ...field }) => ({
+      ...field,
+      samples: times.map((validAt, i) => ({
+        validAt,
+        value: values[i] ?? null,
+        time: period
+          ? {
+              kind: 'period',
+              aggregation: period.aggregation,
+              range: { start: validAt, end: times[i + 1] ?? period.end },
+            }
+          : { kind: 'instant', at: validAt },
+      })),
+    })),
+  };
+  return continuousEssentials(result) ? result : undefined;
+};
 
 /** Source fallback must assess the requested comparison, not unused prefetched hours. */
 const forRequestedRange = (
@@ -255,9 +339,8 @@ export const withForecastCache = (
           try {
             const text = await cache.get(key);
             if (!text) return null;
-            const parsed = cachedForecastSchema.safeParse(JSON.parse(text));
-            if (!parsed.success) return null;
-            const result = parsed.data;
+            const result = readSnapshot(JSON.parse(text));
+            if (!result) return null;
             if (
               !isFreshForecast(result, request, now, ttl) ||
               JSON.stringify(result.provenance.source) !==
@@ -310,17 +393,13 @@ export const withForecastCache = (
     await Promise.all(
       results.map(async (result, index) => {
         const key = keys[index];
-        if (
-          !result ||
-          found[index] ||
-          !key ||
-          !cachedForecastSchema.safeParse(result).success
-        )
-          return;
+        if (!result || found[index] || !key) return;
+        const snapshot = cachedForecastSchema.safeParse(result);
+        if (!snapshot.success) return;
         try {
           await cache.put(
             key,
-            JSON.stringify(result),
+            JSON.stringify(compactSnapshot(snapshot.data)),
             Math.max(ttl, options.retentionSeconds ?? ttl),
           );
         } catch {
