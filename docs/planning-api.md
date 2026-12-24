@@ -261,6 +261,9 @@ Neither timestamp is the model-run time. Per-location provenance remains. Displa
 
 ## Validation and performance
 
+The [scoring performance study](scoring-performance.md) compares TypeScript and
+Rust/WebAssembly on the one-day and five-day planning workloads.
+
 Unit and MSW 3 tests cover date validation, timezones/DST, presets, separate-day
 selection without gap filling, expiry, saved
 planning/display, custom levels and conflicts, actual scoring changes, partial
