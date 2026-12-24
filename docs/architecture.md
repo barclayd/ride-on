@@ -158,8 +158,24 @@ Run the shared test plan on an available iOS 27.1 simulator for app integration
 and fixture-world UI tests. Live-network snapshot/classify checks remain opt-in.
 For API checks use `bun run check` and `bun run build:check` inside `api/`.
 Check extension Chrome E2E and Safari output, web checks/build, and map/landing
-builds after touching their shared asset paths. Existing CI policy is retained;
-no new remote native suite was added.
+builds after touching their shared asset paths.
+
+### CI
+
+`.github/ci/plan.mjs` compares the PR merge tree with its first parent.
+Update it and the relevant deployment workflow together when adding a shared
+input. Run `node --test .github/ci/*.test.mjs` to check the routing rules.
+Dispatch `ci.yml` to run all suites without deploying.
+
+Bun follows imports for unit tests. Dependencies, migrations and data read from
+disk need full checks. Shared Worker changes run every integration file across
+up to eight runners. Isolated endpoints and test-only changes use narrower sets.
+
+Deployments look for a successful same-repository PR run matching the merge's
+second parent. Its check plan artifact name records the base commit and tested
+Git tree. Only an exact match on a single merge push skips repeat checks.
+Manual retries, direct pushes and missing or expired evidence run checks again.
+Main builds its own release artifacts and retains post-deploy verification.
 
 The existing device entrypoint is now `apple/scripts/run-on-device.sh`; its
 `--preflight` mode resolves the project and device build settings without

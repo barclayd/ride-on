@@ -243,7 +243,7 @@ Hills, ct z11–16:
 `build-style.mjs` ported to TypeScript with no visual change (all 85 layers identical). One builder, two
 targets: `native` writes the app's `SharedUI/CycleMap/style.json` (glyphs from the resource bundle), `web`
 writes the prototype's `style.json`. Both read the dated `https://maps.ride-on.cc/` keys. CI
-(`.github/workflows/maps-style.yml`) validates both with `@maplibre/maplibre-gl-style-spec`, checks every
+(`.github/workflows/ci.yml`) validates both with `@maplibre/maplibre-gl-style-spec`, checks every
 font stack has its glyphs, and fails if the committed app style is stale. The prototype now uses it, and
 its own builder, woff2 fonts and strava-stitch basemap proxy are gone.
 

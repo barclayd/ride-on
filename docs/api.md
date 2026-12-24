@@ -1771,9 +1771,10 @@ the initial deployment. Network wait is separate from CPU time. The full compari
 workload requires Workers Paid limits, particularly for weather subrequests.
 No subscription or plan was changed. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
 
-CI checks and bundles the Worker on pull requests, with Node 24 and Bun 1.4.0.
-Changes to `api/**` or its deployment workflow merged to main automatically
-run checks, apply pending D1 migrations, and publish the Worker. Deployment uses
+CI selects checks for each pull request with Node 24 and Bun 1.4.0.
+Merging Worker source, migrations, dependency or build configuration changes
+to main applies pending D1 migrations and publishes the Worker. Deploys reuse
+successful checks for the same merge tree or run the full suite. Deployment uses
 the GitHub `CLOUDFLARE_API_TOKEN` secret, which needs Workers deployment (including
 its custom domain and KV binding) and D1 migration permissions for the configured
 Cloudflare account. No repository-variable setup gate is required.

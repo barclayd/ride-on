@@ -64,8 +64,8 @@ Read it with:
    - Icons are inline `lucide-static` SVGs, and the tokens now have `--route-1` to `--route-12`.
 7. **Screens 1 and 2 are live.** They were deployed on 30 October 2026, as version `cdad6479`.
 8. **CI deploys the app.**
-   - `web-ci` runs `bun run check` and `bun run build:check` on every PR that touches the app.
-   - `web-deploy` deploys on every merge to `main`, tagged with the commit. It then checks that the
+   - The `web` job in `ci.yml` selects affected tests and checks builds when their inputs change.
+   - `web-deploy` ships changes to build inputs on `main`, tagged with the commit. It then checks that the
      edge serves that build's client bundle and that `/` and `/api/*` still need a session.
    - Both workflows also watch the files `build.ts` copies in: SharedUI's cycle map style and the
      extension's icons.
@@ -258,7 +258,7 @@ unit tests:
 They're pure TypeScript with no browser APIs. Things to get right:
 
 - There's no root `package.json` or lockfile yet, so CI installs and path filters change:
-  `web-ci.yml`, `web-deploy.yml` and `extension.yml` all need `packages/**`.
+  `.github/ci/plan.mjs`, `web-deploy.yml` and `extension.yml` all need `packages/**`.
 - The extension's look and behaviour mustn't change. Check Chrome and Safari.
 - Where the extension's wording differs from the prototype's, use the extension's.
 

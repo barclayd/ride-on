@@ -49,10 +49,11 @@ bun run check         # types, lint, tests
 bun run build:check   # wrangler deploy --dry-run
 ```
 
-`web-ci` runs both on every PR that touches the app.
+The `web` job in `ci.yml` runs affected tests and checks the build when its inputs change.
+Contract-only changes check types and lint without rebuilding the app.
 
 ## Deploying
 
-Merging to `main` deploys the app to app.ride-on.cc (`.github/workflows/web-deploy.yml`). The
+Merging build inputs to `main` deploys the app to app.ride-on.cc (`.github/workflows/web-deploy.yml`). The
 workflow tags the version with the commit, then checks the edge serves that build's client bundle.
 `bun run deploy` still works by hand, but ask Dan first.
