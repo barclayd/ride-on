@@ -37,7 +37,7 @@ const day = (offset: number) =>
     Date.now() + offset * 86_400_000,
   );
 
-// ---- Mock Ride On API v0.41 (port baked into the e2e build) ----
+// ---- Mock Ride On API v0.41 ----
 
 const APPLE_LEGAL =
   'https://developer.apple.com/weatherkit/data-source-attribution/';
@@ -861,9 +861,10 @@ base.beforeAll(async () => {
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(json));
   });
-  await new Promise<void>((resolve) =>
-    server.listen(8787, '127.0.0.1', resolve),
-  );
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
 });
 base.afterAll(
   () => new Promise<void>((resolve) => server.close(() => resolve())),
@@ -894,11 +895,17 @@ const test = base.extend<{
 }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright fixture signature.
   context: async ({}, use) => {
+    const address = server.address();
+    if (!address || typeof address === 'string')
+      throw new Error('Mock API is offline');
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
       // An English, metric region: the units default to °C and km/h (en-US would pick °F and mph).
       locale: 'en-IE',
       args: [
+        // Keep the origin baked into the shared build. Each browser connects
+        // to its own worker's ephemeral port, including service worker fetches.
+        `--host-resolver-rules=MAP 127.0.0.1:8787 127.0.0.1:${address.port}`,
         `--disable-extensions-except=${EXTENSION}`,
         `--load-extension=${EXTENSION}`,
       ],
