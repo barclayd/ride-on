@@ -6,6 +6,9 @@ by **38%** and engine time by **44%**. The optimised TypeScript and Rust
 versions finished within 1% of each other on both searches, a smaller
 difference than the variation between runs.
 
+The [follow-up experiment](rust-scoring.md) also batches temperature charts,
+compares Wasm with a native Linux container and measures the call overhead.
+
 ## Warm results
 
 Medians of ten local runs per variant. The smaller plan had three routes on
