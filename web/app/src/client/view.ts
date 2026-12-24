@@ -49,7 +49,10 @@ export type Ranking = {
 export type Recommendations = {
   generatedAt: string;
   timeZone: string;
-  recommendation: { routeId: string } | null;
+  recommendation: {
+    routeId: string;
+    kind: 'best_pick' | 'best_available';
+  } | null;
   rankings: Ranking[];
   unranked: Ranking[];
   weather: {
@@ -91,6 +94,9 @@ export const word = (score: number) => {
         ? 'Fair'
         : 'Not recommended';
 };
+
+/** Satin gold from 90, on the score the rider sees (HANDOFF). The same rule as the extension. */
+export const isGold = (score: number) => Math.round(score) >= 90;
 
 export const verdictLine = ({
   verdict,
@@ -222,11 +228,14 @@ const failureText = ({ standard, actual }: Failure) => {
 
 export type BestCard = {
   id: string;
+  /** Best available: every ride goes past a limit, or couldn't be checked against one. */
+  pick: 'Best pick' | 'Best available';
   day: string;
   name: string;
   dep: string;
   facts: string;
   score: number;
+  gold: boolean;
   word: string;
   chips: Chip[];
   verdict: { text: string; tone: Tone };
@@ -235,6 +244,7 @@ export type Row = {
   id: string;
   name: string;
   score: string;
+  gold: boolean;
   delta: string;
   l1: string;
   l2: string;
@@ -318,15 +328,21 @@ export const panel = ({
   const top =
     ranked.find((r) => r.routeId === recs?.recommendation?.routeId) ??
     ranked[0];
-  const best =
+  const best: BestCard | null =
     recs && top?.best && match(top.routeId, top.routeName)
       ? {
           id: top.routeId,
+          pick:
+            recs.recommendation?.kind === 'best_available' ||
+            top.verdict.status === 'below_minimums'
+              ? 'Best available'
+              : 'Best pick',
           day: dayName(top.best.date, recs),
           name: name(top.routeId, top.routeName),
           dep: span(top.best, recs),
           facts: `↔ ${km(top.distanceM)} km · ${Math.round(top.ascentM)} m climb`,
           score: Math.round(top.best.score),
+          gold: isGold(top.best.score),
           word: word(top.best.score),
           chips: chips(top.best.conditions),
           verdict: verdictLine(top),
@@ -348,6 +364,7 @@ export const panel = ({
       id: r.routeId,
       name: name(r.routeId, r.routeName),
       score: String(Math.round(r.best.score)),
+      gold: isGold(r.best.score),
       delta: by > 0 ? `▲ ${by}` : by < 0 ? `▼ ${-by}` : '',
       l1: `${word(r.best.score)} · ${day}${span(r.best, recs)}`,
       l2: [`${km(r.distanceM)} km`, ...conditionsLine(r.best.conditions)].join(
@@ -376,6 +393,7 @@ export const panel = ({
         id: r.routeId,
         name: name(r.routeId, r.routeName),
         score: '–',
+        gold: false,
         delta: '',
         l1: r.verdict.reason,
         l2: `${km(r.distanceM)} km`,
@@ -391,6 +409,7 @@ export const panel = ({
       id,
       name: route.name,
       score: '–',
+      gold: false,
       delta: '',
       l1: recsFailed ? "Couldn't check the forecast" : 'Checking the forecast…',
       l2: `${km(route.distanceM)} km`,
