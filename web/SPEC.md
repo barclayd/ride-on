@@ -555,9 +555,8 @@ routes have scores.
 - **Contents:**
   - score words and thresholds (90 for gold, then 75 / 60 / 50)
   - en-GB date, time, distance and unit formatting
-  - the wind, temperature, rain and road derivations now in
-    `extension/ui/{format,wind,temperature,rain,roads}.ts`
-  - API types (`extension/lib/types.ts`)
+  - the wind, temperature, rain and road derivations that were in the extension
+  - API types
   - a fetch-based API client with the base URL and auth injected
 - **Pure TypeScript.** No DOM and no Preact.
 - **Migration:** the extension moves onto it in its own PR (Chrome and Safari both checked). The
@@ -655,8 +654,7 @@ The first two are on iPhone already. The app does them on the phone, so the API 
 2. **Claude Design:** the design system, the prototype and the state board. Then export to
    `web/design-system/`.
 3. **`maps/style` web publishing** to maps.ride-on.cc (§12.3).
-4. **`packages/core`** with the root workspace, and the extension migrated onto it. It's next, just
-   before the detail screen (`HANDOFF.md`).
+4. **`packages/core`** (done) with the root workspace, and the extension migrated onto it.
 5. **The `web/app` spike** (done): Remix 3 on Workers, the service binding, the BFF auth and
    an empty `MapShell`.
 6. **v1 screens**, in this order:

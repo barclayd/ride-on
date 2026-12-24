@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import type { Conditions, Departure } from '../lib/types';
-import { rainPanel } from '../ui/rain';
+import { rainPanel } from '../src/rain';
+import type { Conditions, Departure } from '../src/types';
 
 const C = (more: Partial<Conditions> = {}): Conditions => ({
   temperatureC: { minimum: 10, maximum: 14 },
@@ -188,7 +188,7 @@ test('sleet, hail, snow and thunder keep their own word', () => {
 
 test("until the API sends the hour's amount, its heaviest rate stands in", () => {
   const b = ride([[50, undefined]]);
-  const hour = b.rideHours?.[0].conditions;
+  const hour = b.rideHours?.[0]?.conditions;
   if (hour) hour.maximumPrecipitationRateMmH = 1.26;
   expect(rainPanel(b, LONDON)?.hours[0]).toMatchObject({
     mm: 1.3,

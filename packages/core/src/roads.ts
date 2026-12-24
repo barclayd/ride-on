@@ -1,7 +1,8 @@
 // "Prefer dry roads" (handoff v12): the rain chip's surface water wording and the rain panel's
 // surface water section. Pure, like rain.ts. The score already counts it; never deduct here.
-import type { RoadCondition, RoadConditions } from '../lib/types';
+
 import type { Rain } from './rain';
+import type { RoadCondition, RoadConditions } from './types';
 
 const DRY_SHARE = 0.1; // under this share of the cycling distance, with no long run, mostly dry
 const DRY_RUN_M = 3000;

@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - "web/app/**"
+      - "packages/**"
+      - "package.json"
+      - "bun.lock"
       - "api/contracts/client.d.ts"
       - "web/design-system/**"
       # build.ts copies the cycle map style and the extension's icons from these.
@@ -38,6 +41,7 @@ jobs:
         with:
           bun-version: 1.4.0
       - run: bun install --frozen-lockfile
+      - run: bun run --cwd ../../packages/core check
       - run: bun run check
       - run: bun run build
       - run: bunx wrangler deploy --tag "$GITHUB_SHA"

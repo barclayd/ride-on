@@ -1,4 +1,28 @@
 // Pieces shared by the popup and the Journeys page.
+
+import { type Chip, conditionChips, skyChip } from '@ride-on/core/conditions';
+import {
+  clock,
+  dayMonth,
+  localDate,
+  shortDate,
+  weekday,
+} from '@ride-on/core/format';
+import { type Rain, rainPanel } from '@ride-on/core/rain';
+import { type Roads, rainChip, roadsPanel } from '@ride-on/core/roads';
+import { isGold, notRecommended } from '@ride-on/core/score';
+import {
+  type TemperaturePanel,
+  temperaturePanel,
+} from '@ride-on/core/temperature';
+import type {
+  AlertTriggers,
+  Departure,
+  NextWindow,
+  Outline,
+  ScoreChange,
+} from '@ride-on/core/types';
+import { DIAL, SKETCH, type WindSketch, windPanel } from '@ride-on/core/wind';
 import { type ComponentChildren, createContext } from 'preact';
 import {
   useContext,
@@ -9,40 +33,20 @@ import {
 } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { onStateChange, readState, type State, send } from '../lib/state';
-import type {
-  AlertTriggers,
-  Departure,
-  NextWindow,
-  Outline,
-  ScoreChange,
-} from '../lib/types';
 import {
   type Banner,
   type Card,
   type CardState,
-  type Chip,
-  clock,
-  conditionChips,
-  dayMonth,
-  localDate,
-  notRecommended,
   ridden,
-  shortDate,
-  skyChip,
   viewOf,
-  weekday,
 } from './format';
-import { type Rain, rainPanel } from './rain';
-import { type Roads, rainChip, roadsPanel } from './roads';
-import { isGold, ScoreBar, ScoreNumber } from './score';
-import { type TemperaturePanel, temperaturePanel } from './temperature';
+import { ScoreBar, ScoreNumber } from './score';
 import {
   alertTimeline,
   asksPermission,
   SUMMARY_TIME,
   triggerRows,
 } from './triggers';
-import { DIAL, SKETCH, type WindSketch, windPanel } from './wind';
 
 export const iconUrl = () => browser.runtime.getURL('/ride-on-icon.png');
 export const reducedMotion = () =>

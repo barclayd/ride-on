@@ -1,3 +1,4 @@
+import { isGold } from '@ride-on/core/score';
 import {
   Check,
   CircleAlert,
@@ -29,9 +30,8 @@ import {
 import { clientEntry, type Handle, on, ref, unsafeHTML } from 'remix/component';
 import { board } from './board.ts';
 import {
+  browserToday,
   type IconName,
-  isGold,
-  localDate,
   panel,
   strip,
   type Tone,
@@ -322,7 +322,7 @@ export const DayStrip = clientEntry(
       board.addEventListener('change', () => handle.update(), {
         signal: handle.signal,
       });
-      today = localDate(new Date().toISOString());
+      today = browserToday();
       handle.update();
     });
 

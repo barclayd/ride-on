@@ -1,5 +1,4 @@
-// Use the same rounded score the rider sees, regardless of the ride's rank.
-export const isGold = (score: number | null) => score !== null && score >= 90;
+import { isGold } from '@ride-on/core/score';
 
 export const ScoreNumber = ({ score }: { score: number | null }) =>
   isGold(score) ? <span class="ro-gold-number">{score}</span> : (score ?? '–');

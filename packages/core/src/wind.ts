@@ -1,6 +1,10 @@
 // "Wind along the ride": the wind pill's dropdown (design canvas boards 2–7). Pure, like format.ts.
 // The bar, legend and gusts row come from ride hours; the API's wind stretches, when present, place
 // each effect exactly and add the route sketch (docs/extension-api-brief-v7.md).
+
+import { approx, NAMED_WIND_KPH } from './conditions';
+import { METRIC, speed, type Units } from './format';
+import { item } from './item';
 import type {
   Conditions,
   Departure,
@@ -8,8 +12,7 @@ import type {
   Preferences,
   WindEffect,
   WindStretch,
-} from '../lib/types';
-import { approx, METRIC, NAMED_WIND_KPH, speed, type Units } from './format';
+} from './types';
 
 const EFFECTS = ['tailwind', 'crosswind', 'headwind'] as const;
 const NAMES: Record<WindEffect, string> = {
@@ -31,7 +34,7 @@ const HEADINGS = [
 ];
 const sector = (degrees: number) =>
   Math.round((((degrees % 360) + 360) % 360) / 45) % 8;
-export const compass = (degrees: number) => POINTS[sector(degrees)];
+export const compass = (degrees: number) => item(POINTS, sector(degrees));
 
 // A part of the ride in ride order: a wind stretch, or a ride hour when the API sends none.
 type Span = {
@@ -283,16 +286,17 @@ const summaryRuns = (exact: Run[]): Run[] => {
       .sort((a, b) => a.length - b.length)[0];
     if (!short || runs.length < 2) break;
     const { i } = short;
+    const run = item(runs, i);
     const before = runs[i - 1];
     const after = runs[i + 1];
     const into =
       !after || (before && before.to - before.from >= after.to - after.from)
         ? i - 1
         : i + 1;
-    const keep = runs[into];
+    const keep = item(runs, into);
     runs[into] = {
-      from: Math.min(keep.from, runs[i].from),
-      to: Math.max(keep.to, runs[i].to),
+      from: Math.min(keep.from, run.from),
+      to: Math.max(keep.to, run.to),
       effect: keep.effect,
     };
     runs = runs.filter((_, j) => j !== i);
@@ -312,8 +316,9 @@ export const windSketch = (
   // North-up, metres east and north scaled alike around the middle latitude.
   const lat0 =
     ((raw.reduce((s, p) => s + p[0], 0) / raw.length) * Math.PI) / 180;
-  const xs = raw.map((p) => p[1] * Math.cos(lat0));
-  const ys = raw.map((p) => -p[0]);
+  const flat = raw.map((p) => ({ x: p[1] * Math.cos(lat0), y: -p[0] }));
+  const xs = flat.map((p) => p.x);
+  const ys = flat.map((p) => p.y);
   const [minX, maxX] = [Math.min(...xs), Math.max(...xs)];
   const [minY, maxY] = [Math.min(...ys), Math.max(...ys)];
   const w = BOX.right - BOX.left;
@@ -326,9 +331,9 @@ export const windSketch = (
   const left = BOX.left + (w - (maxX - minX) * scale) / 2;
   const top = BOX.top + (h - (maxY - minY) * scale) / 2;
   const fracs = raw.map((p) => p[2] / total);
-  let pts: Point[] = raw.map((_, i) => ({
-    x: left + (xs[i] - minX) * scale,
-    y: top + (ys[i] - minY) * scale,
+  let pts: Point[] = flat.map((p) => ({
+    x: left + (p.x - minX) * scale,
+    y: top + (p.y - minY) * scale,
   }));
   // Retraced road: where the line comes back within a few pixels of where it went, shift it right.
   const near = (p: Point, a: Point, c: Point) => {
@@ -347,44 +352,44 @@ export const windSketch = (
     pts.some(
       (a, j) =>
         j + 1 < pts.length &&
-        fracs[j + 1] < fracs[i] - 0.1 &&
-        near(p, a, pts[j + 1]),
+        item(fracs, j + 1) < item(fracs, i) - 0.1 &&
+        near(p, a, item(pts, j + 1)),
     ),
   );
   pts = pts.map((p, i) => {
     if (!retraced[i]) return p;
-    const a = pts[Math.max(0, i - 1)];
-    const c = pts[Math.min(pts.length - 1, i + 1)];
+    const a = item(pts, Math.max(0, i - 1));
+    const c = item(pts, Math.min(pts.length - 1, i + 1));
     const length = Math.hypot(c.x - a.x, c.y - a.y) || 1;
     return {
       x: p.x - ((c.y - a.y) / length) * OFFSET,
       y: p.y + ((c.x - a.x) / length) * OFFSET,
     };
   });
+  const between = (f: number, i: number) => {
+    const before = item(fracs, i - 1);
+    return (f - before) / (item(fracs, i) - before || 1);
+  };
   const at = (f: number): Point => {
     const i = fracs.findIndex((g) => g >= f);
-    if (i <= 0) return pts[Math.max(i, 0)];
-    const t = (f - fracs[i - 1]) / (fracs[i] - fracs[i - 1] || 1);
-    return {
-      x: pts[i - 1].x + t * (pts[i].x - pts[i - 1].x),
-      y: pts[i - 1].y + t * (pts[i].y - pts[i - 1].y),
-    };
+    if (i <= 0) return item(pts, 0);
+    const [a, c] = [item(pts, i - 1), item(pts, i)];
+    const t = between(f, i);
+    return { x: a.x + t * (c.x - a.x), y: a.y + t * (c.y - a.y) };
   };
   const latLonAt = (f: number): [number, number] => {
     const i = fracs.findIndex((g) => g >= f);
-    if (i <= 0) return [raw[0][0], raw[0][1]];
-    const t = (f - fracs[i - 1]) / (fracs[i] - fracs[i - 1] || 1);
-    return [
-      raw[i - 1][0] + t * (raw[i][0] - raw[i - 1][0]),
-      raw[i - 1][1] + t * (raw[i][1] - raw[i - 1][1]),
-    ];
+    if (i <= 0) return [item(raw, 0)[0], item(raw, 0)[1]];
+    const [a, c] = [item(raw, i - 1), item(raw, i)];
+    const t = between(f, i);
+    return [a[0] + t * (c[0] - a[0]), a[1] + t * (c[1] - a[1])];
   };
   const runs = summaryRuns(exactRuns(stretches));
   const drawn = runs.map((r) => ({
     effect: r.effect,
     points: pointsAttr([
       at(r.from),
-      ...pts.filter((_, i) => fracs[i] > r.from && fracs[i] < r.to),
+      ...pts.filter((_, i) => item(fracs, i) > r.from && item(fracs, i) < r.to),
       at(r.to),
     ]),
   }));
@@ -428,7 +433,7 @@ export const windSketch = (
   // The route, sampled every 2px. Text over the haloed line reads; text over text doesn't, so
   // each sample under a label costs 20, and each px² over the wind key costs 4.
   const trail = pts.slice(1).flatMap((p, i) => {
-    const a = pts[i];
+    const a = item(pts, i);
     const steps = Math.max(1, Math.ceil(Math.hypot(p.x - a.x, p.y - a.y) / 2));
     return Array.from({ length: steps }, (_, k) => ({
       x: a.x + ((p.x - a.x) * k) / steps,
@@ -491,7 +496,7 @@ export const windSketch = (
     taken.push({ left, right: left + width, top: y - 8, bottom: y + 2 });
     return { x: round1(x), y: round1(y), text, anchor };
   };
-  const first = pts[0];
+  const first = item(pts, 0);
   const last = pts.at(-1) ?? first;
   const start = {
     x: round1(first.x),
@@ -520,8 +525,8 @@ export const windSketch = (
     .filter(
       (l, i, all) =>
         i === 0 ||
-        l.heading !== all[i - 1].heading ||
-        l.effect !== all[i - 1].effect,
+        l.heading !== all[i - 1]?.heading ||
+        l.effect !== all[i - 1]?.effect,
     )
     .slice(0, 4);
   const headings = from.map((p) => HEADINGS[POINTS.indexOf(p)]).join(', then ');

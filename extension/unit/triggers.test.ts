@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
+import { regionUnits } from '@ride-on/core/format';
 import type { PushStatus } from '../lib/push';
-import { regionUnits } from '../ui/format';
 import {
   alertTimeline,
   asksPermission,

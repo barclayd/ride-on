@@ -23,6 +23,8 @@ Read `docs/architecture.md` for the dependency graph, compatibility baseline and
 - `api/`: Bun/Hono/Zod Cloudflare API, generated contracts and existing capability services; read `api/CLAUDE.md` and `api/docs/protocol.md`
 - `extension/`: WXT Chrome/Safari extension and existing Safari container
 - `web/`: web app, design source and handoff; `landing/`: marketing site
+- `packages/core`: `@ride-on/core`, the pure TypeScript the extension and web app share (forecast text, scores,
+  units, API types); a root Bun workspace covers `extension`, `web/app` and `packages/*`
 - `maps/`: tile pipeline, map style and R2 hosting
 
 Every Swift package uses tools version 6.2, static library products and the existing

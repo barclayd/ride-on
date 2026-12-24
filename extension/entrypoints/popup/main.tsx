@@ -1,3 +1,22 @@
+import { DEFAULT_LEVELS, rainText, tempText } from '@ride-on/core/conditions';
+import {
+  addDays,
+  clock,
+  convert,
+  dayOfMonth,
+  degrees,
+  hours,
+  monthLabel,
+  scaleMaxKm,
+  shortDate,
+  speed,
+  type Units,
+  unitLabel,
+  updatedText,
+  validateRange,
+  weekday,
+} from '@ride-on/core/format';
+import type { Climbing } from '@ride-on/core/types';
 import { Fragment, render } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
@@ -11,7 +30,6 @@ import {
   send,
   type Tab,
 } from '../../lib/state';
-import type { Climbing } from '../../lib/types';
 import { AlertsDialog } from '../../ui/alerts';
 import {
   AppleMark,
@@ -38,38 +56,20 @@ import {
   type View,
 } from '../../ui/components';
 import {
-  addDays,
   checkinDay,
-  clock,
-  convert,
   coverageText,
-  DEFAULT_LEVELS,
   type Draft,
-  dayOfMonth,
-  degrees,
   draftFrom,
   draftLocal,
   draftPatch,
-  hours,
-  monthLabel,
   newest,
   qualityColour,
-  rainText,
   rankText,
   rideLine,
   rideSummary,
-  scaleMaxKm,
   searchDiffers,
-  shortDate,
-  speed,
-  tempText,
   toggleDay,
-  type Units,
-  unitLabel,
-  updatedText,
   usualSearch,
-  validateRange,
-  weekday,
   windowBest,
   windowLabel,
   windowName,
