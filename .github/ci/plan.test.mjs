@@ -32,6 +32,8 @@ test('manual, shared Worker and migration changes cover each scenario once', () 
     assert.deepEqual(suites(checks), all);
   }
   assert.ok(plan(['api/migrations/add.sql']).fullUnit);
+  const report = plan(['evaluation/era5/validation.json']);
+  assert.ok(report.unit && report.fullUnit && !report.integration.length && !report.workerBuild);
 });
 
 test('test changes stay local and mixed changes take the union', () => {

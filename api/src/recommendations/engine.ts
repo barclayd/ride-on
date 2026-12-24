@@ -3,13 +3,15 @@ import {
   appleTemperatureAt,
   temperatureSource,
 } from '../climate/apple-temperature.ts';
+import { era5Source } from '../climate/era5-sunshine.ts';
 import {
   compileSeasonalNormal,
   monthlyClimateAt,
 } from '../climate/seasonal.ts';
 import {
-  normalSunshineAt,
   sunshineClimateVersion,
+  sunshineModelVersion,
+  sunshineReferenceAt,
 } from '../climate/sunshine.ts';
 import { haversineKm } from '../geo.ts';
 import { type HistoryAssessment, prepareHistory } from '../rides/overlap.ts';
@@ -66,7 +68,7 @@ import { windAssistanceBenefit, windExposure } from './wind-comfort.ts';
 import { meanWindFrom } from './wind-direction.ts';
 import { windStretchesFor } from './wind-stretches.ts';
 
-export const ALGORITHM_VERSION = 'comfort-v0.23';
+export const ALGORITHM_VERSION = 'comfort-v0.24';
 // Both baseline stores must rebase when an active climate reference changes.
 export const climateVersionsFor = (
   { preferences }: RecommendationInput,
@@ -77,7 +79,7 @@ export const climateVersionsFor = (
         temperature: seasonal.source?.version ?? null,
         coverage: seasonal.coveredDistanceFraction,
         sunshine:
-          preferences.weights.sunshine > 0 ? sunshineClimateVersion : null,
+          preferences.weights.sunshine > 0 ? sunshineModelVersion : null,
       }
     : null;
 
@@ -296,6 +298,7 @@ const seasonalForRoute = (
   >();
   let coveredM = 0;
   let weightedSunshine = 0;
+  let gridM = 0;
   let hasUk = false;
   let hasApple = false;
   for (const leg of route.legs) {
@@ -305,10 +308,12 @@ const seasonalForRoute = (
       : appleTemperatureAt(apple, leg.coordinate);
     hasUk ||= !!monthly;
     hasApple ||= !!other;
-    const normalSunshine =
+    const sunshine =
       preferences.weights.sunshine > 0
-        ? normalSunshineAt(leg.coordinate, normalForDate)
+        ? sunshineReferenceAt(leg.coordinate, normalForDate)
         : null;
+    const normalSunshine = sunshine?.fraction ?? null;
+    if (sunshine?.grid) gridM += leg.toM - leg.fromM;
     byLeg.set(leg, {
       normalMaximumC: monthly
         ? normalForDate(monthly)
@@ -325,7 +330,16 @@ const seasonalForRoute = (
     temperatureSource:
       hasUk || hasApple ? temperatureSource(hasUk, hasApple) : null,
     sunshine: {
-      source: sunshineClimateVersion,
+      source: !gridM
+        ? sunshineClimateVersion
+        : gridM === coveredM
+          ? era5Source.version
+          : sunshineModelVersion,
+      ...(gridM > 0 && {
+        grid: era5Source,
+        gridDistanceFraction: clamp(gridM / route.distanceM),
+        stationDistanceFraction: clamp((coveredM - gridM) / route.distanceM),
+      }),
       coveredDistanceFraction: clamp(coveredM / route.distanceM),
       normalDaylightFraction: coveredM
         ? round(weightedSunshine / coveredM)

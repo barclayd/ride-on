@@ -77,12 +77,21 @@ export function plan(paths, manual = false) {
       'api/test/',
       'api/contracts/fixtures/',
       'api/scripts/ground-calibration/',
+      'evaluation/era5/validation.json',
       'evaluation/comfort-profile-v2.json',
       'evaluation/sunshine-profile-v3.json',
       'evaluation/sunshine-profile-v4.json',
     );
   // Bun follows imports, but cannot see SQL and JSON loaded via the filesystem.
-  const fullUnit = workerConfig || database || touches('api/contracts/fixtures/', 'evaluation/');
+  const fullUnit =
+    workerConfig ||
+    database ||
+    touches(
+      'api/contracts/fixtures/',
+      'api/src/climate/era5-sunshine.json',
+      'api/src/climate/sunshine.json',
+      'evaluation/',
+    );
 
   // The clients share a workspace. Bun's changed-test graph stops at
   // node_modules, so a core edit must include both clients' unit suites.

@@ -1,9 +1,15 @@
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+import report from '../../evaluation/era5/validation.json';
+import { era5Source, era5SunshineAt } from '../src/climate/era5-sunshine.ts';
 import { compileSeasonalNormal } from '../src/climate/seasonal.ts';
 import data from '../src/climate/sunshine.json';
 import {
   normalSunshineAt,
+  stationSunshineAt,
   sunshineClimateVersion,
+  sunshineModelVersion,
+  sunshineReferenceAt,
 } from '../src/climate/sunshine.ts';
 import {
   recommendRides,
@@ -61,6 +67,7 @@ test('only missing comfort is discounted, up to half, including custom intervals
 
 const assess = async ({
   date = christmas,
+  timeZone = 'Europe/London',
   enabled = true,
   condition = sky.overcast,
   sunshine = 0.25,
@@ -69,6 +76,7 @@ const assess = async ({
   places = [richmond],
 }: {
   date?: string;
+  timeZone?: string;
   enabled?: boolean;
   condition?: number | null;
   sunshine?: number;
@@ -91,6 +99,7 @@ const assess = async ({
   }));
   const input = inputFor([route], {
     date,
+    timeZone,
     riding: { window: { start: '10:30', end: '11:00' } },
     preferences: {
       temperature: {
@@ -183,4 +192,100 @@ test('coverage is local to each leg and independent of sky evidence and temperat
     (base.pointsLost.sunshine ?? 0) / 2,
     1,
   );
+});
+
+const seattle = { latitude: 47.6, longitude: -122.33 };
+
+test('the bundled ERA5 grid and WMO reference match the validated versions', async () => {
+  const sha = async (name: string) =>
+    createHash('sha256')
+      .update(
+        await Bun.file(
+          new URL(`../src/climate/${name}.json`, import.meta.url),
+        ).bytes(),
+      )
+      .digest('hex');
+  expect(await sha('sunshine')).toBe(report.stationHash);
+  expect(await sha('era5-sunshine')).toBe(report.gridHash);
+  expect(report.version).toBe(era5Source.version);
+  expect(report.calibrated.pass).toBe(true);
+  expect(report.outOfFold.pass).toBe(true);
+  expect(report.physicalAllStations.all.months).toBe(data.stations.length * 12);
+});
+
+test('WMO keeps precedence at every station and remains independent of the grid', () => {
+  const winter = compileSeasonalNormal(christmas);
+  for (const station of data.stations) {
+    const reference = sunshineReferenceAt(station, winter);
+    expect(reference?.grid).toBe(false);
+    expect(reference?.fraction).toBe(
+      stationSunshineAt(station, winter) ?? undefined,
+    );
+  }
+  expect(era5SunshineAt(richmond, winter)).not.toBe(
+    normalSunshineAt(richmond, winter),
+  );
+  expect(stationSunshineAt(seattle, winter)).toBeNull();
+});
+
+test('ERA5 uses local months, interpolates across the date line and year boundary and preserves missing cells', () => {
+  const dec = compileSeasonalNormal('2026-12-15');
+  const jan = compileSeasonalNormal('2027-01-15');
+  const july = compileSeasonalNormal(summer);
+  const melbourne = { latitude: -37.67, longitude: 144.83 };
+  expect(era5SunshineAt(seattle, dec)).toBeCloseTo(0.2401, 3);
+  expect(era5SunshineAt(seattle, july)).toBeCloseTo(0.5688, 3);
+  expect(era5SunshineAt(melbourne, dec)).toBeCloseTo(0.5116, 3);
+  expect(era5SunshineAt(melbourne, july)).toBeCloseTo(0.3911, 3);
+  const left = era5SunshineAt(seattle, dec) ?? NaN;
+  const right = era5SunshineAt(seattle, jan) ?? NaN;
+  expect(
+    era5SunshineAt(seattle, compileSeasonalNormal('2027-01-01')),
+  ).toBeCloseTo(left + (17 * (right - left)) / 31, 10);
+  const fiji = (longitude: number) =>
+    era5SunshineAt({ latitude: -16.7, longitude }, dec);
+  expect(fiji(180)).not.toBeNull();
+  expect(fiji(180)).toBe(fiji(-180));
+  expect(fiji(179.99999)).toBeCloseTo(fiji(-179.99999) ?? NaN, 4);
+  expect(era5SunshineAt({ latitude: 68, longitude: 24 }, dec)).toBeNull();
+  expect(era5SunshineAt(uncovered, dec)).toBeNull();
+});
+
+test('a modelled section follows the same switch, forecast, weights and limits as a station', async () => {
+  const local = { places: [seattle], timeZone: 'America/Los_Angeles' };
+  const off = await assess({ ...local, enabled: false });
+  const winter = await assess({ ...local });
+  expect(off.score).toBe(75);
+  expect(winter.score).toBe(87.5);
+  expect(winter.conditions).toEqual(off.conditions);
+  expect(winter.sunshineAssessment?.seasonal).toMatchObject({
+    source: era5Source.version,
+    grid: era5Source,
+    coveredDistanceFraction: 1,
+    gridDistanceFraction: 1,
+    stationDistanceFraction: 0,
+  });
+  expect((await assess({ ...local, date: summer })).score).toBe(75);
+  expect((await assess({ ...local, condition: sky.sunny })).score).toBe(100);
+  expect(
+    (await assess({ ...local, condition: null })).pointsLost.sunshine,
+  ).toBeNull();
+  expect(
+    (await assess({ ...local, sunshine: 0 })).sunshineAssessment,
+  ).toBeNull();
+  expect((await assess({ ...local, rainChance: 0.95 })).standards.status).toBe(
+    'below',
+  );
+});
+
+test('mixed rides credit stations and the grid only for their own sections', async () => {
+  const waterford = { latitude: 52.25, longitude: -7 };
+  const mixed = await assess({ places: [richmond, waterford, uncovered] });
+  const seasonal = mixed.sunshineAssessment?.seasonal;
+  expect(seasonal?.source).toBe(sunshineModelVersion);
+  expect(seasonal?.grid).toEqual(era5Source);
+  expect(seasonal?.coveredDistanceFraction).toBeCloseTo(2 / 3, 10);
+  expect(seasonal?.gridDistanceFraction).toBeCloseTo(1 / 3, 10);
+  expect(seasonal?.stationDistanceFraction).toBeCloseTo(1 / 3, 10);
+  expect(mixed.factors.sunshine).toBeCloseTo(100 / 3, 2);
 });

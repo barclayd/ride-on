@@ -13,6 +13,7 @@
       "!.wrangler",
       "!src/climate/haduk-grid.json",
       "!src/climate/sunshine.json",
+      "!src/climate/era5-sunshine.json",
       "!src/weather/taiwan-boundaries.json",
       "!contracts/openapi.json",
       "!contracts/client.d.ts",

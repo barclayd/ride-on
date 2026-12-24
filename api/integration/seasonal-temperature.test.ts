@@ -303,3 +303,81 @@ integration(
     assert.equal(h.requests.length, calls);
   },
 );
+
+integration(
+  'a gap in Canada receives local sunshine relief with no extra requests or temperature data',
+  async (h) => {
+    h.use(
+      metOffice(({ request }) =>
+        HttpResponse.json(
+          hourlyForecast(request, {
+            values: () => ({ significantWeatherCode: 8 }),
+          }),
+        ),
+      ),
+    );
+    const route = await upload(h, 'Quebec', -70);
+    const compare = async (seasonal: boolean) => {
+      const response = await h.send('/recommendations', {
+        body: JSON.stringify({
+          routeIds: [route.id],
+          date: RIDE_DATE,
+          weather: { mode: 'strict', providerId: 'met-office' },
+          forecast: {
+            representation: 'deterministic',
+            freshnessBasis: 'retrieval-time',
+          },
+          preferences: {
+            temperature: {
+              seasonalTolerance: seasonal ? 'cooler-winters' : 'none',
+            },
+            weights: {
+              temperature: 0,
+              wind: 0.5,
+              dryness: 0.25,
+              sunshine: 0.25,
+              clearSkies: 0,
+            },
+          },
+        }),
+      });
+      assert.equal(response.status, 200);
+      return first(
+        z
+          .object({
+            rankings: z.array(
+              z.object({
+                best: z.object({
+                  score: z.number(),
+                  sunshineAssessment: z.object({
+                    seasonal: z
+                      .object({
+                        gridDistanceFraction: z.literal(1),
+                        normalDaylightFraction: z.number(),
+                        grid: z.object({
+                          attribution: z.string(),
+                          source: z.url(),
+                        }),
+                      })
+                      .optional(),
+                  }),
+                }),
+              }),
+            ),
+          })
+          .parse(await response.json()).rankings,
+      ).best;
+    };
+    const off = await compare(false);
+    const calls = h.requests.length;
+    assert.equal(off.sunshineAssessment.seasonal, undefined);
+    const on = await compare(true);
+    assert.equal(h.requests.length, calls);
+    assert.ok(on.score > off.score);
+    assert.equal(on.sunshineAssessment.seasonal?.normalDaylightFraction, 0.31);
+    assert.match(
+      on.sunshineAssessment.seasonal?.grid.attribution ?? '',
+      /Copernicus/,
+    );
+  },
+);

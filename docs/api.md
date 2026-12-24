@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API v0.54.0 adds a [calibrated ERA5 fallback](global-sunshine.md) for seasonal sunshine scoring. `comfort-v0.24` preserves the existing WMO reference wherever a station is available.
+
 API v0.53.0 extends [seasonal temperature scoring](seasonal-temperature.md#weatherkit-coverage-and-cost) beyond the UK with Apple Weather monthly averages. `comfort-v0.23` keeps HadUK-Grid wherever available. The existing switch, saved preferences, hard limits, forecast selection and sunshine model stay the same.
 
 API v0.52.0 extends [Seasonal scoring](#seasonal-sunshine) to sunshine. `comfort-v0.22` can halve the loss for a grey ride. The existing switch still controls adaptive temperature scoring.
@@ -1393,7 +1395,9 @@ For each section, the reference is the fraction of daylight hours with
 bright sunshine. Dividing by available daylight accounts for shorter days.
 The API interpolates between adjacent mid-month values for the local ride date.
 Stations within 100 km contribute with weight `(1 / max(distanceKm, 0.1) - 1 / 100)²`.
-A section outside coverage keeps ordinary sunshine scoring.
+Sections without a qualifying station use a calibrated ERA5 grid when all
+required corners are available. Its 0.25° grid covers land and nearby coasts
+between 66°S and 66°N. Sections outside both sources keep ordinary scoring.
 
 For known sky symbols, apply `base + (1 - base) × relief` before combining
 weather factors. The calibrated relief is 50% at or below 25% sunny daylight,
@@ -1417,8 +1421,13 @@ checks the pinned source, calculates monthly daylight across the reference
 period and bundles 1,673 complete station records. No live climate requests
 are needed. Sunshine and temperature coverage are independent. Station
 averages are approximate, especially across coasts and changes in elevation.
-The [global sunshine investigation](global-sunshine.md) describes a potential
-fallback for places beyond the station network.
+When the grid contributes, `sunshineAssessment.seasonal` adds
+`stationDistanceFraction` and `gridDistanceFraction` as shares of total
+route distance. Their sum is `coveredDistanceFraction`. The `grid` object
+includes the version, dataset URL, attribution and licence. The `source`
+field identifies the station version, the grid version, or both joined
+by `+` on a mixed route. Station-only responses retain the previous shape.
+See [validation, attribution and limitations](global-sunshine.md).
 
 WMO Member Nations (2023).
 [WMO Climatological Standard Normals for 1991–2020](https://doi.org/10.25921/800j-vn07)
