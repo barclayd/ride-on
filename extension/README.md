@@ -121,7 +121,7 @@ alone. A fixture serves the Journeys page. Screenshots land in `test-results/`.
 
 Chrome and Safari share the version from the `extension-v*` tags.
 
-On PRs, `ci.yml` checks the affected units and splits Chrome E2E across two runners.
+On PRs, `ci.yml` checks the affected units and runs Chrome E2E with four parallel workers on one runner.
 Shared extension changes build the Safari bundle on Linux. Native inputs, dependencies
 and build configuration also exercise Xcode on Apple Silicon. Reruns use Intel. On `main`, `extension.yml` builds and checks
 both Chrome zips, uploading the `extension-zip` artifact. If source changed since the

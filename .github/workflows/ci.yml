@@ -194,12 +194,9 @@ jobs:
 
   chromium:
     needs: changes
-    if: fromJSON(needs.changes.outputs.plan).e2e[0]
+    if: fromJSON(needs.changes.outputs.plan).e2e
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.plan).e2e }}
     defaults:
       run:
         working-directory: extension
@@ -209,14 +206,14 @@ jobs:
         with:
           directory: extension
       - run: bunx playwright install --with-deps --no-shell chromium
-      - if: matrix.shard == 'notification'
+      - if: fromJSON(needs.changes.outputs.plan).e2e == 'notification'
         run: bun run test:e2e --grep 'notification browser view'
-      - if: matrix.shard != 'notification'
-        run: bun run test:e2e --shard="${{ matrix.shard }}"
+      - if: fromJSON(needs.changes.outputs.plan).e2e == 'full'
+        run: bun run test:e2e
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: extension-e2e-${{ strategy.job-index }}
+          name: extension-e2e
           path: extension/test-results
           if-no-files-found: ignore
 
