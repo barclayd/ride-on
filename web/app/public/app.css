@@ -77,6 +77,7 @@ button { font: inherit; color: inherit; }
 
 /* Best pick card */
 .pill { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px; border-radius: 999px; font-size: var(--text-footnote); font-weight: 600; background: color-mix(in srgb, var(--accent) 88%, #000); color: var(--on-accent); }
+.pill.plain { background: var(--fill-tertiary); color: var(--label); }
 .hero { display: flex; gap: 12px; }
 .hero h2 { margin: 0 0 4px; font-size: var(--text-title3); font-weight: 700; line-height: 1.25; }
 .hero .dep { font-size: var(--text-body); font-variant-numeric: tabular-nums; }
@@ -92,6 +93,22 @@ button { font: inherit; color: inherit; }
 .verdict .icon { color: var(--accent); font-size: 17px; }
 .verdict.close .icon { color: var(--band-fair); }
 .verdict.low .icon { color: var(--band-not-recommended); }
+
+/* Satin gold (extension handoff v13), on the number only: the line under it stays the route's colour. */
+.gold { color: transparent; -webkit-text-fill-color: transparent; background: linear-gradient(var(--gold-top), var(--gold-foot)); -webkit-background-clip: text; background-clip: text; }
+.gold.live { background: linear-gradient(105deg, transparent 38%, var(--gold-lit) 50%, transparent 62%) 50% 0 / 300% 100% no-repeat, linear-gradient(var(--gold-top), var(--gold-foot)); -webkit-background-clip: text; background-clip: text; }
+/* The light is two slow sways added together, so it wanders both ways without an obvious loop. */
+@media (prefers-reduced-motion: no-preference) {
+  .gold.live { animation: gold-a 5.3s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate, gold-b 3.1s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; animation-composition: add; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gold.live { background: linear-gradient(var(--gold-top), var(--gold-foot)); -webkit-background-clip: text; background-clip: text; }
+}
+@keyframes gold-a { from { background-position: -36% 0, 0 0; } to { background-position: 36% 0, 0 0; } }
+@keyframes gold-b { from { background-position: -18% 0, 0 0; } to { background-position: 18% 0, 0 0; } }
+@media (forced-colors: active) {
+  .gold, .gold.live { color: CanvasText; -webkit-text-fill-color: CanvasText; background: none; }
+}
 
 /* Library rows: Add shows on hover, and always on touch. */
 .add { margin-left: auto; align-self: center; flex: none; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 6px 4px; font-size: var(--text-subheadline); font-weight: 600; color: var(--accent); cursor: pointer; }

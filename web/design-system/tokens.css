@@ -57,6 +57,11 @@
   --route-11: #0695b5;
   --route-12: #ff7c8a;
 
+  /* Satin gold, for scores of 90 and above: the digits, and the light that crosses them. */
+  --gold-top: #9c6f00;
+  --gold-foot: #7f5900;
+  --gold-lit: #e2b03e;
+
   /* Map focus veil (SPEC §6.4): the land colour over the basemap and overlay. */
   --map-land: #eef2e1;
   --map-veil-opacity: 0.6;
@@ -123,6 +128,10 @@
     --route-10: #cb573b;
     --route-11: #0695b5;
     --route-12: #f87584;
+
+    --gold-top: #f0cb58;
+    --gold-foot: #d8a72a;
+    --gold-lit: #fff3c4;
 
     --status-below-minimums: #ff9f0a;
     --status-crosswind: #ffd60a;

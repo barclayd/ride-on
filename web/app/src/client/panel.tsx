@@ -13,6 +13,7 @@ import {
   CloudSnow,
   CloudSun,
   DropletOff,
+  Flag,
   LoaderCircle,
   Moon,
   Plus,
@@ -26,7 +27,7 @@ import {
 } from 'lucide-static';
 import { clientEntry, type Handle, on, ref, unsafeHTML } from 'remix/component';
 import { board } from './board.ts';
-import { type IconName, panel, type Tone } from './view.ts';
+import { type IconName, isGold, panel, type Tone } from './view.ts';
 
 const ICONS: Record<IconName, string> = {
   thermometer: Thermometer,
@@ -131,8 +132,13 @@ export const Panel = clientEntry(
                     class={`card${hovered(view.best.id)}`}
                     mix={hover(view.best.id)}
                   >
-                    <span class="pill">
-                      {icon(Sparkles)}Best pick · {view.best.day}
+                    <span
+                      class={
+                        view.best.pick === 'Best pick' ? 'pill' : 'pill plain'
+                      }
+                    >
+                      {icon(view.best.pick === 'Best pick' ? Sparkles : Flag)}
+                      {view.best.pick} · {view.best.day}
                     </span>
                     <div class="hero">
                       <div class="f1 minw0">
@@ -141,7 +147,9 @@ export const Panel = clientEntry(
                         <div class="facts">{view.best.facts}</div>
                       </div>
                       <div class="hero-score">
-                        <b>{view.best.score}</b>
+                        <b class={view.best.gold ? 'gold live' : undefined}>
+                          {view.best.score}
+                        </b>
                         <span
                           class="bar rline"
                           style={{ background: colour(view.best.id) }}
@@ -177,7 +185,9 @@ export const Panel = clientEntry(
                           mix={hover(row.id)}
                         >
                           <div class="score">
-                            <b>{row.score}</b>
+                            <b class={row.gold ? 'gold' : undefined}>
+                              {row.score}
+                            </b>
                             <span
                               class="bar rline"
                               style={{ background: colour(row.id) }}
@@ -356,7 +366,9 @@ export const Overlays = clientEntry(
                       <span class="name">{board.name(id)}</span>
                       {r?.best ? (
                         <>
-                          <b>{Math.round(r.best.score)}</b>
+                          <b class={isGold(r.best.score) ? 'gold' : undefined}>
+                            {Math.round(r.best.score)}
+                          </b>
                           <span
                             class="bar rline"
                             style={{ background: colour(id) }}

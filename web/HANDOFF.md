@@ -76,6 +76,8 @@ Read it with:
    - The page is a glass card where the panel sits once you're in, over a still map of London's
      cycle network (`CycleMap backdrop`). It has the app icon and the two providers' own buttons and
      logos.
+10. **Satin gold is built** (PR 2): `isGold` in `client/view.ts` is the rule, and `.gold` and
+    `.gold.live` in `app.css` are the look. PR 3's day strip and PR 6's score ring reuse them.
 
 ## Decisions since the spec
 
@@ -440,10 +442,15 @@ Also on the way: `/api/client-errors` and Web Analytics (SPEC §11.3).
     comes back `unassessable` (`missing_weather`).
   - Keep the local rider on Apple Weather. The Met Office BPF key allows 55 calls a day, and local
     runs that use it can leave nothing for the live board.
+  - To move a rider over from Met Office, change `settings.forecast` as well as the provider:
+    `representation: "deterministic"` and `freshnessBasis: "retrieval-time"`. With Met Office's
+    `model-run` left in place, every route comes back `missing_weather`.
   - A fresh local session also needs `POST /users` first, or `/users/me` returns 404.
 - **Seed local routes** by posting GPX to `/api/routes` with `Content-Type: application/gpx+xml`.
   Twelve or more are needed to see the full-shortlist sheet.
 - **`api/.dev.vars` doesn't hot-reload.** Restart the API's `wrangler dev` after editing it.
+- **Start the API before the app.** Started together, both `wrangler dev`s go for inspector port 9229
+  and one fails with "Address already in use". `--inspector-port 9239` on the app avoids it.
 - **Remix fetches same-origin links and form posts.** A form that redirects off-site (sign-in) or
   must drop the page's memory (sign-out) needs `data-rmx-document`, or it fails with "Failed to
   fetch". See `remix/guides/05-interactivity.md`.

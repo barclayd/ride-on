@@ -4,6 +4,7 @@ import {
   type Best,
   chips,
   dayName,
+  isGold,
   libraryFacts,
   panel,
   type Ranking,
@@ -74,7 +75,7 @@ const routes = [richmond, kingston, windsor, boxHill];
 const recs: Recommendations = {
   generatedAt: '2026-10-30T20:36:30.455Z',
   timeZone: 'Europe/London',
-  recommendation: { routeId: 'rp' },
+  recommendation: { routeId: 'rp', kind: 'best_pick' },
   rankings: [
     ranking(
       richmond,
@@ -119,6 +120,26 @@ test('scores keep their words at the old band thresholds', () => {
   ]);
 });
 
+test('gold starts at 90, on the rounded score', () => {
+  expect([97.47, 90, 89.5, 89.49, 75].map(isGold)).toEqual([
+    true,
+    true,
+    true,
+    false,
+    false,
+  ]);
+});
+
+test('the pill takes its words from the kind of recommendation', () => {
+  const kind = (kind: 'best_pick' | 'best_available') =>
+    panel({
+      ...input,
+      recs: { ...recs, recommendation: { routeId: 'rp', kind } },
+    }).best?.pick;
+  expect(kind('best_pick')).toBe('Best pick');
+  expect(kind('best_available')).toBe('Best available');
+});
+
 test('days read Today, Tomorrow, then the weekday, in the rider’s time zone', () => {
   expect(dayName('2026-10-30', recs)).toBe('Today');
   expect(dayName('2026-10-31', recs)).toBe('Tomorrow');
@@ -135,11 +156,13 @@ test('days read Today, Tomorrow, then the weekday, in the rider’s time zone', 
 test('the best pick card', () => {
   expect(panel(input).best).toEqual({
     id: 'rp',
+    pick: 'Best pick',
     day: 'Tomorrow',
     name: 'Richmond Park',
     dep: '14:00 → ~14:47',
     facts: '↔ 15.7 km · 120 m climb',
     score: 97,
+    gold: true,
     word: 'Great',
     chips: [
       { icon: 'thermometer', text: '15°' },
@@ -172,6 +195,7 @@ test('shortlist rows: the score, its change, the window and the conditions', () 
       id: 'kl',
       name: 'Kingston Loop',
       score: '96',
+      gold: true,
       delta: '▲ 3',
       l1: 'Great · 13:30 → ~14:38',
       l2: '23.0 km · 15° · 5 km/h · dry',
@@ -217,6 +241,7 @@ test('below your minimums: the warning line says which, and the verdict turns gr
     shortlist: ['wr'],
     recs: { ...recs, recommendation: null, rankings: [below] },
   });
+  expect(view.best?.pick).toBe('Best available');
   expect(view.best?.verdict).toEqual({
     text: 'Below your minimums',
     tone: 'low',
