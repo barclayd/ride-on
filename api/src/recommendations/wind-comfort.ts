@@ -24,15 +24,15 @@ export const windExposure = (
   gustKph: number,
   p: WindComfort,
 ) => {
-  const speed = Math.hypot(headwindKph, crosswindKph);
   // Gust direction is not supplied. Project its magnitude using the prevailing
   // wind as an explicit estimate. With no directional signal, retain the full
   // gust magnitude instead of inferring a helpful gust from calm conditions.
+  // The opposing and total magnitudes are identical for a headwind.
   const adverseGustKph =
-    gustKph *
-    (speed > 0
-      ? Math.hypot(Math.max(0, headwindKph), crosswindKph) / speed
-      : 1);
+    headwindKph >= 0
+      ? gustKph
+      : gustKph *
+        (Math.abs(crosswindKph) / Math.hypot(headwindKph, crosswindKph));
   const head =
     0.15 * approach(headwindKph, 5, p.comfortableHeadwindKph) +
     0.45 * clamp((headwindKph - p.comfortableHeadwindKph) / 20);

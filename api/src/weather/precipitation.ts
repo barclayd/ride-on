@@ -30,6 +30,11 @@ export const precipitationSummaries = [
 ] as const;
 export type PrecipitationSummary = (typeof precipitationSummaries)[number];
 
+const typesByCode = new Map<number, keyof typeof precipitationTypes>(
+  (Object.keys(precipitationTypes) as (keyof typeof precipitationTypes)[]).map(
+    (name) => [precipitationTypes[name], name],
+  ),
+);
 export const summarizePrecipitation = (
   rows: readonly {
     precipitationType: number | null;
@@ -37,20 +42,19 @@ export const summarizePrecipitation = (
     precipitationProbability: number;
   }[],
 ): PrecipitationSummary => {
-  let worst: keyof typeof precipitationTypes | undefined;
-  for (const row of rows)
-    for (const [name, code] of Object.entries(precipitationTypes))
-      if (
-        row.precipitationType === code &&
-        (!worst || code > precipitationTypes[worst])
-      )
-        worst = name as keyof typeof precipitationTypes;
-  if (worst) return worst;
-  const rate = Math.max(...rows.map((r) => r.precipitationRateMmH));
+  let worst = 0,
+    rate = 0,
+    probability = 0;
+  for (const row of rows) {
+    const code = row.precipitationType;
+    if (code !== null && code > worst && typesByCode.has(code)) worst = code;
+    rate = Math.max(rate, row.precipitationRateMmH);
+    probability = Math.max(probability, row.precipitationProbability);
+  }
+  const kind = typesByCode.get(worst);
+  if (kind) return kind;
   if (rate >= 4) return 'heavy_rain';
   if (rate >= 0.5) return 'rain';
   if (rate >= 0.1) return 'light_rain';
-  return rows.some((r) => r.precipitationProbability >= 0.3)
-    ? 'possible'
-    : 'dry';
+  return probability >= 0.3 ? 'possible' : 'dry';
 };

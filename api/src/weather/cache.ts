@@ -12,6 +12,7 @@ import {
   provenanceSchema,
   resolvedLocationSchema,
 } from './evidence.ts';
+import { forecastTimeParser } from './forecast-time.ts';
 import { forecastDescriptorSchema, utcInstant } from './validation.ts';
 
 export type ForecastCache = Readonly<{
@@ -59,6 +60,15 @@ export const isFreshForecast = (
   now >= Date.parse(result.provenance.retrievedAt) &&
   now < forecastStaleAt(result, request, ttlSeconds) &&
   now - freshnessAt(result, request) >= -300_000;
+const aggregation = z.enum([
+  'mean',
+  'minimum',
+  'maximum',
+  'accumulation',
+  'event',
+  'categorical-summary',
+]);
+
 /** Validated cacheable evidence; offline calibration uses the same snapshot shape. */
 const forecastSnapshotSchema = z.object({
   status: z.enum(['complete', 'partial']),
@@ -73,19 +83,12 @@ const forecastSnapshotSchema = z.object({
         z.object({
           validAt: utcInstant,
           value: z.number().nullable(),
-          time: z.union([
+          time: z.discriminatedUnion('kind', [
             z.object({ kind: z.literal('instant'), at: utcInstant }),
             z.object({
               kind: z.literal('period'),
               range,
-              aggregation: z.enum([
-                'mean',
-                'minimum',
-                'maximum',
-                'accumulation',
-                'event',
-                'categorical-summary',
-              ]),
+              aggregation,
             }),
           ]),
         }),
@@ -105,53 +108,149 @@ const forecastSnapshotSchema = z.object({
     }),
   ),
 });
-const sampleBounds = (sample: ForecastSample) =>
-  sample.time.kind === 'period' &&
-  (sample.time.aggregation !== 'mean' ||
-    Date.parse(sample.time.range.end) - Date.parse(sample.time.range.start) >=
-      3_600_000)
-    ? ([
-        Date.parse(sample.time.range.start),
-        Date.parse(sample.time.range.end),
-      ] as const)
-    : ([
-        Date.parse(sample.validAt),
-        Date.parse(sample.validAt) + 3_600_000,
-      ] as const);
-const contiguous = (samples: readonly ForecastSample[]) =>
-  samples.length > 0 &&
-  samples.every((sample, index) => {
-    const previous = samples[index - 1];
-    return (
-      sample.value !== null &&
-      (!previous ||
-        (sampleBounds(sample)[0] >= sampleBounds(previous)[0] &&
-          sampleBounds(sample)[0] <= sampleBounds(previous)[1]))
-    );
-  });
+const sampleBounds = (
+  sample: ForecastSample,
+  at: number,
+  parse: typeof Date.parse,
+) => {
+  if (sample.time.kind === 'period') {
+    const start = parse(sample.time.range.start),
+      end = parse(sample.time.range.end);
+    if (sample.time.aggregation !== 'mean' || end - start >= 3_600_000)
+      return { start, end };
+  }
+  return { start: at, end: at + 3_600_000 };
+};
+const contiguous = (samples: readonly ForecastSample[]) => {
+  let previous: ReturnType<typeof sampleBounds> | undefined;
+  for (const sample of samples) {
+    if (sample.value === null) return false;
+    const bounds = sampleBounds(sample, Date.parse(sample.validAt), Date.parse);
+    if (
+      previous &&
+      !(bounds.start >= previous.start && bounds.start <= previous.end)
+    )
+      return false;
+    previous = bounds;
+  }
+  return samples.length > 0;
+};
+type Snapshot = z.infer<typeof forecastSnapshotSchema>;
+const continuousEssentials = (result: Pick<Fresh[0], 'series' | 'issues'>) =>
+  !result.issues.some((i) => i.code === 'missing-data') ||
+  (result.series.some(
+    (s) =>
+      s.descriptor.kind === 'category' &&
+      s.descriptor.quantity === 'sky-condition',
+  ) &&
+    result.series.every(
+      ({ descriptor, samples }) =>
+        descriptor.kind === 'category' ||
+        optionalDisplayDescriptors.some(
+          (d) => descriptorKey(d) === descriptorKey(descriptor),
+        ) ||
+        contiguous(samples),
+    ));
 export const cachedForecastSchema = forecastSnapshotSchema.refine(
-  (result) =>
-    !result.issues.some((i) => i.code === 'missing-data') ||
-    (result.series.some(
-      (s) =>
-        s.descriptor.kind === 'category' &&
-        s.descriptor.quantity === 'sky-condition',
-    ) &&
-      result.series.every(
-        ({ descriptor, samples }) =>
-          descriptor.kind === 'category' ||
-          optionalDisplayDescriptors.some(
-            (d) => descriptorKey(d) === descriptorKey(descriptor),
-          ) ||
-          contiguous(samples),
-      )),
+  continuousEssentials,
   'Only missing sunshine may be retained in an otherwise continuous snapshot.',
 );
+
+// A typical horizon repeats the same timestamps thousands of times. Store
+// one axis only if every field has identical validity times and each period
+// ends at the next instant. Keep the final endpoint explicitly and fall back
+// to the original snapshot whenever a field has different timing.
+const alignedSchema = forecastSnapshotSchema
+  .extend({
+    format: z.literal('aligned-v1'),
+    times: z.array(utcInstant).min(1),
+    series: z
+      .array(
+        forecastSnapshotSchema.shape.series.element
+          .omit({ samples: true })
+          .extend({
+            period: z.object({ aggregation, end: utcInstant }).nullable(),
+            values: z.array(z.number().nullable()),
+          }),
+      )
+      .min(1),
+  })
+  .refine((s) =>
+    s.series.every((field) => field.values.length === s.times.length),
+  );
+
+const compactSnapshot = (snapshot: Fresh[0]) => {
+  const first = snapshot.series[0];
+  if (!first?.samples.length) return;
+  const times = first.samples.map((sample) => sample.validAt);
+  const series = [];
+  for (const { samples, ...metadata } of snapshot.series) {
+    if (samples.length !== times.length) return;
+    const last = samples.at(-1)?.time;
+    const period =
+      last?.kind === 'period'
+        ? { aggregation: last.aggregation, end: last.range.end }
+        : null;
+    const values = [];
+    for (const [i, { validAt, time, value }] of samples.entries()) {
+      if (validAt !== times[i]) return;
+      if (time.kind === 'instant') {
+        if (period || time.at !== validAt) return;
+      } else if (
+        time.kind !== 'period' ||
+        !period ||
+        time.aggregation !== period.aggregation ||
+        time.range.start !== validAt ||
+        time.range.end !== (times[i + 1] ?? period.end)
+      )
+        return;
+      values.push(value);
+    }
+    series.push({ ...metadata, period, values });
+  }
+  return { ...snapshot, format: 'aligned-v1', times, series };
+};
+
+// Validate each distinct timestamp only once on a cache miss. Packing
+// checks that omitted timestamps and statistics are exactly reconstructible.
+const snapshotForCache = (result: Fresh[0]) => {
+  const compact = compactSnapshot(result);
+  if (!compact) return cachedForecastSchema.safeParse(result).data;
+  const parsed = alignedSchema.safeParse(compact);
+  if (parsed.success && continuousEssentials(result)) return parsed.data;
+};
+
+const readSnapshot = (value: unknown): Snapshot | undefined => {
+  if (!value || typeof value !== 'object' || !('format' in value))
+    return cachedForecastSchema.safeParse(value).data;
+  const parsed = alignedSchema.safeParse(value);
+  if (!parsed.success) return;
+  const { times, series, format: _, ...metadata } = parsed.data;
+  const result: Snapshot = {
+    ...metadata,
+    series: series.map(({ values, period, ...field }) => ({
+      ...field,
+      samples: times.map((validAt, i) => ({
+        validAt,
+        value: values[i] ?? null,
+        time: period
+          ? {
+              kind: 'period',
+              aggregation: period.aggregation,
+              range: { start: validAt, end: times[i + 1] ?? period.end },
+            }
+          : { kind: 'instant', at: validAt },
+      })),
+    })),
+  };
+  return continuousEssentials(result) ? result : undefined;
+};
 
 /** Source fallback must assess the requested comparison, not unused prefetched hours. */
 const forRequestedRange = (
   result: LocationForecastResult,
   request: ForecastRequest,
+  parse: typeof Date.parse,
 ): LocationForecastResult => {
   if (result.status === 'unavailable') return result;
   const first =
@@ -164,21 +263,15 @@ const forRequestedRange = (
       result.series.find(
         (s) => descriptorKey(s.descriptor) === descriptorKey(descriptor),
       )?.samples ?? [];
-    return (
-      Math.min(
-        Infinity,
-        ...samples.map((s) =>
-          Math.min(Date.parse(s.validAt), sampleBounds(s)[0]),
-        ),
-      ) <= first &&
-      Math.max(
-        -Infinity,
-        ...samples.map((s) =>
-          Math.max(Date.parse(s.validAt) + 3_600_000, sampleBounds(s)[1]),
-        ),
-      ) >=
-        last + 3_600_000
-    );
+    let firstAt = Infinity,
+      lastAt = -Infinity;
+    for (const sample of samples) {
+      const at = parse(sample.validAt);
+      const bounds = sampleBounds(sample, at, parse);
+      firstAt = Math.min(firstAt, at, bounds.start);
+      lastAt = Math.max(lastAt, at + 3_600_000, bounds.end);
+    }
+    return firstAt <= first && lastAt >= last + 3_600_000;
   });
   const issues = result.issues.filter(
     (i) => i.code !== 'outside-forecast-horizon',
@@ -256,9 +349,8 @@ export const withForecastCache = (
           try {
             const text = await cache.get(key);
             if (!text) return null;
-            const parsed = cachedForecastSchema.safeParse(JSON.parse(text));
-            if (!parsed.success) return null;
-            const result = parsed.data;
+            const result = readSnapshot(JSON.parse(text));
+            if (!result) return null;
             if (
               !isFreshForecast(result, request, now, ttl) ||
               JSON.stringify(result.provenance.source) !==
@@ -311,17 +403,14 @@ export const withForecastCache = (
     await Promise.all(
       results.map(async (result, index) => {
         const key = keys[index];
-        if (
-          !result ||
-          found[index] ||
-          !key ||
-          !cachedForecastSchema.safeParse(result).success
-        )
-          return;
+        if (!result || found[index] || !key) return;
+        if (result.status === 'unavailable') return;
         try {
+          const snapshot = snapshotForCache(result);
+          if (!snapshot) return;
           await cache.put(
             key,
-            JSON.stringify(result),
+            JSON.stringify(snapshot),
             Math.max(ttl, options.retentionSeconds ?? ttl),
           );
         } catch {
@@ -330,11 +419,12 @@ export const withForecastCache = (
       }),
     );
     // The provider contract guarantees one result per location; preserve a failure if broken.
+    const parse = forecastTimeParser();
     return results.map((result, index) =>
       result
         ? options.forecastHorizonHours === undefined
           ? result
-          : forRequestedRange(result, originalRequest)
+          : forRequestedRange(result, originalRequest, parse)
         : {
             status: 'unavailable',
             requested: request.locations[index] as NonNullable<

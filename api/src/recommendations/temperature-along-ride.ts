@@ -32,6 +32,7 @@ export const windChillC = (airC: number, windKph: number) => {
 export const compileDisplayWeather = (
   result: LocationForecastResult,
   required: readonly ForecastDescriptor[],
+  parse = Date.parse,
 ) => {
   const series = result.status === 'unavailable' ? [] : result.series;
   const samples = (descriptor: ForecastDescriptor | undefined) =>
@@ -45,19 +46,22 @@ export const compileDisplayWeather = (
       (d) => d.kind === 'scalar' && d.measure.quantity === 'air-temperature',
     ),
   );
-  const wind = compileSeries(
-    samples(
-      required.find(
-        (d) => d.kind === 'scalar' && d.measure.quantity === 'wind-speed',
-      ),
-    ),
-  );
   const derived =
     result.status !== 'unavailable' &&
     result.provenance.source.providerId === 'met-office-bpf';
-  const feelsLike = derived
+  const wind = derived
+    ? compileSeries(
+        samples(
+          required.find(
+            (d) => d.kind === 'scalar' && d.measure.quantity === 'wind-speed',
+          ),
+        ),
+        parse,
+      )
+    : null;
+  const feelsLike = wind
     ? air.map((sample) => {
-        const speed = wind(Date.parse(sample.validAt));
+        const speed = wind(parse(sample.validAt));
         return {
           ...sample,
           value:
@@ -71,14 +75,14 @@ export const compileDisplayWeather = (
     (s) =>
       s.time.kind === 'period' &&
       s.time.aggregation === 'accumulation' &&
-      Date.parse(s.time.range.end) - Date.parse(s.time.range.start) === HOUR,
+      parse(s.time.range.end) - parse(s.time.range.start) === HOUR,
   );
   return {
-    air: compileTemperature(air),
-    feelsLike: compileTemperature(feelsLike),
+    air: compileTemperature(air, parse),
+    feelsLike: compileTemperature(feelsLike, parse),
     hasFeelsLike: feelsLike.some((sample) => sample.value !== null),
     feelsLikeBasis: derived ? ('derived' as const) : ('provider' as const),
-    precipitationAmount: compileSeries(amount),
+    precipitationAmount: compileSeries(amount, parse),
   };
 };
 type DisplayWeather = ReturnType<typeof compileDisplayWeather>;
@@ -131,23 +135,44 @@ export const usualTemperatureC = (hour: number, low: number, high: number) => {
         : (1 + Math.cos((Math.PI * (hour - 15)) / 6)) / 2;
   return low + (high - low) * fraction;
 };
+const localHour = (at: number, timeZone: string) => {
+  const local = Temporal.Instant.fromEpochMilliseconds(
+    Math.trunc(at),
+  ).toZonedDateTimeISO(timeZone);
+  return (
+    local.hour +
+    local.minute / 60 +
+    local.second / 3600 +
+    local.millisecond / HOUR
+  );
+};
+
+// Many rides share timestamps. Cache only the wall-clock hour, never the
+// climate value, which varies by route. Each comparison owns its own cache.
+export const createLocalHourLookup = () => {
+  const zones = new Map<string, Map<number, number>>();
+  return (at: number, timeZone: string) => {
+    let hours = zones.get(timeZone);
+    if (!hours) {
+      hours = new Map();
+      zones.set(timeZone, hours);
+    }
+    const ms = Math.trunc(at);
+    const known = hours.get(ms);
+    if (known !== undefined) return known;
+    const h = localHour(ms, timeZone);
+    if (hours.size < 4096) hours.set(ms, h);
+    return h;
+  };
+};
+
 export const usualTemperatureAt = (
   at: number,
   usual: NonNullable<UsualClimate>,
   timeZone: string,
-) => {
-  const local = Temporal.Instant.fromEpochMilliseconds(
-    Math.trunc(at),
-  ).toZonedDateTimeISO(timeZone);
-  return usualTemperatureC(
-    local.hour +
-      local.minute / 60 +
-      local.second / 3600 +
-      local.millisecond / HOUR,
-    usual.averageLowC,
-    usual.averageHighC,
-  );
-};
+  hour = localHour,
+) =>
+  usualTemperatureC(hour(at, timeZone), usual.averageLowC, usual.averageHighC);
 
 type ValuePoint = { at: number; value: number | null };
 /** Integrate piecewise-linear evidence, never bridge an unknown interval. */
@@ -183,6 +208,7 @@ export const temperatureAlongRideFor = (
   weather: ReadonlyMap<string, DisplayWeather>,
   usual: UsualClimate,
   timeZone: string,
+  hour = createLocalHourLookup(),
 ) => {
   const duration = finish - departure;
   const sections = route.legs.map((leg) => ({
@@ -208,25 +234,35 @@ export const temperatureAlongRideFor = (
   });
   const readings = new Map<number, Reading>();
   const put = (point: Reading) => readings.set(point.at, point);
-  const at = (time: number) =>
-    reading(
+  let index = 0;
+  const at = (time: number) => {
+    while (
+      index + 1 < sections.length &&
+      (sections[index]?.end ?? Infinity) <= time
+    )
+      index++;
+    const section = sections[index];
+    return reading(
       time === finish
         ? sections.at(-1)
-        : sections.find((s) => s.start <= time && time < s.end),
+        : section && section.start <= time && time < section.end
+          ? section
+          : undefined,
       time,
     );
+  };
   const regular: ValuePoint[] = [];
   for (let time = departure; time < finish; time += 10 * MINUTE) {
     put(at(time));
     regular.push({
       at: time,
-      value: usual ? usualTemperatureAt(time, usual, timeZone) : null,
+      value: usual ? usualTemperatureAt(time, usual, timeZone, hour) : null,
     });
   }
   put(at(finish));
   regular.push({
     at: finish,
-    value: usual ? usualTemperatureAt(finish, usual, timeZone) : null,
+    value: usual ? usualTemperatureAt(finish, usual, timeZone, hour) : null,
   });
   const extrema: Partial<
     Record<'airMin' | 'airMax' | 'feelsMin' | 'feelsMax', Reading>
@@ -239,31 +275,40 @@ export const temperatureAlongRideFor = (
   let previous: Reading | undefined;
   let airIntegral = 0;
   let airComplete = true;
+  // Walk only knots inside each section. Fold the trapezoids directly
+  // instead of allocating a list of readings for every leg.
+  const times: number[] = [];
   for (const section of sections) {
-    const times = [
-      ...new Set(
-        [
-          section.start,
-          section.end,
-          ...(section.weather?.air.sampleTimes ?? []),
-          ...(section.weather?.feelsLike.sampleTimes ?? []),
-        ].filter((time) => time >= section.start && time <= section.end),
-      ),
-    ].sort((a, b) => a - b);
-    // Exact samples on both ends of a long/missing bracket do not cover its interior.
-    for (let i = times.length - 1; i > 0; i--) {
-      const middle = ((times[i - 1] ?? 0) + (times[i] ?? 0)) / 2;
-      const value = reading(section, middle);
-      if (value.air === null || value.feels === null)
-        times.splice(i, 0, middle);
+    times.length = 0;
+    const { start, end, weather: site } = section;
+    if (site) {
+      for (const series of [site.air, site.feelsLike]) {
+        for (
+          let i = series.indexAt(start);
+          i < series.sampleTimes.length;
+          i++
+        ) {
+          const knot = series.sampleTimes[i];
+          if (knot === undefined || knot >= end) break;
+          if (knot > start) times.push(knot);
+        }
+      }
     }
-    const evidence = times.map((time) => reading(section, time));
-    const mean = timeWeightedMean(
-      evidence.map((p) => ({ at: p.at, value: p.air })),
-    );
-    if (mean === null) airComplete = false;
-    else airIntegral += mean * (section.end - section.start);
-    for (const value of evidence) {
+    if (times.length > 1) times.sort((a, b) => a - b);
+    times.push(end);
+    let last: Reading | undefined;
+    let area = 0,
+      span = 0;
+    const take = (value: Reading) => {
+      if (last) {
+        if (last.air === null || value.air === null) airComplete = false;
+        else {
+          const dt = value.at - last.at;
+          area += ((last.air + value.air) / 2) * dt;
+          span += dt;
+        }
+      }
+      last = value;
       // Keep the outgoing section's left limit distinct from the entering section
       // at a discontinuity. The at-most-1ms offset is only a chart timestamp.
       const point =
@@ -290,7 +335,19 @@ export const temperatureAlongRideFor = (
         put(point);
       }
       previous = point;
+    };
+    take(reading(section, start));
+    let left = start;
+    for (const right of times) {
+      if (right === left) continue;
+      // A missing reading between two exact samples must break the trace.
+      const mid = reading(section, (left + right) / 2);
+      if (mid.air === null || mid.feels === null) take(mid);
+      take(reading(section, right));
+      left = right;
     }
+    if (span <= 0) airComplete = false;
+    else airIntegral += (area / span) * (end - start);
   }
   for (const point of Object.values(extrema)) put(point);
   const usualMean = usual ? timeWeightedMean(regular) : null;
@@ -302,7 +359,9 @@ export const temperatureAlongRideFor = (
           (point.at - departure) / MINUTE,
           rounded(point.air),
           rounded(point.feels),
-          usual ? tenth(usualTemperatureAt(point.at, usual, timeZone)) : null,
+          usual
+            ? tenth(usualTemperatureAt(point.at, usual, timeZone, hour))
+            : null,
         ],
       ),
     feelsLikeBasis:

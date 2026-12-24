@@ -26,36 +26,38 @@ export const intersectIntervals = (
   }
   return result;
 };
-const sampleIntervals = (samples: readonly ForecastSample[]) => {
-  const intervals = samples
-    .filter((s) => s.value !== null)
-    .map((s) =>
-      s.time.kind === 'period' &&
-      (s.time.aggregation !== 'mean' ||
-        Date.parse(s.time.range.end) - Date.parse(s.time.range.start) >=
-          3_600_000)
-        ? {
-            start: Date.parse(s.time.range.start),
-            end: Date.parse(s.time.range.end),
-          }
-        : {
-            start: Date.parse(s.validAt) - 1_800_000,
-            end: Date.parse(s.validAt) + 1_800_000,
-          },
-    )
-    .sort((a, b) => a.start - b.start);
+const sampleIntervals = (
+  samples: readonly ForecastSample[],
+  parse: typeof Date.parse,
+) => {
+  const intervals: Interval[] = [];
+  for (const sample of samples) {
+    if (sample.value === null) continue;
+    if (sample.time.kind === 'period') {
+      const start = parse(sample.time.range.start),
+        end = parse(sample.time.range.end);
+      if (sample.time.aggregation !== 'mean' || end - start >= 3_600_000) {
+        intervals.push({ start, end });
+        continue;
+      }
+    }
+    const at = parse(sample.validAt);
+    intervals.push({ start: at - 1_800_000, end: at + 1_800_000 });
+  }
+  intervals.sort((a, b) => a.start - b.start);
   const merged: Interval[] = [];
   for (const interval of intervals) {
     const last = merged.at(-1);
     if (last && interval.start <= last.end)
       last.end = Math.max(last.end, interval.end);
-    else merged.push({ ...interval });
+    else merged.push(interval);
   }
   return merged;
 };
 export const forecastIntervals = (
   result: LocationForecastResult | undefined,
   required: readonly ForecastDescriptor[],
+  parse = Date.parse,
 ) => {
   if (
     !result ||
@@ -72,12 +74,13 @@ export const forecastIntervals = (
     return [];
   let intervals: Interval[] = [{ start: -Infinity, end: Infinity }];
   for (const descriptor of required) {
+    const key = descriptorKey(descriptor);
     const series = result.series.find(
-      (s) => descriptorKey(s.descriptor) === descriptorKey(descriptor),
+      (s) => descriptorKey(s.descriptor) === key,
     );
     intervals = intersectIntervals(
       intervals,
-      sampleIntervals(series?.samples ?? []),
+      sampleIntervals(series?.samples ?? [], parse),
     );
   }
   return intervals;

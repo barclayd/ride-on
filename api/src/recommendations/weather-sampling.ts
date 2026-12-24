@@ -1,32 +1,27 @@
 import type { ForecastSample } from '../weather/contracts.ts';
+import { compileTimeIndex } from '../weather/forecast-time.ts';
 
 const HOUR = 3_600_000;
 
 /** Compile timestamps once; all departure comparisons reuse these lookups. */
-export const compileSeries = (samples: readonly ForecastSample[]) => {
-  const indexed = samples.map((sample) => ({
-    validAt: Date.parse(sample.validAt),
-    value: sample.value,
-    period:
-      sample.time.kind === 'period' &&
-      (sample.time.aggregation !== 'mean' ||
-        Date.parse(sample.time.range.end) -
-          Date.parse(sample.time.range.start) >=
-          HOUR)
-        ? {
-            start: Date.parse(sample.time.range.start),
-            end: Date.parse(sample.time.range.end),
-          }
-        : null,
-  }));
-  return (at: number): number | null => {
-    let low = 0;
-    let high = indexed.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if ((indexed[mid]?.validAt ?? Infinity) < at) low = mid + 1;
-      else high = mid;
+export const compileSeries = (
+  samples: readonly ForecastSample[],
+  parse = Date.parse,
+) => {
+  const indexed = samples.map((sample) => {
+    const validAt = parse(sample.validAt);
+    let period = null;
+    if (sample.time.kind === 'period') {
+      const start = parse(sample.time.range.start),
+        end = parse(sample.time.range.end);
+      if (sample.time.aggregation !== 'mean' || end - start >= HOUR)
+        period = { start, end };
     }
+    return { validAt, value: sample.value, period };
+  });
+  const indexAt = compileTimeIndex(indexed.map((point) => point.validAt));
+  return (at: number): number | null => {
+    const low = indexAt(at);
     let nearest: (typeof indexed)[number] | undefined;
     for (
       let index = Math.max(0, low - 1);
