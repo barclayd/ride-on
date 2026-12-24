@@ -1,6 +1,52 @@
 # Should Ride On move scoring to Rust?
 
-Keep the API in TypeScript. On the five-day search, reusing parsed timestamps
+The Worker uses TypeScript throughout. The optimised implementation cut the
+median warm request for 12 routes over five days from **2,529 ms to 258 ms**
+in local workerd. The scoring rules and API response stayed the same.
+
+## Full TypeScript implementation
+
+These are median end-to-end times from five warm requests per case against
+[`e768c1f`](https://github.com/barclayd/ride-on/commit/e768c1f)
+and the optimised Worker. Both used `comfort-v0.24`. Each run included local D1,
+KV, ranking, evidence, tracking writes and reading the full response body.
+WeatherKit was mocked. Warm requests made zero upstream calls.
+
+| Routes × days | Departures | Weather | Before | After | Speedup |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 3 × 1 | 36 | Steady | 278 ms | 63 ms | 4.4× |
+| 3 × 1 | 36 | Changing | 332 ms | 77 ms | 4.3× |
+| 12 × 5 | 720 | Steady | 2,529 ms | 258 ms | 9.8× |
+| 12 × 5 | 720 | Changing | 3,047 ms | 374 ms | 8.1× |
+
+Each comparison reuses forecast times, coverage and departure windows across
+days. It scores every departure, then builds detailed evidence for the rides
+it returns. The cache stores a shared timeline when it can reconstruct every
+instant and period exactly. Older entries remain readable.
+
+Run both workloads from `api/` with Node 24 or later.
+
+```sh
+node scripts/benchmark-planning.ts --suite
+node scripts/benchmark-planning.ts --suite --varied
+```
+
+Each command imports 12 synthetic routes, exercises the small plan first,
+then expands it to all 12 routes. Each plan gets one initial request and one
+untimed warm-up before measurement. The second plan reuses three routes'
+forecasts, so its initial request is only a partial cache miss. The varied
+case adds winding routes, changing hourly weather, sunshine and cloud weights,
+a gust limit and a preference for tailwinds.
+
+For the before-and-after comparison, the harness fixed route IDs and
+normalised generated recommendation IDs and references. All four complete
+warm responses matched byte for byte. The checked-in suite checks repeatability
+within each run. These local times do not predict production latency or
+billable CPU time.
+
+## Original Rust experiment
+
+On the five-day search, reusing parsed timestamps
 and combining repeated calculations in TypeScript cut median request time
 by **38%** and engine time by **44%**. The optimised TypeScript and Rust
 versions finished within 1% of each other on both searches, a smaller
@@ -17,7 +63,7 @@ days and 720 possible departures.
 
 | Implementation | Engine, 1 day | Engine, 5 days | Full request, 1 day | Full request, 5 days |
 | --- | ---: | ---: | ---: | ---: |
-| Current TypeScript | 83 ms | 1,643 ms | 288 ms | 2,629 ms |
+| Original TypeScript | 83 ms | 1,643 ms | 288 ms | 2,629 ms |
 | Rust scoring loops | 75 ms | 1,513 ms | 270 ms | 2,514 ms |
 | TypeScript with timestamp reuse | 54 ms | 1,060 ms | 239 ms | 1,785 ms |
 | Reuse plus one-pass TypeScript | 47 ms | 920 ms | 213 ms | 1,638 ms |
@@ -106,11 +152,7 @@ reduce the percentage saving when forecasts are missing from cache. The
 fixtures do not exercise mixed regions, ride history, seasonal adjustments or
 the dry-road model.
 
-## Next step
+## Production follow-up
 
-Pass a bounded timestamp lookup through the comparison explicitly. Keep it
-local to one request so concurrent riders share no state. Check missing hours,
-period boundaries, mixed providers and stale preview dates against existing
-replays. Then measure deployed Worker CPU and endpoint latency separately
-for cache hits and misses. Consider a Rust module again if a specific numeric
-loop still dominates after those changes.
+Compare deployed Worker CPU and endpoint latency separately for cache hits
+and misses. Revisit a Rust module if a specific numeric loop dominates.

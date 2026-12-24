@@ -178,3 +178,26 @@ test('forecast details contain only visited sites, bracket temperatures and full
   expect(site.source.providerId).toBe('fixture');
   expect(forecasts).toHaveLength(2);
 });
+
+test('indexed weather preserves half-hour ties, irregular intervals and the first equal extreme', () => {
+  const samples = points([10, 12, 12, 9]);
+  expect(sampleAt(samples, at(8.5))).toBe(10);
+  expect(sampleAt(samples, at(8.5) + 0.25)).toBe(12);
+  expect(sampleAt(samples, at(11.5))).toBe(9);
+  expect(sampleAt(samples, at(11.5) + 0.25)).toBeNull();
+  expect(compileTemperature(samples).range(at(8), at(11))).toEqual({
+    minimum: { at: at(11), value: 9 },
+    maximum: { at: at(9), value: 12 },
+  });
+  const halfHour = new Date(at(8.5)).toISOString();
+  const irregular: ForecastSample[] = [
+    present(samples[0]),
+    { validAt: halfHour, time: { kind: 'instant', at: halfHour }, value: 14 },
+    ...samples.slice(1),
+  ];
+  expect(compileTemperature(irregular).range(at(8.25), at(9.25))).toEqual({
+    minimum: { at: at(8.25), value: 12 },
+    maximum: { at: at(8.5), value: 14 },
+  });
+  expect(sampleAt(irregular, at(8.75))).toBe(14);
+});
