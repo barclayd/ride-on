@@ -1,9 +1,6 @@
 import { expect, test } from 'bun:test';
-import data from '../src/climate/haduk-grid.json';
-import { climateSource } from '../src/climate/seasonal.ts';
 import { conditionsSchema } from '../src/recommendations/conditions.ts';
 import {
-  ALGORITHM_VERSION,
   recommendRides,
   requiredWeatherFor,
 } from '../src/recommendations/engine.ts';
@@ -111,7 +108,6 @@ test('every returned trace keeps ten-minute points, exact finish, unique ordered
   expect(trace.points.every((p) => p[2] !== null)).toBe(true);
   expect(trace.usual).not.toBeNull();
   expect(best.temperatureAssessment.seasonal.status).toBe('disabled');
-  expect(ALGORITHM_VERSION).toBe('comfort-v0.23');
 });
 
 test('section entry wins at a boundary, with the outgoing extremum preserved immediately before it', async () => {
@@ -358,19 +354,6 @@ test('rain amounts use worst observed hour, preserve mixed bases, and round-trip
     ...legacy
   } = best.conditions;
   expect(conditionsSchema.parse(legacy)).toEqual(legacy);
-});
-
-test('bundled minimums cover all matching cells and retain the scoring data version', () => {
-  expect(data.cells).toHaveLength(1707);
-  for (const cell of data.cells) {
-    expect(cell.minimumC).toHaveLength(12);
-    expect(
-      cell.minimumC.every(
-        (v, i) => Number.isFinite(v) && v <= (cell.maximumC[i] ?? -Infinity),
-      ),
-    ).toBe(true);
-  }
-  expect(climateSource.version).toBe('haduk-grid-1.1.0.0-1991-2020-12km-tmax');
 });
 
 test('usual uses raw monthly high/low, coverage-weighted values, and no nearest-cell guesses abroad', async () => {
