@@ -1,5 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import {
+  elevationResponseSchema,
   errorSchema,
   geometryResponseSchema,
   healthSchema,
@@ -143,6 +144,14 @@ export const libraryRoutes = {
     security,
     request: { params },
     responses: { 200: json(geometryResponseSchema), ...errors },
+  }),
+  elevation: createRoute({
+    method: 'get',
+    path: '/routes/{id}/elevation',
+    operationId: 'getRouteElevation',
+    security,
+    request: { params },
+    responses: { 200: json(elevationResponseSchema), ...errors },
   }),
   surface: createRoute({
     method: 'get',

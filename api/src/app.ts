@@ -63,6 +63,10 @@ import { experienceRoutes } from './rides/experience-routes.ts';
 import { recordRecommendation } from './rides/recommendation-snapshot.ts';
 import { rideRoutes } from './rides/routes.ts';
 import { prepareRoads } from './roads/assessment.ts';
+import {
+  ELEVATION_ATTRIBUTION,
+  elevationAlong,
+} from './routes/elevation-profile.ts';
 import { importGpx } from './routes/gpx.ts';
 import { importSourceRoute } from './routes/import.ts';
 import {
@@ -195,7 +199,7 @@ export const createApp = (
   registerRoute(app, libraryRoutes.health, (c) =>
     c.json({
       ok: true,
-      version: '0.54.0',
+      version: '0.55.0',
       algorithmVersion: ALGORITHM_VERSION,
       revision: c.env.CF_VERSION_METADATA?.tag || null,
     }),
@@ -490,6 +494,36 @@ export const createApp = (
       routeId: id,
       version: record.version,
       geometry: record.route.geometry ?? null,
+    });
+  });
+  registerRoute(app, libraryRoutes.elevation, async (c) => {
+    const id = validateInput(z.uuid(), c.req.param('id'));
+    const record = await store(c.env).get(c.get('ownerId'), id);
+    if (!record)
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'The route was not found.');
+    if (c.env.ELEVATION_MODE !== 'non-commercial')
+      throw new AppError(
+        503,
+        'ELEVATION_DISABLED',
+        'Route elevation is not enabled.',
+      );
+    const { geometry } = record.route;
+    const heightsM = geometry
+      ? await elevationAlong(geometry, {
+          get: (key) => c.env.WEATHER_CACHE.get(key),
+          put: (key, value) => c.env.WEATHER_CACHE.put(key, value),
+        }).catch(() => {
+          throw new AppError(
+            503,
+            'ELEVATION_UNAVAILABLE',
+            'Route elevation is unavailable right now.',
+          );
+        })
+      : null;
+    return c.json({
+      routeId: id,
+      version: record.version,
+      elevation: heightsM && { heightsM, attribution: ELEVATION_ATTRIBUTION },
     });
   });
   registerRoute(app, libraryRoutes.upload, async (c) => {

@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API v0.55.0 adds [route elevation](#route-elevation): 100 heights along a saved route, for drawing its profile. Scores and `ascentM` don't use them.
+
 API v0.54.0 adds a [calibrated ERA5 fallback](global-sunshine.md) for seasonal sunshine scoring. `comfort-v0.24` preserves the existing WMO reference wherever a station is available.
 
 API v0.53.0 extends [seasonal temperature scoring](seasonal-temperature.md#weatherkit-coverage-and-cost) beyond the UK with Apple Weather monthly averages. `comfort-v0.23` keeps HadUK-Grid wherever available. The existing switch, saved preferences, hard limits, forecast selection and sunshine model stay the same.
@@ -533,6 +535,46 @@ the enrichment itself does not rerank or fetch weather. Journeys without support
 surface data are also marked attempted, avoiding repeated imports on every visit.
 Users receive this behavior after installing the updated extension. Future adapter
 changes must advance the marker/mapping version if re-enrichment is required.
+
+## Route elevation
+
+`GET /routes/<id>/elevation` returns the heights along a saved route, for drawing its
+profile (v0.55.0):
+
+```json
+{
+  "routeId": "00000000-0000-4000-8000-000000000001",
+  "version": 3,
+  "elevation": {
+    "heightsM": [12, 14, 15],
+    "attribution": {
+      "text": "Elevation by Open-Meteo, using the Copernicus DEM GLO-90; sampled along the route by Ride On.",
+      "url": "https://open-meteo.com/en/docs/elevation-api",
+      "licence": "CC BY 4.0"
+    }
+  }
+}
+```
+
+- `heightsM` always has 100 heights in metres (shortened above), evenly spaced by
+  distance. The first is the start and the last is the finish. Heights can be negative.
+- They come from the stored line, not the GPX file, so every saved route with a line
+  has them and nothing needs importing again.
+- `elevation` is null when the route has no stored line. Authentication and owner
+  isolation match route reads.
+- Don't measure ascent from them. The model has a 90 m grid and 100 points miss the
+  short climbs, so `ascentM` and the scores don't use them.
+- Show the attribution wherever the profile appears. Open-Meteo asks for a credit to
+  itself and to the Copernicus programme.
+
+Each new line costs one Open-Meteo request, which sends its 100 coordinates and nothing
+about the rider. The heights then stay in `WEATHER_CACHE` with no expiry, under a hash of
+the line, so routes with the same line share them. Coordinates are never logged.
+
+`503 ELEVATION_UNAVAILABLE` means Open-Meteo failed. Nothing is cached, so a later read
+can succeed. `ELEVATION_MODE=non-commercial` enables the endpoint; any other value returns
+`503 ELEVATION_DISABLED`. Open-Meteo's free service is for non-commercial use, under
+10,000 calls a day.
 
 ## Saved shortlist
 

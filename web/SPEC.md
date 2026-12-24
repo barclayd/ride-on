@@ -585,7 +585,7 @@ There's one geometry request per route, so a big library means many requests.
 
 The first two are on iPhone already. The app does them on the phone, so the API never needed to.
 
-- **Elevation for the profile** (first, as Dan asked): `GET /routes/:id/elevation` returns 100 heights,
+- **Elevation for the profile** (done): `GET /routes/:id/elevation` returns 100 heights,
   evenly spaced along the stored line.
   - They come from Open-Meteo, as they do in the iPhone app, and are cached for good.
   - They're for drawing only. `ascentM` still comes from the imported file.

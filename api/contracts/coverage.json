@@ -6,6 +6,7 @@
     "GET /route-sources",
     "GET /routes",
     "GET /routes/{id}",
+    "GET /routes/{id}/elevation",
     "GET /routes/{id}/geometry",
     "GET /routes/{id}/surface",
     "GET /users/me",

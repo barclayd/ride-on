@@ -97,6 +97,25 @@ export const geometryResponseSchema = z
     geometry: geometrySchema.nullable(),
   })
   .openapi('RouteGeometry');
+export const elevationResponseSchema = z
+  .object({
+    routeId: z.uuid(),
+    version: z.number().int(),
+    elevation: z
+      .object({
+        heightsM: z.array(z.number()).length(100).openapi({
+          description:
+            'Metres above sea level at 100 points evenly spaced by distance, from the start to the finish. For drawing a profile, not for measuring ascent.',
+        }),
+        attribution: z.object({
+          text: z.string(),
+          url: z.string(),
+          licence: z.string(),
+        }),
+      })
+      .nullable(),
+  })
+  .openapi('RouteElevation');
 export const surfaceResponseSchema = z
   .object({
     routeId: z.uuid(),
