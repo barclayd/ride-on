@@ -1,5 +1,8 @@
 # Rust scoring and native containers
 
+The [full scoring benchmark on Cloudflare](../evaluation/native-scoring/README.md)
+compares one, two and four native threads with the same Rust engine in Wasm.
+
 **Keep the HTTP API in TypeScript.** A larger Rust module inside the Worker
 is worth testing for multi-day searches. Moving the temperature calculation
 to a separate native container gave no clear advantage on the warm request.
