@@ -78,6 +78,15 @@ Read it with:
      logos.
 10. **Satin gold is built** (PR 2): `isGold` in `client/view.ts` is the rule, and `.gold` and
     `.gold.live` in `app.css` are the look. PR 3's day strip and PR 6's score ring reuse them.
+11. **The day strip is built** (PR 3).
+    - `strip()` in `client/view.ts` turns `days[]` into tiles, `DayStrip` in `client/panel.tsx` draws
+      them, and `board.chooseDay()` asks for a day.
+    - A day you pick goes in `?day=`. `/` always opens on the best day, and an old link does too.
+    - If a day's request fails, the strip goes back to the day the list still shows.
+    - A rain-out is a day whose best ride fails the rain chance limit, as suggested below. It reads
+      right on Apple Weather, but a low limit can put the umbrella on a day the best pick calls dry.
+    - The map's three credits moved up, clear of the strip and the phone's sheet. SPEC §5.1's single
+      fading credit waits for About to hold the others (PR 7).
 
 ## Decisions since the spec
 

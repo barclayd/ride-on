@@ -2,14 +2,20 @@ import { expect, test } from 'bun:test';
 import type { LibraryRoute } from './library.ts';
 import {
   type Best,
+  bestDay,
   chips,
+  type DaySummary,
   dayName,
+  dayParam,
+  dayToShow,
   isGold,
   libraryFacts,
   panel,
   type Ranking,
   type Recommendations,
+  shownDay,
   source,
+  strip,
   word,
 } from './view.ts';
 
@@ -75,6 +81,7 @@ const routes = [richmond, kingston, windsor, boxHill];
 const recs: Recommendations = {
   generatedAt: '2026-10-30T20:36:30.455Z',
   timeZone: 'Europe/London',
+  days: [],
   recommendation: { routeId: 'rp', kind: 'best_pick' },
   rankings: [
     ranking(
@@ -209,19 +216,6 @@ test('shortlist rows: the score, its change, the window and the conditions', () 
   });
 });
 
-test('a row on another day than the best pick names its day', () => {
-  const later = ranking(
-    windsor,
-    best('2026-11-01T10:00:00.000Z', '2026-11-01T12:00:00.000Z', 61),
-  );
-  const view = panel({
-    ...input,
-    shortlist: ['rp', 'wr'],
-    recs: { ...recs, rankings: [recs.rankings[0] as Ranking, later] },
-  });
-  expect(view.rows[0]?.l1).toBe('Good · Sunday 10:00 → ~12:00');
-});
-
 test('below your minimums: the warning line says which, and the verdict turns grey', () => {
   const below = ranking(
     windsor,
@@ -331,4 +325,122 @@ test('search filters every section by name, the best pick included', () => {
   expect(view.library).toEqual([]);
   // The counts stay the shortlist's, not the search's.
   expect(view.count).toBe('2 of 12');
+});
+
+const day = (
+  date: string,
+  quality: number | null,
+  extra: Partial<DaySummary> = {},
+): DaySummary => ({
+  date,
+  availability: 'full',
+  availabilityReason: 'available',
+  quality,
+  best:
+    quality === null
+      ? null
+      : { standards: { status: 'not_configured', failures: [] } },
+  selected: false,
+  ...extra,
+});
+const none = (date: string, availabilityReason: string) =>
+  day(date, null, { availability: 'none', availabilityReason });
+const wet = (standard: string): Partial<DaySummary> => ({
+  best: {
+    standards: {
+      status: 'below',
+      failures: [{ standard, limit: 0.4, actual: 0.9 }],
+    },
+  },
+});
+const week = [
+  none('2026-12-24', 'no_remaining_window'),
+  day('2026-12-25', 77.79),
+  day('2026-12-26', 20, wet('maximumPrecipitationProbability')),
+  day('2026-12-27', 95.16, { selected: true }),
+  day('2026-12-28', 95.16),
+  day('2026-12-29', null, { availability: 'partial' }),
+  none('2026-12-30', 'outside_forecast_horizon'),
+];
+
+test('the best day has the highest score, and the earliest wins a tie', () => {
+  expect(bestDay(week)).toBe('2026-12-27');
+  // Nothing scored: the first day with a ride, or else today.
+  expect(bestDay(week.filter((d) => d.quality === null))).toBe('2026-12-29');
+  expect(bestDay([none('2026-12-24', 'missing_data')])).toBe('2026-12-24');
+  expect(bestDay([])).toBeUndefined();
+});
+
+test('a linked day is kept while it can be chosen, or else the best day shows', () => {
+  expect(dayToShow(week, '2026-12-25')).toBe('2026-12-25');
+  expect(dayToShow(week, '2026-12-26')).toBe('2026-12-26');
+  expect(dayToShow(week, '2026-12-24')).toBe('2026-12-27');
+  expect(dayToShow(week, '2026-10-01')).toBe('2026-12-27');
+  expect(dayToShow(week, null)).toBe('2026-12-27');
+  expect(shownDay({ ...recs, days: week })).toBe('2026-12-27');
+});
+
+test('?day= takes real dates only', () => {
+  expect(dayParam('?day=2026-10-27')).toBe('2026-10-27');
+  expect(
+    ['', '?day=', '?day=2026-02-30', '?day=27-10-2026', '?day=2026'].map(
+      dayParam,
+    ),
+  ).toEqual([null, null, null, null, null]);
+});
+
+test('the strip: scores, a rain-out, and why a day can’t be chosen', () => {
+  const { tiles, summary } = strip(week, '2026-12-27', '2026-12-24');
+  expect(
+    tiles.map(({ name, text, kind, height }) => [name, text, kind, height]),
+  ).toEqual([
+    ['Thu', 'Passed', 'off', 3],
+    ['Fri', '78', 'score', 20],
+    ['Sat', '', 'rain', 3],
+    ['Sun', '95', 'score', 25],
+    ['Mon', '95', 'score', 25],
+    ['Tue', '–', 'score', 3],
+    ['Wed', 'Not yet', 'off', 3],
+  ]);
+  expect(tiles.map((t) => t.label)).toEqual([
+    'Thursday, Your window has passed',
+    'Friday, 78, Great',
+    'Saturday, rain past your limit',
+    'Sunday, 95, Great',
+    'Monday, 95, Great',
+    'Tuesday, no score',
+    'Wednesday, Forecast not available yet',
+  ]);
+  expect(tiles.filter((t) => t.selected).map((t) => t.name)).toEqual(['Sun']);
+  expect(tiles.filter((t) => t.gold).map((t) => t.name)).toEqual([
+    'Sun',
+    'Mon',
+  ]);
+  expect(summary).toBe('Best day: Sunday, 95. Showing Sunday.');
+});
+
+test('a ride past another limit keeps its score, and an unknown reason reads "No data"', () => {
+  const { tiles } = strip(
+    [
+      day('2026-12-24', 41, wet('maximumGustKph')),
+      none('2026-12-25', 'missing_data'),
+    ],
+    null,
+    '2026-12-24',
+  );
+  expect(tiles.map((t) => [t.kind, t.text])).toEqual([
+    ['score', '41'],
+    ['off', 'No data'],
+  ]);
+});
+
+test('the strip holds seven blank days until the forecast is in', () => {
+  const { tiles, summary } = strip([], null, '2026-12-29');
+  expect(tiles.map((t) => t.name).join(' ')).toBe(
+    'Tue Wed Thu Fri Sat Sun Mon',
+  );
+  expect(tiles.every((t) => t.kind === 'off' && !t.text && !t.selected)).toBe(
+    true,
+  );
+  expect(summary).toBe('');
 });

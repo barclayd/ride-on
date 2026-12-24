@@ -4,6 +4,7 @@
 html, body { height: 100%; margin: 0; }
 body { font-family: var(--font-sans); color: var(--label); background: var(--map-land); -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
+fieldset { border: 0; }
 
 .shell, .map { position: fixed; inset: 0; }
 
@@ -12,11 +13,17 @@ button { font: inherit; color: inherit; }
   width: var(--panel-width); border-radius: var(--radius-panel); overflow: hidden;
   display: flex; flex-direction: column;
 }
-.day-strip { position: absolute; bottom: var(--day-strip-offset); left: calc(var(--panel-width) + var(--panel-inset) + (100% - var(--panel-width) - var(--panel-inset)) / 2); translate: -50% 0; border-radius: var(--radius-capsule); }
+.day-strip { position: absolute; bottom: var(--day-strip-offset); left: calc(var(--panel-width) + var(--panel-inset) + (100% - var(--panel-width) - var(--panel-inset)) / 2); translate: -50% 0; max-width: calc(100% - var(--panel-width) - var(--panel-inset) * 3); width: max-content; display: flex; gap: 2px; min-width: 0; margin: 0; padding: 6px; border-radius: 30px; }
+/* Empty until the client starts, and with nothing on the shortlist to score. */
+.day-strip:not(:has(.day)) { display: none; }
 .controls { position: absolute; top: var(--panel-inset); right: var(--panel-inset); display: flex; gap: 8px; }
+/* The map's credits sit above the strip where there's no room beside it, and clear of the phone's sheet. */
+@media (max-width: 1419px) { .shell:has(.day) .maplibregl-ctrl-bottom-right { bottom: calc(var(--day-strip-offset) + 94px); } }
 @media (max-width: 767px) {
   .panel { inset: auto 0 0; width: auto; height: var(--panel-medium-detent); border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
-  .day-strip { left: 50%; bottom: calc(var(--panel-medium-detent) + 8px); }
+  .day-strip { left: 16px; right: 16px; bottom: calc(var(--panel-medium-detent) + 18px); translate: none; width: auto; max-width: none; justify-content: space-between; }
+  .shell:has(.pop) .day-strip { display: none; }
+  .shell:has(.day) .maplibregl-ctrl-bottom-right { bottom: calc(var(--panel-medium-detent) + 112px); }
   .controls { top: max(var(--panel-inset), env(safe-area-inset-top)); }
 }
 
@@ -39,6 +46,9 @@ button { font: inherit; color: inherit; }
   -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), transparent); mask-image: linear-gradient(#000 calc(100% - 64px), transparent);
 }
 .panel-s::-webkit-scrollbar { display: none; }
+/* A new day is on its way: the last day's list stays, dimmed, until its scores land. */
+.panel-s { transition: opacity 0.2s; }
+.panel-s.stale { opacity: 0.55; }
 .hint { margin: 0; padding: 0 6px; font-size: var(--text-subheadline); color: var(--label-secondary); }
 
 .search { flex: 1; height: 44px; border-radius: 999px; background: var(--fill-tertiary); display: flex; align-items: center; gap: 8px; padding: 0 16px; color: var(--label-secondary); font-size: var(--text-body); }
@@ -110,6 +120,24 @@ button { font: inherit; color: inherit; }
   .gold, .gold.live { color: CanvasText; -webkit-text-fill-color: CanvasText; background: none; }
 }
 
+/* Day strip: neutral bars, the chosen day's in the label colour. Only a score of 90 or more is gold. */
+.day { width: 54px; min-width: 0; border: 0; background: none; border-radius: 24px; padding: 8px 0 7px; display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--label); cursor: pointer; }
+.day.sel { background: var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); }
+.day-n { font-size: var(--text-footnote); font-weight: 600; }
+.track { height: 26px; display: flex; align-items: flex-end; }
+.dbar { display: block; width: 8px; border-radius: 4px; background: var(--label-tertiary); }
+.day.sel .dbar { background: var(--label); }
+.day-s { font-size: var(--text-footnote); font-variant-numeric: tabular-nums; height: 16px; display: grid; place-items: center; white-space: nowrap; }
+.day.off { cursor: default; }
+.day.off :is(.day-n, .day-s) { color: var(--label-secondary); }
+.day.off .day-s { font-size: var(--text-caption2); }
+@media (forced-colors: active) {
+  .dbar { forced-color-adjust: none; background: CanvasText; }
+  .day.sel { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .day.sel .dbar { background: HighlightText; }
+  .day.sel .gold { color: HighlightText; -webkit-text-fill-color: HighlightText; }
+}
+
 /* Library rows: Add shows on hover, and always on touch. */
 .add { margin-left: auto; align-self: center; flex: none; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 6px 4px; font-size: var(--text-subheadline); font-weight: 600; color: var(--accent); cursor: pointer; }
 .row.lib .add { visibility: hidden; }
@@ -121,7 +149,7 @@ button { font: inherit; color: inherit; }
 
 .btn { height: 44px; border: 0; border-radius: 999px; padding: 0 20px; font: inherit; font-size: var(--text-body); font-weight: 600; background: var(--fill-tertiary); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 .btn.tint { background: color-mix(in srgb, var(--accent) 88%, #000); color: var(--on-accent); }
-.btn:focus-visible, .control:focus-visible, .add:focus-visible, .pop-r:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn:focus-visible, .control:focus-visible, .add:focus-visible, .pop-r:has(:focus-visible), .day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Over the map: the forecast pill and the undo toast sit centred on the map's visible part. */

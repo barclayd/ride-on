@@ -23,11 +23,19 @@ import {
   Sun,
   Thermometer,
   TriangleAlert,
+  Umbrella,
   Wind,
 } from 'lucide-static';
 import { clientEntry, type Handle, on, ref, unsafeHTML } from 'remix/component';
 import { board } from './board.ts';
-import { type IconName, isGold, panel, type Tone } from './view.ts';
+import {
+  type IconName,
+  isGold,
+  localDate,
+  panel,
+  strip,
+  type Tone,
+} from './view.ts';
 
 const ICONS: Record<IconName, string> = {
   thermometer: Thermometer,
@@ -117,7 +125,7 @@ export const Panel = clientEntry(
               />
             </label>
           </div>
-          <div class="panel-s">
+          <div class={board.stale ? 'panel-s stale' : 'panel-s'}>
             {!view ? (
               // ponytail: the designed loading and error states are 2.6 (SPEC §7.8).
               <p class="hint">
@@ -298,6 +306,52 @@ export const Panel = clientEntry(
               </>
             )}
           </div>
+        </>
+      );
+    };
+  },
+);
+
+/** The next seven days (SPEC §8), each with its top ride's score. Choosing one re-ranks the shortlist. */
+export const DayStrip = clientEntry(
+  '/assets/panel.js#DayStrip',
+  function DayStrip(handle: Handle) {
+    // The server doesn't know the rider's date, so the strip starts in the browser.
+    let today: string | null = null;
+    handle.queueTask(() => {
+      board.addEventListener('change', () => handle.update(), {
+        signal: handle.signal,
+      });
+      today = localDate(new Date().toISOString());
+      handle.update();
+    });
+
+    return () => {
+      const waiting = !board.failed && (!board.library || board.asking);
+      if (!today || (!board.days.length && !waiting)) return null;
+      const { tiles, summary } = strip(board.days, board.day, today);
+      return (
+        <>
+          <p class="sr">{summary}</p>
+          {tiles.map((tile) => (
+            <button
+              key={tile.date}
+              class={`day${tile.selected ? ' sel' : ''}${tile.kind === 'off' ? ' off' : ''}`}
+              type="button"
+              aria-pressed={tile.selected}
+              aria-label={tile.label}
+              disabled={tile.kind === 'off'}
+              mix={on('click', () => board.chooseDay(tile.date))}
+            >
+              <span class="day-n">{tile.name}</span>
+              <span class="track">
+                <span class="dbar" style={{ height: `${tile.height}px` }} />
+              </span>
+              <span class={tile.gold ? 'day-s gold' : 'day-s'}>
+                {tile.kind === 'rain' ? icon(Umbrella) : tile.text}
+              </span>
+            </button>
+          ))}
         </>
       );
     };
