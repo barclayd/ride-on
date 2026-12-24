@@ -2413,7 +2413,8 @@ test('pausing hides forecasts until Ride On turns back on', async ({
   await page.getByRole('button', { name: 'Turn back on' }).click();
   await expect(page.locator('.ro-ride').first()).toContainText('Hilly Loop');
   await expect(pill).toHaveCount(0);
-  expect(recCalls()).toHaveLength(2);
+  // Cached cards can reappear before the refresh reaches the mock API.
+  await expect.poll(recCalls).toHaveLength(2);
   await expect.poll(pauseCalls).toEqual([day(7), day(3), null, 'DELETE']);
   await page.getByRole('tab', { name: 'When' }).click();
   await expect(dims.first()).toHaveCSS('opacity', '1');
