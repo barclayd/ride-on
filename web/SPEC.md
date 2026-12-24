@@ -1,11 +1,10 @@
 # app.ride-on.cc: web app spec
 
-Status: spec, 24 October 2026, written from the design interview. The design is done in
-Claude Design (§13), and the `web/app` spike (§14 step 5) is built: Remix 3 on Workers, the BFF
-auth and an empty `MapShell` (see `web/app/README.md`). The v1 screens, `packages/core` and the
-style publishing follow in their own PRs (§14). Where the prototype differs from this spec
-(route identity colours instead of score bands, no veil), the prototype wins: see
-[`HANDOFF.md`](HANDOFF.md), and [`design/`](design/README.md) for its source.
+Status: spec, 24 October 2026, written from the design interview, and updated on 24 December 2026
+to match the finished v1 design. `web/app` is live with the first two v1 screens (§14).
+[`HANDOFF.md`](HANDOFF.md) says what's built, what's next and how each screen maps onto the API.
+[`design/`](design/README.md) is the design's source. Where a word or a layout differs from this
+spec, the design wins. Where the design's numbers differ from the API, the API wins.
 
 Read with: [`DESIGN-SYSTEM.md`](../DESIGN-SYSTEM.md) (the iOS system this borrows from),
 [`docs/api.md`](../docs/api.md), [`docs/planning-api.md`](../docs/planning-api.md),
@@ -48,10 +47,10 @@ These are DESIGN-SYSTEM.md §1, translated for the web.
    - Glass never sits on glass. A popover opened from the panel renders outside it, over the map.
 3. **Don't copy the extension's look.** The extension is themed to feel native on cycle.travel.
    The *map* copies cycle.travel (decided in docs/maps). The *UI* takes after the iOS app.
-4. **Minimal by construction.** The chrome is one floating panel, one day strip and one map-key
-   chip. Anything else has to earn its place.
+4. **Minimal by construction.** The chrome is one floating panel, one day strip and the
+   appearance toggle. Anything else has to earn its place.
 5. **One tinted action per screen at most**, as on iOS.
-6. **Meaning is triple-encoded:** colour + symbol or number + words. A score band is never just a
+6. **Meaning is triple-encoded:** colour + symbol or number + words. A score is never just a
    colour.
 7. **The client never re-sorts or reinterprets scores.** It shows the API's order and verdicts, as
    in the extension handoff.
@@ -62,9 +61,9 @@ The design covers everything, with each screen labelled by phase. The build ship
 
 | Phase | Scope |
 |---|---|
-| **v1** | Sign-in (Apple, Google, passkey). Library on the map. Shortlist add, remove and swap. Score bands on the map. Day strip. Hover glance card. Progressive route detail. Actions (Open in cycle.travel, Add to Calendar, Download GPX, shortlist). Preferences. **Pause**. Map key and layers. Empty, loading and error states. Next good windows. Dark UI. Deep links. |
+| **v1** | Sign-in (Apple, Google, passkey). Library on the map. Shortlist add, remove and swap. Route identity colours on the map. Day strip. Hover glance card. Progressive route detail. Actions (Open in cycle.travel, Add to Calendar, Download GPX, shortlist). Preferences. **Pause**. Empty, loading and error states. Next good windows. Dark UI. Deep links. |
 | **v2** | Track a ride and its alerts: bell, fixed departure pill, alerts popover, Move alerts, Undo. Web push. |
-| **Later** | Check-in and History. A keyboard shortcut layer, scoped separately (§10). Wider audience and the landing page. The dark map shipping (§6.6). Non-GB routes. |
+| **Later** | Check-in and History. A keyboard shortcut layer, scoped separately (§10). Wider audience and the landing page. The dark map shipping (§6.6). Non-GB routes: v1 is UK only, as Dan confirmed on 24 December 2026. |
 
 ## 4. URLs
 
@@ -90,9 +89,9 @@ Deep links are private. Every URL needs a session, and nothing is publicly share
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ ┌──────────────┐                                    [■■■■ Bands ▾] [◐] │
+│ ┌──────────────┐                                                   [◐] │
 │ │ Panel (glass)│                                                       │
-│ │ 380px        │              map (full-bleed, focus-dimmed)           │
+│ │ 380px        │              map (full-bleed)                         │
 │ │ search  ⚙    │                                                       │
 │ │ best pick    │         ╭─ glance card on hover ─╮                    │
 │ │ shortlist    │                                                       │
@@ -108,7 +107,7 @@ Deep links are private. Every URL needs a session, and nothing is publicly share
   beneath it, fading into the bottom edge.
 - **Day strip:** a glass capsule centred on the *visible* map (to the right of the panel), 16px
   above the bottom.
-- **Top right:** the map-key chip (§6.5) and the theme or layers control. Nothing else.
+- **Top right:** the appearance toggle. Nothing else.
 - **"© OpenStreetMap"** sits bottom-left of the visible map, 12px right of the panel. It fades
   after 5 seconds or the first move, as on iOS.
 
@@ -121,7 +120,7 @@ Deep links are private. Every URL needs a session, and nothing is publicly share
   - Pulling the content down at the large detent drops the sheet to medium.
 - The day strip rides just above the sheet's top edge at medium and hides at large.
 - There's no hover, so tapping a line selects it straight away. The tap tolerance is 22px, as on iOS.
-- The map-key chip sits top right, below the safe area.
+- The appearance toggle sits top right, below the safe area.
 
 ### 5.3 The MapShell scaffold
 
@@ -156,60 +155,49 @@ markers, sit **below the map's label layers**:
 
 | State | Line |
 |---|---|
-| Unscored (in library, not shortlisted) | Thin (2px) neutral grey, no casing |
-| Scored | Band colour (§6.3), 4px, white casing |
-| Not recommended (< 50) | Muted band colour, 2.5px, thinner casing |
+| In the library, not shortlisted | Thin (2px) neutral grey, no casing |
+| Shortlisted | Its identity colour (§6.3), 4px, white casing, whatever it scores |
 | Hovered | +2px, drawn above the others |
-| Selected | Keeps its band colour, 6px. Everything else fades to 35% opacity. Start and Finish markers (Finish only when the ride doesn't end where it started). Direction chevrons along the line from z12. |
-| Paused (§7.5) | Every line is neutral, as unscored |
-| Checking the forecast | Every scored line goes neutral until the new scores land, then crossfades back (§7.7) |
+| Selected | Keeps its identity colour, 6px. Everything else fades to 35% opacity. Start and Finish markers (Finish only when the ride doesn't end where it started). Direction chevrons along the line from z12. |
+| Paused (§7.5) | Every line is neutral, as in the library |
+| Checking the forecast | Lines keep their colours. The panel dims until the new scores land (§7.7) |
 
-### 6.3 Score bands
+### 6.3 Route identity colours and score words
 
-The four bands reuse the extension's thresholds. They move into `@ride-on/core` (§12.2), so
-the extension and the web share one definition. Colours are per surface: the extension keeps its
-cycle.travel-native colours, and the web takes its own from the design system.
+Dan replaced the score bands with one colour per route. `HANDOFF.md` has the full decision.
 
-| Score | Band | Web colour (seed) | Words |
-|---|---|---|---|
-| ≥ 75 | Great | accent green | "Great · 82" |
-| 60–74 | Good | yellow-green | "Good · 68" |
-| 50–59 | Fair | amber | "Fair · 54" |
-| < 50 | Not recommended | muted grey, thinner | "Not recommended · 41" |
+- **Twelve colours:** each shortlisted route holds one of `--route-1` to `--route-12` for as long as
+  it's shortlisted. The line under its score matches its line on the map.
+- **Contrast:** the colours are drawn on the undimmed map with a white casing.
+- **Scores keep their words:**
 
-- **Contrast:** each band colour needs 3:1 against the dimmed land colour (§6.4) in both map
-  themes.
-- **Never alone:** a band is always shown with its score and its word in the panel, the glance
-  card and the map key.
-- **Verdicts outrank bands:** "Below your minimums" and "Doesn't fit your window" come from the
-  API (`best.standards`, `unranked`). They show beside the band.
+| Score | Words |
+|---|---|
+| ≥ 75 | "Great · 82" |
+| 60–74 | "Good · 68" |
+| 50–59 | "Fair · 54" |
+| < 50 | "Not recommended · 41" |
 
-### 6.4 Focus dimming
+- **Satin gold:** a score that rounds to 90 or more is gold, on the number only, in every list. The
+  route's colour line under it doesn't change. The light drifts on two numbers only, the best pick's
+  and the detail ring's, and it holds still under `prefers-reduced-motion: reduce`.
+- **Verdicts outrank words:** "Below your minimums" and "Doesn't fit your window" come from the
+  API (`best.standards`, `unranked`). They show beside the score.
 
-The cycle overlay's own colours (red NCN dots, orange cycleways, purple lanes) clash with
-the bands, so the map steps back while routes are shown.
+### 6.4 Focus dimming (dropped)
 
-- **A veil layer:** one world-covering `fill` layer in the land colour at ~60% opacity, inserted
-  above the basemap and overlay and below the labels and route layers. Toggling one layer is cheap.
-  Re-styling 85 layers isn't.
-- **Zoom fades the veil out from z13 to z14**, so the full cycle map comes back when you're
-  close enough to read paths.
-- **"Full cycle map"** in the layers popover turns the veil off entirely.
+The bands needed a veil over the basemap. Identity colours don't, and Dan asked for the
+reduced-opacity map to go.
 
-### 6.5 Map key (minimal)
+### 6.5 Map key (dropped)
 
-- **Collapsed:** a small glass chip at top right with the four band swatches.
-- **Open:** a glass popover with:
-  - the four bands, each with its range and word
-  - a **Full cycle map** switch (the veil, §6.4)
-  - a compact cycle network legend: NCN, RCN, cycleway, gravel, cycle lane, drawn from
-    `docs/maps/cycle-travel-style.md`
+With no bands there's nothing to key: the panel is the key.
 
 ### 6.6 Dark mode
 
 - **The UI follows the system**, with light and dark tokens in the design system.
 - **The dark map is for Claude Design to explore** (§13): land, water, roads, the network colours
-  and labels, plus a check of the band colours over it. A dark style that works answers open
+  and labels, plus a check of the route colours over it. A dark style that works answers open
   decision 6 in `docs/maps/README.md`.
 - **Until a dark style ships**, the map stays light in Dark Mode. The controls over it are held
   light too, as on iOS (DESIGN-SYSTEM.md §2).
@@ -222,7 +210,7 @@ Hovering `routes-hit` opens a small glass card anchored near the cursor.
   flips at the viewport edges.
 - **A scored route shows:**
   - name
-  - band word and score
+  - score and its word
   - day, departure → ~finish
   - up to three condition chips (temperature range, wind, rain)
   - any verdict ("Below your minimums")
@@ -235,14 +223,15 @@ Hovering `routes-hit` opens a small glass card anchored near the cursor.
 ### 6.8 Selected route
 
 - **The camera** fits the route inside the padded visible area (§5.3).
-- **Profile ↔ map scrub:** hovering or dragging along the detail's profile moves a dot along the
-  route on the map. Hovering the selected line moves the profile's cursor.
+- **Profile ↔ map scrub:** hovering or dragging along the detail's profile moves a pin along
+  the route on the map, labelled with the distance and height. Hovering the selected line moves the
+  profile's cursor.
 - **Wind view:** a "Show wind on the map" toggle in the detail's Wind section (default off). While
   it's on, the selected line is drawn by wind effect from `best.windStretches`:
   - tailwind in the accent, crosswind orange, headwind red, light wind grey
   - a worded legend beside the toggle
   - where the road is ridden twice, the return is offset, as in iOS's `WindRouteMap`
-  - turning it off restores the band colour
+  - turning it off restores the route's colour
 
 ## 7. The panel
 
@@ -254,13 +243,14 @@ From the top:
    - a "Search routes" field, which filters the library and shortlist by name on the client
    - a preferences button (⚙)
 2. **Best pick card (solid):**
-   - "Best pick · Sat" pill, route name and band score
+   - "Best pick · Sat" pill, route name and score. The pill says "Best available" when the API's
+     `recommendation.kind` is `best_available`
    - departure → ~finish, ↔ distance and climb
    - up to 4 condition chips
    - verdict line ("✓ Meets your preferences" or "⚠ Below your minimums")
    - clicking it selects the route
 3. **Shortlist, "4 of 12":** rows in the API's ranking order. Each row has:
-   - band swatch and score, name, departure → ~finish, distance
+   - score over the route's colour line, name, departure → ~finish, distance
    - one line of conditions, and the verdict where there is one
    - the ▲/▼ change badge from `best.scoreChange`
 4. **Doesn't fit your window:** the API's `unranked` routes, with the reason in words.
@@ -284,36 +274,44 @@ more sections follow as you scroll, mirroring iOS Ride detail (DESIGN-SYSTEM.md 
 
 1. **Verdict card:**
    - score ring
-   - band word and verdict
+   - score word and verdict
    - change since the last update
    - last ridden
    - one or two notes (`message`, `best.drawbacks`)
 2. **Departure:** the best departure plus up to three alternatives (the API's tested
    alternatives). Choosing one updates everything below it.
-3. **Forecast on the ride:** an hourly grid of time, sky, temperature, wind, gusts and rain
+3. **Along the route:** the hills on a km axis, drawn as the iPhone app's `RouteProfile` draws them,
+   scrubbable and synced with the map (§6.8):
+   - the elevation (`GET /routes/:id/elevation`, §12.5), with its highest point marked
+   - the wind strip (`windStretches`)
+   - the scrubbed point in words above it: distance, height and wind
+4. **Forecast on the ride:** an hourly grid of time, sky, temperature, wind, gusts and rain
    chance (`best.rideHours`).
-4. **Sky on the ride:** the sky share bar (`skyConditionShares`).
-5. **Wind on the ride:**
+5. **Temperature on the ride** (`temperatureAlongRide`): air and feels-like lines, the coldest and
+   warmest points, the rider's ideal range and the usual range for the time of year.
+6. **Rain on the ride**, or **Rain and roads** when `preferDryRoads` is on:
+   - each hour's chance and amount, with wet hours tinted. A dry ride says so in one line instead.
+   - where surface water is likely along the route (`best.roadConditions`). Unknown stretches stay
+     blank, never dry.
+7. **Sky on the ride:** the sky share bar (`skyConditionShares`).
+8. **Wind on the ride:**
    - "Wind from the south-west" beside a wind compass
    - the wind share bar
    - gusts
    - the "Show wind on the map" toggle (§6.8)
-6. **Along the route:** the profile, on a km axis, scrubbable and synced with the map (§6.8):
-   - an elevation area (API gap, §12.5)
-   - the wind strip (`windStretches`)
-   - temperature along the ride (`temperatureAlongRide`)
-7. **Why it scored N:** factor rows, sorted high to low, each with a bar and one plain sentence.
-8. **Actions** (plain accent buttons, none of them tinted):
-   - **Open in cycle.travel.** Only for routes with `source.providerId === "cycle-travel"`. It
-     opens the journey page built from `source.externalId`; `extension/lib/cycletravel.ts` knows
-     the paths.
-   - **Add to Calendar.** A small menu with **Google Calendar** (a template link) and
-     **Apple / Outlook (.ics)**, an `.ics` file generated on the client. Both carry the route
-     name, departure → estimated finish, the score in the notes and a link back to
-     `/routes/:id?day=`.
-   - **Download GPX** (API gap, §12.5).
-   - **Add to shortlist** or **Remove from shortlist**.
-9. The weather attribution.
+9. **Why it scored N:** `best.factors`, sorted high to low, each with a bar and one plain sentence.
+   A null factor isn't shown, and penalty points never are.
+10. **Actions** (plain accent buttons, none of them tinted):
+    - **Open in cycle.travel.** Only for routes with `source.providerId === "cycle-travel"`. It
+      opens the journey page built from `source.externalId`; `extension/lib/cycletravel.ts` knows
+      the paths.
+    - **Add to Calendar.** A small menu with **Google Calendar** (a template link) and
+      **Apple / Outlook (.ics)**, an `.ics` file generated on the client. Both carry the route
+      name, departure → estimated finish, the score in the notes and a link back to
+      `/routes/:id?day=`.
+    - **Download GPX** (API gap, §12.5).
+    - **Add to shortlist** or **Remove from shortlist**.
+11. The weather attribution, with Apple Weather's mark and legal link when `roadConditions` is shown.
 
 Unscored routes show only the header, the facts, the surface and **Add to shortlist**, which
 scores the route straight away (§7.3).
@@ -322,7 +320,7 @@ scores the route straight away (§7.3).
 
 - **Add** sends `PUT /route-selection` with the new list and `version`, then scores at once:
   - the line and row go to "Checking the forecast…"
-  - then they take their band
+  - then the score arrives
 - **The cap is 12.** Adding a 13th opens the **swap popover**, a glass popover over the map:
   - it lists the 12 with their scores, the lowest-scoring one pre-selected
   - **Swap** is the one tinted action; **Cancel** backs out
@@ -335,20 +333,23 @@ scores the route straight away (§7.3).
 
 The panel pushes to Preferences with a back chevron. The map stays put. **Every change saves
 straight away** (`PATCH /users/me` with `expectedVersion`, debounced). There's no "try without
-saving" mode. Scores refresh and the map recolours as you go, so the effect of a preference is
-visible on the map.
+saving" mode. The panel dims while the new scores load, then the rides re-rank.
 
-The sections map the extension's Prefs and When tabs onto the iOS screens:
+The sections, in order, map the extension's Prefs and When tabs onto the iOS screens:
 
-- **Ideal temperature:** a range on the temperature ramp, seasonal temperatures, deal-breakers.
-- **Comfortable wind:** the wind envelope, with headwind, crosswind and gust sliders and crosswind
-  sensitivity.
-- **Rain:** "Don't mind / Prefer dry / Strongly prefer dry".
-- **Sunshine and climbing.**
+- **What makes a good ride:**
+  - **Ideal Temperature** (its own page): a range on the temperature ramp, **Seasonal Scoring** for
+    cooler and cloudier times of year, and the limits. Never Colder Than can **Vary by Month**.
+  - **Comfortable Wind** (its own page): ideal wind (Calm or Tailwind), then the wind envelope with
+    headwind, crosswind and gust limit sliders. Crosswind sensitivity was left out.
+  - Sunshine, rain, **Prefer Dry Roads**, climbing and recently ridden.
 - **Distance:** the extension's `DistanceCard`. "No limit" is a real choice.
-- **When:** "Daylight hours" or "Choose times" (Leave after and Back by).
+- **When:** "Daylight hours" or "Choose times" (Leave After and Back By).
+- **Deal-breakers:** Never Colder Than, Never Hotter Than, gust limit and chance of rain. Each can
+  be None. A ride past any of them is "Below your minimums", whatever it scores.
 - **Riding:** average speed and departure interval.
-- **Units.**
+- **Weather:** the forecast provider.
+- **Units** (§12.5).
 - **Pause Ride On (v1):** the extension's choices, today + 3, today + 7 or "Until I turn it back
   on" (`PUT /users/me/pause`).
 - **Account:**
@@ -375,7 +376,7 @@ While `user.pause` is set:
 
 ### 7.6 Empty state (no routes)
 
-- The map rests on a GB overview, veil off.
+- The map rests on a GB overview.
 - The panel shows one solid card:
   - **Import routes from cycle.travel**
   - one line of how-to: "Install the extension, open a journey on cycle.travel and save it"
@@ -388,34 +389,43 @@ This mirrors iOS's cached ride board (#287, `docs/app-loading.md`).
 
 - **Paint saved content first.** The last recommendation response for this user, day and profile
   version is kept in IndexedDB. It paints at once, labelled "Updated 2h ago".
-- **Refresh in the background**, then crossfade the bands and re-rank the rows
+- **Refresh in the background**, then crossfade the scores and re-rank the rows
   (`--motion-materialize`, `--motion-snappy`).
 - **Honour `weather.refreshAt`.** Don't re-ask before it unless the profile, the shortlist or the
   day changed.
 - **Day change:**
-  - scored lines go neutral
+  - the panel dims and the lines keep their colours
   - a glass "Checking the forecast…" pill shows in the overlay slot
-  - when the scores land, they pour in together
+  - when the scores land, the rows re-rank together
 - **Library geometry** is cached per `routeId@version`, which never changes for a version
   (§12.4).
 
-### 7.8 Other states the design must cover
+### 7.8 Other states the design covers
 
-- **Forecast incomplete:** `availability: partial` or `none`.
-- **Below your minimums** and **No match:** `minimumStandardsStatus: none_meet`. These use the
-  extension handoff's copy.
-- **Next good windows:** when nothing fits this week, from `POST /recommendations/next-windows`,
-  as in the extension.
-- **Elevation unavailable**, with the handoff's copy.
-- **Session expired:** go to `/sign-in?next=`.
-- **API unreachable or offline:** keep the cached content with a quiet "Couldn't refresh" footnote.
+`States.dc.html` draws the first four, on desktop and mobile:
+
+- **Forecast incomplete:** `minimumStandardsStatus: unknown`. The best pick becomes "Best available".
+- **Every ride goes past a limit:** `minimumStandardsStatus: none_meet`.
+- **No ride fits your window:** every route is `no_feasible_departure`. The panel offers the
+  windows that would work, from `POST /recommendations/next-windows`.
+- **Couldn't refresh** (API unreachable or offline): keep the cached content, with a quiet footnote.
+
+The rest are drawn too, as boards 6a to 6j:
+
+- **First load**, before there's anything cached: placeholders in the shape of what's coming, then the
+  routes, then the scores. If the routes don't load, one card says so, with **Try Again**.
+- **Session expired:** go to `/sign-in?next=`. The card says the rider has been signed out.
+- **Elevation unavailable:**
+  - With a climbing preference, the route has no score, and the detail says why.
+  - Without one, it's scored as usual, and the climb is left out.
+  - If the hills themselves can't be fetched, the profile shows the wind only.
 
 ## 8. Day strip
 
-- **Next 7 days:** today + 6, from one multi-day request (`days: {kind: "range"}`, see
-  planning-api.md "Day tiles").
-- **Bars:** each day is a bar whose height and band colour are that day's best score, with the
-  day name and the number.
+- **Next 7 days:** today + 6, from `days[]` in the response (`previewDays: 7`, see planning-api.md
+  "Day tiles").
+- **Bars:** each day is a neutral bar whose height is that day's best score, with the day name and
+  the number. The selected day's bar uses the label colour, and the number is gold from 90.
 - **Days that can't be ridden:**
   - rain-out days show a symbol and a stub
   - days with `availability: none` or no feasible ride are shown but can't be selected
@@ -450,7 +460,7 @@ real reports.
 
 - **The list is the accessible path.** Everything on the map (select, hover facts, scores, wind)
   is reachable from the panel. The canvas is labelled, and its lines aren't focusable.
-- **Contrast:** 4.5:1 for text, 3:1 for large text and graphics, including the band lines (§6.3).
+- **Contrast:** 4.5:1 for text, 3:1 for large text and graphics, including the route lines (§6.3).
 - **Triple encoding everywhere**, with the extension handoff's wording.
 - **Hit areas:** 44px touch targets and the 22px line hit area.
 - **`prefers-reduced-motion`:** the camera jumps instead of flying, re-ranks crossfade, and the
@@ -529,8 +539,7 @@ real reports.
 | Line geometry | `GET /routes/:id/geometry` (polyline6), batched by the BFF (§12.4) |
 | Surface | `GET /routes/:id/surface` |
 | Shortlist | `GET` / `PUT /route-selection` (max 12, `version`, 409) |
-| Day strip | `POST /recommendations` with `days: {kind: "range", start, end}` over the shortlist |
-| Selected day's ranking | `POST /recommendations` for that date. Reuse the multi-day response if it already carries per-day rankings; check this while building. |
+| Day strip and the selected day's ranking | One `POST /recommendations` over the shortlist, with `days: {kind: "range", start: day, end: day}` and `previewDays: 7`. A multi-day response ranks each route once, on its best day, so it can't stand in for one day's ranking. |
 | Next good windows | `POST /recommendations/next-windows` |
 | Profile, preferences | `GET` / `PATCH /users/me` |
 | Pause | `PUT` / `DELETE /users/me/pause` |
@@ -538,15 +547,16 @@ real reports.
 | v2: tracking, alerts, push | `/tracked-rides`, `/push-devices` |
 
 `POST /recommendations` only scores the `routeIds` it's given, which is why only shortlisted
-routes are coloured.
+routes have scores.
 
 ### 12.2 Shared package: `packages/core` (`@ride-on/core`)
 
 - **Workspace:** a root Bun workspace covers `extension`, `web/app` and `packages/*`.
 - **Contents:**
-  - score bands and thresholds (75 / 60 / 50)
+  - score words and thresholds (90 for gold, then 75 / 60 / 50)
   - en-GB date, time, distance and unit formatting
-  - the wind, temperature and rain derivations now in `extension/ui/{format,wind,temperature,rain}.ts`
+  - the wind, temperature, rain and road derivations now in
+    `extension/ui/{format,wind,temperature,rain,roads}.ts`
   - API types (`extension/lib/types.ts`)
   - a fetch-based API client with the base URL and auth injected
 - **Pure TypeScript.** No DOM and no Preact.
@@ -574,18 +584,26 @@ There's one geometry request per route, so a big library means many requests.
 
 ### 12.5 API gaps (needed before the matching UI ships)
 
-- **Download GPX:** there's no endpoint yet. The proposal is `GET /routes/:id/gpx`, returning the
-  stored GPX for the owner.
-- **Elevation for the profile:** geometry carries no elevation, and `outline` is
-  `[lat, lon, distanceM]`.
-  - The proposal is an elevation series on a distance axis (e.g. `GET /routes/:id/profile`).
-  - Until it exists, the profile shows the wind strip and temperature only.
+The first two are on iPhone already. The app does them on the phone, so the API never needed to.
+
+- **Elevation for the profile** (first, as Dan asked): `GET /routes/:id/elevation` returns 100 heights,
+  evenly spaced along the stored line.
+  - They come from Open-Meteo, as they do in the iPhone app, and are cached for good.
+  - They're for drawing only. `ascentM` still comes from the imported file.
+  - Open-Meteo and Copernicus are credited in the detail's footer and in About.
+- **Download GPX** (last): `GET /routes/:id/gpx`, for the owner.
+  - `get_route_file` already builds the file for agents, from the stored line, without heights. Share
+    that code.
+  - The iPhone app's version is "Send to a Bike Computer".
+- **Temperature and wind units:** the profile stores km or miles only. The extension keeps °C/°F and
+  km/h/mph per device, so the web does the same unless the API gains them.
 
 ## 13. Claude Design brief
 
-- **Where:** a standalone **claude.ai/design** project, "Ride On Web: app.ride-on.cc". Standalone
-  Claude Design closes on **14 December 2026**, so export the design system and prototype before
-  then.
+- **Where:** the Claude artifact
+  [Ride On Web: app.ride-on.cc](https://claude.ai/artifact/Hbnu1Gv2sGsiuYxUUsZbci). It moved there
+  when standalone Claude Design closed on 14 December 2026. [`design/`](design/README.md) is the
+  repo's copy.
 - **Never** use the AnyVan design system.
 - **Design system flow (design-first):**
   1. Claude Design builds the "Ride On Web" design system, starting from:
@@ -610,7 +628,7 @@ There's one geometry request per route, so a big library means many requests.
        5. Turn on the wind view.
        6. Change the day ("Checking the forecast…").
        7. Add a 13th route and see the swap popover.
-       8. Push into Preferences and watch a temperature change recolour the map.
+       8. Push into Preferences and watch a temperature change re-rank your rides.
        9. Pause, then Resume.
   2. **A static state board**, every frame labelled **v1**, **v2** or **later**:
      - stale-while-revalidate and checking forecast
@@ -629,7 +647,7 @@ There's one geometry request per route, so a big library means many requests.
      - v2 tracking: bell, fixed departure pill, alerts popover, Move alerts, Undo, web push
        permission
      - later: check-in and History
-  3. **A dark cycle map exploration** (§6.6), with the band colours checked over it.
+  3. **A dark cycle map exploration** (§6.6), with the route colours checked over it.
 
 ## 14. Build order
 
@@ -637,12 +655,13 @@ There's one geometry request per route, so a big library means many requests.
 2. **Claude Design:** the design system, the prototype and the state board. Then export to
    `web/design-system/`.
 3. **`maps/style` web publishing** to maps.ride-on.cc (§12.3).
-4. **`packages/core`** with the root workspace, and the extension migrated onto it.
+4. **`packages/core`** with the root workspace, and the extension migrated onto it. It's next, just
+   before the detail screen (`HANDOFF.md`).
 5. **The `web/app` spike** (done): Remix 3 on Workers, the service binding, the BFF auth and
    an empty `MapShell`.
 6. **v1 screens**, in this order:
-   1. the library on the map
-   2. the shortlist and scores
+   1. the library on the map (done)
+   2. the shortlist and scores (done)
    3. the day strip
    4. the detail
    5. Preferences and Pause

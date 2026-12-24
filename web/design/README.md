@@ -1,29 +1,35 @@
 # Ride On Web: the Claude Design source
 
-This folder is a copy of the Claude Design project
-[Ride On Web: app.ride-on.cc](https://claude.ai/design/p/2cc35dfa-ea01-4817-ab5c-66b01658558f). The
-project is private. The copy was taken on 27 October 2026 and matches the project byte for byte.
+This folder is a copy of the Claude artifact
+[Ride On Web: app.ride-on.cc](https://claude.ai/artifact/Hbnu1Gv2sGsiuYxUUsZbci). The project is
+private. The copy was taken on 24 December 2026 and matches the project's own pages, styles and
+scripts byte for byte.
 
-Standalone Claude Design closes on 14 December 2026. After that, this folder is the design's home.
+The project moved there when standalone Claude Design closed on 14 December 2026.
 
 ## What's here
 
 ### `up/`: the project's files, as uploaded
 
-- **`Prototype.dc.html`:** the interactive prototype (SPEC §13, deliverable 1). It runs the happy
-  path on live MapLibre, and its guide steps through the nine moments.
-- **`Screens.dc.html`:** the static boards 1a–3g on desktop and mobile:
+- **`Prototype.dc.html`:** the interactive prototype (SPEC §13, deliverable 1). It runs on live
+  MapLibre, and its guide steps through eleven moments. The guide's State menu shows the other states.
+- **`Screens.dc.html`:** the static boards 1a to 3j, on desktop and mobile:
   - home
-  - detail
-  - Preferences
+  - detail, with each kind of rain and road panel
+  - Preferences, Ideal Temperature and Comfortable Wind
   - the swap popover
   - paused
   - empty
+- **`States.dc.html`:**
+  - the four forecast states (4a to 4h)
+  - more mobile screens (5a to 5d)
+  - the first load, signed out, and a route with no elevation (6a to 6j)
 
-  These boards still use score bands. They haven't had their identity-colour pass yet.
+  Both boards are copied out of the prototype, so they can't drift from it.
 - **`ride-on.css`:** the screen styles and tokens:
   - light and dark
   - `--route-1` to `--route-12`
+  - Satin gold, rain and surface water
   - the glass recipe and its fallbacks
 - **`proto.css`:** what the prototype adds on top: views, motion and neutral day bars.
 - **`glass.js`:** Liquid Glass refraction (SPEC §9).
@@ -41,14 +47,16 @@ Standalone Claude Design closes on 14 December 2026. After that, this folder is 
   - All route state goes through `setFeatureState`.
 - **`map/routes.js`:** the 15 fixture routes, in polyline6.
 - **`map/elev.js`:** the elevation profiles for those routes.
+- **`icon.png`:** the app icon, copied from `extension/public/icon/128.png`.
 
 ### `gen/`: the scripts that write `up/`
 
-- **`screens.py`** writes `Screens.dc.html`.
-- **`proto.py`** writes `Prototype.dc.html`. It reuses the markup from `screens.py` and adds
-  `proto-logic.js`.
-- **`proto-logic.js`** holds the prototype's state and handlers, in readable form. Port from this
-  file.
+- **`parts.py`** holds the shared markup and sample data.
+- **`proto.py`** writes `Prototype.dc.html` from `parts.py` and `proto-logic.js`.
+- **`boards.py`** opens the prototype in Chrome, puts it in each state, and writes `Screens.dc.html`
+  and `States.dc.html`.
+- **`proto-logic.js`** holds the prototype's state and handlers, in readable form. Port the views and
+  wording from this file, but not its scores: `../HANDOFF.md` lists what's made up.
 - **The fixture pipeline** runs in this order:
   1. `routes.py` fetches loops from the public OSRM bike router.
   2. `fixtures.py` adds EU-DEM elevation and writes JSON shaped like the API's.
@@ -64,29 +72,28 @@ The fixtures are shaped like the `docs/api.md` responses, so the app can use the
 Run these from `web/design`:
 
 ```sh
-python3 -I gen/screens.py
-python3 -I gen/proto.py                           # also writes gen/proto-check.js (ignored)
+python3 gen/proto.py                              # also writes gen/proto-check.js (ignored)
+python3 gen/boards.py                             # needs Playwright, Chrome and up/support.js
 node gen/slim.js                                  # data/fixtures.js → up/map/routes.js
 node gen/elev.js data/fixtures.js up/map/elev.js
 ```
 
 ## Viewing
 
-The `.dc.html` files need `support.js`, Claude Design's runtime, saved next to them in `up/`.
+The `.dc.html` files need `support.js`, the project's runtime, saved next to them in `up/`.
 
 `support.js` isn't checked in; `.gitignore` ignores it. There are two ways to view the files:
 
 - open them in the project
-- get `support.js` from the Claude Design MCP's `create_support_js`, then serve the folder with
+- copy `project/support.js` from the artifact's files, then serve the folder with
   `python3 -m http.server -d up`
 
 ## Editing the project
 
 1. Edit `gen/`, or the `.css` and `.js` files in `up/`.
 2. Regenerate.
-3. Upload the changed files with the Claude Design MCP's `write_files`.
-   - Pass each file's current etag as `if_match`. `list_files` gives the etags.
-   - For a new path, pass `"0"`.
+3. Update the artifact with the changed files only. Each file in `up/` is `project/<file>` there.
+   Check that nobody has edited the project since this copy was taken.
 
 The project's markup rules:
 
@@ -95,7 +102,6 @@ The project's markup rules:
 - Put a `data-screen-label` on each screen.
 - Don't use `scrollIntoView`.
 - Don't put text holes inside `<svg>`.
-- Keep each file under about 1000 lines.
 - Never upload `support.js`.
 
 Two more rules:
@@ -103,4 +109,4 @@ Two more rules:
 - **Never use the AnyVan design system.** The project has it auto-attached under `_ds/`, so ignore
   that folder.
 - **Never put a preview's `serve_url` in the repo or in chat.** That means any
-  `*.claudeusercontent.com` link. Share only claude.ai/design links.
+  `*.claudeusercontent.com` link. Share only the claude.ai link.

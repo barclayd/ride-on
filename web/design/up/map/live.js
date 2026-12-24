@@ -3,7 +3,9 @@
 // cyclemap.js (the loader and line helpers) and routes.js, loaded first.
 // RideOnLive.mount(el, { pad, onHover(keys, x, y), onSelect(keys), onScrub(t), onReady() }) resolves to
 // { set(state), fit(key, pad, ms), project(key, t) }. state: { colors: { key: '#hex' }, sel, hover,
-// wind: [[t|c|h|l, from, to], …] as fractions or null, scrub: fraction or null }.
+// wind: [[t|c|h|l, from, to], …] as fractions or null, scrub: fraction or null, pin: the scrubbed
+// point's label, hide: no lines at all }.
+// fit('gb') rests on Great Britain.
 (() => {
   const before = 'roads_labels_minor'
   // Paint from feature state: c is the route's own colour and on says it has one (shortlisted, not
@@ -19,7 +21,7 @@
 
   // Helmet scripts load in any order, so the other two are read here, not at load.
   const mount = async (el, opts) => {
-    const { load, decode, measure, pointAt, cut, WIND, UNSCORED } = window.RideOnMap
+    const { load, decode, measure, pointAt, cut, WIND, UNSCORED, GB } = window.RideOnMap
     const routes = window.RIDE_ON_ROUTES.map((r) => {
       const cs = decode(r.line)
       return { key: r.id.slice(0, 8), cs, cum: measure(cs) }
@@ -68,6 +70,10 @@
     map.addSource('marks', { type: 'geojson', data: empty })
     map.addLayer({ id: 'marks', type: 'circle', source: 'marks', paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'c'], 'circle-stroke-color': ['get', 'sc'], 'circle-stroke-width': 3 } })
 
+    // The scrubbed point's label, over the map's own lines and names (iOS RoutePin).
+    const pin = document.createElement('div')
+    pin.className = 'rpin'
+    const marker = new ml.Marker({ element: pin, anchor: 'bottom', offset: [0, -15] })
     let last = {}
     const keysAt = (p) => [...new Set(map.queryRenderedFeatures([[p.x - 1, p.y - 1], [p.x + 1, p.y + 1]], { layers: ['routes-hit'] }).map((f) => f.properties.id))]
     // The fraction of the way round the selected route nearest a screen point, for scrubbing from the map.
@@ -102,7 +108,8 @@
       set(next) {
         const key = JSON.stringify(next)
         if (key === last.key) return
-        const { colors, sel: chosen, hover, wind, scrub } = next
+        const { colors, sel: chosen, hover, wind, scrub, pin: label, hide } = next
+        for (const id of ['routes-hit', 'routes-casing', 'routes-line', 'top-casing', 'top-line']) map.setLayoutProperty(id, 'visibility', hide ? 'none' : 'visible')
         for (const r of routes)
           map.setFeatureState({ source: 'routes', id: r.key }, { c: colors[r.key] || UNSCORED, on: !!colors[r.key], dim: !!chosen && chosen !== r.key, sel: chosen === r.key })
         const top = ['in', ['get', 'id'], ['literal', [hover, chosen].filter(Boolean)]]
@@ -114,11 +121,15 @@
         map.getSource('wind').setData({ type: 'FeatureCollection', features: r && wind ? wind.map(([k, a, b]) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: cut(r.cs, r.cum, a, b) }, properties: { c: WIND[k] } })) : [] })
         const marks = !r ? [] : [{ p: r.cs[0], r: 7, c: wind ? '#1c1c1e' : colors[chosen] || UNSCORED, sc: '#fff' }]
         if (r && scrub != null) marks.push({ p: pointAt(r.cs, r.cum, scrub), r: 8, c: '#fff', sc: '#1c1c1e' })
+        if (r && scrub != null && label) {
+          pin.textContent = label
+          marker.setLngLat(pointAt(r.cs, r.cum, scrub)).addTo(map)
+        } else marker.remove()
         map.getSource('marks').setData({ type: 'FeatureCollection', features: marks.map(({ p, ...props }) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: props })) })
         last = { ...next, key }
       },
       fit(key, pad, duration = 700) {
-        map.fitBounds(key ? box(byKey[key].cs, new ml.LngLatBounds()) : all(), { padding: pad, duration, maxZoom: 14 })
+        map.fitBounds(key === 'gb' ? GB : key ? box(byKey[key].cs, new ml.LngLatBounds()) : all(), { padding: pad, duration, maxZoom: 14 })
       },
       // Screen point a fraction of the way round a route (the guide's hover demo).
       project(key, t) {

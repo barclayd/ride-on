@@ -1,4 +1,7 @@
 const h = React.createElement
+const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3)
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v))
 // The 15 fixture routes (SPEC §13): name, km, departs, back by, start/finish °C, wind, mean wind km/h,
 // climb m, unpaved %, from cycle.travel.
 const R = Object.fromEntries(Object.entries({
@@ -22,14 +25,14 @@ const RIPLEY = '6b8b1863'
 const LEITH = 'a93550f3'
 const DEFAULT = ['6b8b1863', '4e5ad57f', 'c93c3293', '1eaf3c4f', 'b070c882', '9e2b57c8', 'c5b155ac', 'e8d1896c', 'c8377ae3', 'fdbf61dc', 'bcb8871c']
 // Saturday's scores at the default preferences; the library's three are what they'd score once added.
-const BASE = { '6b8b1863': 84, '4e5ad57f': 79, c93c3293: 76, '1eaf3c4f': 71, b070c882: 68, '9e2b57c8': 66, c5b155ac: 63, e8d1896c: 61, c8377ae3: 57, fdbf61dc: 52, bcb8871c: 44, ce0800ee: 73, '7376c6f8': 64, cc320e1e: 59 }
+const BASE = { '6b8b1863': 92, '4e5ad57f': 79, c93c3293: 76, '1eaf3c4f': 71, b070c882: 68, '9e2b57c8': 66, c5b155ac: 63, e8d1896c: 61, c8377ae3: 57, fdbf61dc: 52, bcb8871c: 44, ce0800ee: 73, '7376c6f8': 64, cc320e1e: 59 }
 // Each day's best over the default shortlist, Sat 24 to Fri 30 Oct. Tuesday rains all day: nothing scores.
-const T = [84, 72, 58, null, 47, 66, 74]
+const T = [92, 72, 58, null, 47, 66, 74]
 const DAY = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
 const LONG = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
 // ponytail: other days are Saturday shifted to T[d] plus a fixed jitter per route; departures and weather stay Saturday's.
 const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
-const raw = (k, d) => (d ? BASE[k] - (84 - T[d]) + (hash(k + d) % 11) - 5 : BASE[k])
+const raw = (k, d) => (d ? Math.min(BASE[k], 84) - (84 - T[d]) + (hash(k + d) % 11) - 5 : BASE[k])
 const SHIFT = T.map((t, d) => (t == null ? 0 : t - Math.max(...DEFAULT.map((k) => raw(k, d)))))
 const band = (s) => (s >= 75 ? 'great' : s >= 60 ? 'good' : s >= 50 ? 'fair' : 'notrec')
 // Route identity colours (SPEC §6.2), slot order: the first slots are the most distinct, so a short shortlist
@@ -37,11 +40,75 @@ const band = (s) => (s >= 75 ? 'great' : s >= 60 ? 'good' : s >= 50 ? 'fair' : '
 const HUES = ['#026fd7', '#fd7306', '#a30362', '#07bba4', '#935f05', '#a989ff', '#7704aa', '#eb3067', '#088963', '#942300', '#0695b5', '#ff7c8a']
 const WORD = { great: 'Great', good: 'Good', fair: 'Fair', notrec: 'Not recommended' }
 const DELTA = { '4e5ad57f': '▲ 1', '1eaf3c4f': '▼ 2' }
-const BELOW = { bcb8871c: 'Below your minimums: gusts 38 km/h' }
+// Peak gusts, km/h. Epsom's are past the default 35 km/h limit.
+const gustOf = (k, scene) => (k === 'bcb8871c' ? 38 : Math.min(35, R[k].w + 12)) + (scene === 'limits' ? 12 : 0)
+// Surface water left by the night's rain (docs/dry-roads.md): the wet stretches as fractions of the way round, and
+// the points the API takes off when Prefer Dry Roads is on. The page never works out or shows those points.
+const ROADS = {
+  '6b8b1863': [[[0, 0.4]], 5], '4e5ad57f': [[[0.12, 0.3], [0.5, 0.62]], 4], c93c3293: [[[0.02, 0.9]], 10], '1eaf3c4f': [[[0.3, 0.34]], 0],
+  b070c882: [[], 0], '9e2b57c8': [[[0.6, 0.64]], 0], c5b155ac: [[[0.2, 0.7]], 6], e8d1896c: [[[0.1, 0.3], [0.7, 0.8]], 4], c8377ae3: [[[0, 0.25], [0.5, 0.75]], 6],
+  fdbf61dc: [[[0, 0.85]], 10], bcb8871c: [[], 0], ce0800ee: [[[0.3, 0.5]], 3], '7376c6f8': [[], 0], cc320e1e: [[[0.4, 0.5]], 2],
+}
+// The headline rules from the extension's handoff v12, in its order.
+const roadsOf = (k) => {
+  const wet = ROADS[k][0]
+  const km = R[k].km
+  const share = wet.reduce((a, [x, y]) => a + y - x, 0)
+  const longest = Math.max(0, ...wet.map(([x, y]) => (y - x) * km))
+  const water = !(share < 0.1 && longest <= 3)
+  const headline = !water ? 'Mostly dry roads throughout'
+    : share >= 0.8 ? 'Surface water on most of the route'
+    : wet[0][0] === 0 && wet[0][1] >= 0.8 * share ? `Surface water for the first ${Math.max(5, Math.round((wet[0][1] * km) / 5) * 5)} km`
+    : `Surface water on about ${Math.max(10, Math.round(share * 10) * 10)}% of the route`
+  const cuts = [0, ...wet.flat(), 1]
+  const segs = cuts.slice(1).map((b, i) => ({ k: i % 2 ? 'water' : 'dry', l: (cuts[i] * 100).toFixed(1), w: ((b - cuts[i]) * 100).toFixed(1) })).filter((g) => +g.w > 0)
+  return { water, headline, segs, label: `${headline}, from start to finish` }
+}
+// Each day's hourly chance of rain (%) and amount (mm): Monday is showery and Wednesday is wet.
+const RAIN = { 2: { 9: [10, 0], 10: [25, 0.1], 11: [55, 0.6], 12: [70, 1.8], 13: [45, 0.5] }, 4: { 9: [65, 1.2], 10: [80, 2.4], 11: [70, 4.2], 12: [50, 0.8], 13: [30, 0.2] } }
+const FINE = { 12: [5, 0], 13: [5, 0] }
+// The rain wording (extension handoff v7, 25b): wet from a 40% chance, likely from 60%, dry under 20%.
+const rainOf = (k, d) => {
+  const r = R[k]
+  if (!r.dep) return null
+  const hours = []
+  for (let t = Math.floor(mins(r.dep) / 60); t * 60 < mins(r.end); t++) {
+    const [chance, mm] = (RAIN[d] || FINE)[t] || [0, 0]
+    const lvl = [0.1, 1, 4].filter((x) => mm >= x).length
+    hours.push({ t: `${String(t).padStart(2, '0')}:00`, chance, mm, lvl, word: ['None', 'Light', 'Moderate', 'Heavy'][lvl], cls: `l${lvl}${chance >= 40 ? ' wet' : ''}` })
+  }
+  const most = Math.max(...hours.map((x) => x.chance))
+  const start = hours.findIndex((x) => x.chance >= 40)
+  const out = { hours, most, show: most >= 20, wet: start >= 0 }
+  if (start < 0) return { ...out, text: most < 20 ? 'Dry' : 'Small chance of rain', icon: most < 20 ? 'icon-droplet-off' : 'icon-droplet', headline: most < 20 ? 'Dry ride' : 'Rain unlikely', sentence: most ? `Chance of rain stays under ${most < 20 ? 20 : 40}% for the whole ride.` : 'No rain expected for the ride.' }
+  const peak = hours.reduce((a, x) => (x.mm > a.mm ? x : a))
+  const odds = `${peak.mm < 1 ? 'Drizzle' : 'Rain'} ${most >= 60 ? 'likely' : 'possible'}`
+  const headline = `${odds} ${start ? `from about ${hours[start].t}` : 'from the start'}`
+  const easing = hours.findIndex((x, i) => i > start && x.chance < 40)
+  return { ...out, text: `${odds} ${start ? hours[start].t : 'at start'}`, icon: 'icon-cloud-rain', headline, sentence: `${easing > 0 ? `Easing by about ${hours[easing].t}. ` : ''}Heaviest around ${peak.t}: ${peak.word.toLowerCase()}, ${peak.mm} mm in the hour, ${peak.chance}% chance.` }
+}
+// Satin gold on scores of 90 and above (extension handoff v13), on the number only: the line under it is the
+// route's colour. The light drifts on the two big numbers; everywhere else the gold is still.
+const gold = (v, live) => (v >= 90 ? (live ? 'gold live' : 'gold') : '')
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const OCT = 9
+// Minutes as the panel says them, and the evening window the "No ride fits" case uses.
+const needs = (r) => {
+  const m = Math.round((r.dep ? mins(r.end) - mins(r.dep) : 310) / 5) * 5
+  return `Needs about ${m >= 60 ? `${Math.floor(m / 60)} h ` : ''}${m % 60 ? `${m % 60} min` : ''}`.trim()
+}
+const PATCHY = ['e8d1896c', 'c8377ae3', 'fdbf61dc']
+// A GPX upload without heights, in the "No elevation data" case.
+const FLAT = 'e8d1896c'
+// Cases with no scores at all: the first load, a first load that failed, and signed out.
+const BLANK = ['first', 'failed', 'out']
+const LIMITS = { head: 20, cross: 25, gustMax: 35 }
 // Wind along every route, as fractions of the way round (SPEC §6.8): t tailwind, c crosswind, h headwind.
 const STRETCH = [['c', 0, 0.1], ['h', 0.1, 0.38], ['c', 0.38, 0.54], ['t', 0.54, 1]]
 const WIND_C = { t: 'var(--band-great)', c: 'var(--status-crosswind)', h: 'var(--status-headwind)' }
 const WIND_W = { t: 'Tailwind', c: 'Crosswind', h: 'Headwind' }
+// The profile's plot is this wide in its 320 px drawing; the heights are labelled in what's left.
+const PLOT = 284
 const RAMP = [[-5, [13, 38, 140]], [4, [102, 178, 255]], [14, [52, 199, 89]], [21, [255, 204, 0]], [27, [255, 149, 0]], [33, [255, 59, 48]]]
 const ramp = (t) => {
   for (let i = 1; i < RAMP.length; i++) {
@@ -51,23 +118,23 @@ const ramp = (t) => {
   return 'rgb(255 59 48)'
 }
 const tpos = (t) => ((t + 5) / 40) * 100
-const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3)
-const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v))
 const PAUSE = [['3 days', 'until Tue 27 Oct'], ['1 week', 'until Sat 31 Oct'], ['Until I resume', '']]
 const PAD = { desk: { top: 72, right: 40, bottom: 140, left: 416 }, phone: { top: 112, right: 28, bottom: 596, left: 28 } }
 const STEPS = [
-  'You land on the best day: Saturday. Its best pick leads the panel. Each route has its own colour: the line under its score matches its line on the map.',
+  'You land on the best day: Saturday. Its best pick leads the panel, in gold because it scores 90 or more. Each route has its own colour: the line under its score matches its line on the map.',
   'Hover a line on the map. The glance card shows its score, the conditions and the verdict.',
   'Click a line, or a row in the panel, to open the route.',
-  'Scrub the elevation profile and the dot runs round the map. Run along the line on the map and the profile follows.',
+  'Move along the elevation profile and a pin runs round the map. Run along the line on the map and the profile follows.',
   'Turn on Show wind on the map: the route redraws as headwind, crosswind and tailwind.',
   'Pick another day. The panel dims while the forecast is checked, then the new scores arrive.',
   'Add a library route to your full shortlist. Choose one to swap out: the lowest scorer is picked for you.',
   "Preferences, then Ideal Temperature: drag the low handle up and watch each route's fit change.",
+  'Preferences, then Comfortable Wind: drag a handle on the dial, or choose Tailwind, and your rides re-rank.',
+  "Turn on Prefer Dry Roads: routes still wet from the night's rain score lower, and their rain chip says Surface water. Open one to see where.",
   'Pause Ride On: the map goes quiet. Then Resume.',
 ]
-const INIT = { view: 'home', dir: '', sel: null, day: 0, shownDay: 0, shortlist: [...DEFAULT, LEITH], library: ['ce0800ee', '7376c6f8', 'cc320e1e'], hue: Object.fromEntries([...DEFAULT, LEITH].map((k, i) => [k, i])), checking: [], stale: false, ideal: [11, 18], paused: false, pauseFor: 1, pausedOnce: false, wind: false, scrub: null, scrubSrc: null, hover: [], glance: [], glanceDemo: false, rowHover: null, pop: null, toast: null, detent: 'medium', scrolled: false, q: '' }
+const N = STEPS.length
+const INIT = { view: 'home', dir: '', sel: null, day: 0, shownDay: 0, shortlist: [...DEFAULT, LEITH], library: ['ce0800ee', '7376c6f8', 'cc320e1e'], hue: Object.fromEntries([...DEFAULT, LEITH].map((k, i) => [k, i])), checking: [], stale: false, ideal: [11, 18], adaptive: false, cold: 4, hot: 28, monthly: false, month: OCT, byMonth: Array(12).fill(4), ...LIMITS, tail: false, dry: false, scene: 'ok', load: 2, climb: 'No Preference', paused: false, pauseFor: 1, pausedOnce: false, wind: false, scrub: null, scrubSrc: null, hover: [], glance: [], glanceDemo: false, rowHover: null, pop: null, toast: null, detent: 'medium', scrolled: false, q: '' }
 
 class Component extends DCLogic {
   constructor(props) {
@@ -132,13 +199,34 @@ class Component extends DCLogic {
   mark = (n) => this.state.done[n] || this.setState({ done: { ...this.state.done, [n]: true } })
   step = () => {
     const { done, mode } = this.state
-    for (let n = 1; n <= 9; n++) if (!(done[n] || (n === 1 && Object.keys(done).length) || (n === 2 && mode === 'phone'))) return n
-    return 10
+    for (let n = 1; n <= N; n++) if (!(done[n] || (n === 1 && Object.keys(done).length) || (n === 2 && mode === 'phone'))) return n
+    return N + 1
   }
   panelS = () => document.querySelector('.proto aside .panel-s')
 
+  // Days with nothing to choose: Tuesday's rain, and the ones a missing forecast or a wet week takes out.
+  off = (d, s = this.state) => T[d] == null || s.scene === 'none' || BLANK.includes(s.scene) || (s.scene === 'patchy' && d > 4)
+  // No heights in the route's file: no climb to show, and nothing to judge a climbing preference on.
+  bare = (k, s = this.state) => s.scene === 'noele' && k === FLAT
+  climbOf = (k) => (this.bare(k) ? '' : ` · ${R[k].climb} m climb`)
+  coldNow = (s = this.state) => (s.monthly ? s.byMonth[OCT] : s.cold)
+  // Which hard limit a ride goes past, in words, or ''.
+  below = (k, s = this.state) => {
+    const g = gustOf(k, s.scene)
+    const cold = this.coldNow(s)
+    return s.gustMax != null && g > s.gustMax ? `gusts ${g} km/h` : cold != null && R[k].lo < cold ? `low of ${R[k].lo}°` : s.hot != null && R[k].hi > s.hot ? `high of ${R[k].hi}°` : ''
+  }
+  // The API ranks rides inside the limits first, then by score.
+  rank = (keys, sc) => [...keys].sort((a, b) => !!this.below(a) - !!this.below(b) || sc[b] - sc[a])
+  // The rain chip for a ride: water only when it lowered the score and no rain is expected anyway.
+  chipOf(k, d) {
+    const rain = rainOf(k, d)
+    const water = this.state.dry && !rain.wet && roadsOf(k).water
+    return { water, rain: water ? '' : rain.text, rainIcon: rain.icon, rainCls: rain.wet ? 'chip wet' : 'chip', line: water ? 'surface water' : rain.text.toLowerCase() }
+  }
+
   scoresFor(d, s = this.state) {
-    if (T[d] == null) return {}
+    if (this.off(d, s)) return {}
     const [lo, hi] = s.ideal
     const out = {}
     for (const k of s.shortlist) {
@@ -146,7 +234,11 @@ class Component extends DCLogic {
       const r = R[k]
       // 7 points a degree outside the ideal range, relative to the default 11–18°.
       const dt = -7 * (Math.max(0, lo - r.lo) - Math.max(0, 11 - r.lo)) - 7 * (Math.max(0, r.hi - hi) - Math.max(0, r.hi - 18))
-      out[k] = clamp(Math.round(raw(k, d) + SHIFT[d] + dt))
+      const wind = -2 * (Math.max(0, r.w - s.head) - Math.max(0, r.w - 20)) - 2 * Math.max(0, Math.round(r.w * 0.7) - s.cross) + (s.tail ? clamp(r.w - 16, 0, 6) : 0)
+      const season = s.adaptive ? Math.min(4, 2 * Math.max(0, lo - r.lo)) : 0
+      if (s.scene === 'patchy' && PATCHY.includes(k)) continue
+      if (this.bare(k, s) && s.climb !== 'No Preference') continue
+      out[k] = clamp(Math.round(raw(k, d) + SHIFT[d] + dt + wind + season - (s.dry && !rainOf(k, d).wet ? ROADS[k][1] : 0) - (s.scene === 'limits' ? 24 : 0)))
     }
     return out
   }
@@ -156,7 +248,7 @@ class Component extends DCLogic {
     const ctl = this.el?._ctl
     if (!ctl) return
     const scored = s.sel && !s.paused && s.shortlist.includes(s.sel) && s.sel !== LEITH && (s.stale || !s.checking.includes(s.sel))
-    ctl.set({ colors: s.paused ? {} : Object.fromEntries(s.shortlist.map((k) => [k, HUES[s.hue[k]]])), sel: s.sel, hover: s.rowHover || s.hover[0] || null, wind: scored && s.wind ? STRETCH : null, scrub: s.view === 'detail' ? s.scrub : null })
+    ctl.set({ hide: s.scene === 'failed' || s.scene === 'out' || (s.scene === 'first' && s.load === 1), colors: s.paused ? {} : Object.fromEntries(s.shortlist.map((k) => [k, HUES[s.hue[k]]])), sel: s.sel, hover: s.rowHover || s.hover[0] || null, wind: scored && s.wind ? STRETCH : null, scrub: s.view === 'detail' ? s.scrub : null, pin: s.view === 'detail' && s.scrub != null ? this.spot(s.sel, s.scrub) : '' })
   }
 
   // The glance card sits 16px from the cursor, flipped at the frame's edges (SPEC §6.7).
@@ -211,15 +303,17 @@ class Component extends DCLogic {
     this.setState({ view: 'detail', dir: 'push', sel: k, wind: false, scrub: null, scrubSrc: null, glance: [], glanceDemo: false, hover: [], rowHover: null, pop: null, scrolled: false })
     this.mark(3)
   }
-  goHome = () => this.setState({ view: 'home', dir: 'pop', sel: null, wind: false, scrub: null, scrubSrc: null, scrolled: false })
-  openPrefs = () => this.setState({ view: 'prefs', dir: 'push', sel: null, scrolled: false })
+  goHome = () => this.setState({ detent: this.state.view === 'detail' ? this.state.detent : 'medium', view: 'home', dir: 'pop', sel: null, wind: false, scrub: null, scrubSrc: null, scrolled: false })
+  // On a phone, Preferences opens the sheet to its large detent: settings need the room.
+  openPrefs = () => this.setState({ view: 'prefs', dir: 'push', sel: null, scrolled: false, detent: 'large' })
   openIdeal = () => this.setState({ view: 'ideal', dir: 'push', scrolled: false })
+  openWind = () => this.setState({ view: 'wind', dir: 'push', scrolled: false })
   backToPrefs = () => this.setState({ view: 'prefs', dir: 'pop', scrolled: false })
 
   // A new day: the panel keeps the old day, dimmed, until the forecast is in (SPEC §7.7).
   setDay = (i) => {
     const s = this.state
-    if (T[i] == null || i === s.day || s.paused) return
+    if (this.off(i) || i === s.day || s.paused) return
     clearTimeout(this.dt)
     this.setState({ day: i, checking: s.shortlist.filter((k) => k !== LEITH), stale: true })
     this.dt = this.later(() => {
@@ -278,7 +372,7 @@ class Component extends DCLogic {
     const s = this.state
     this.setState({ paused: false })
     this.check(s.shortlist.filter((k) => k !== LEITH), 1400)
-    if (s.pausedOnce) this.mark(9)
+    if (s.pausedOnce) this.mark(N)
   }
 
   // Ideal Temperature: the nearer handle follows the pointer, -5° to 35°, at least a degree apart.
@@ -305,9 +399,83 @@ class Component extends DCLogic {
     if (next[0] !== 11 || next[1] !== 18) this.mark(8)
   }
 
+  // Switches and steppers that re-rank: the scores follow as you go.
+  dryGo = () => {
+    const dry = !this.state.dry
+    this.setState({ dry })
+    if (dry) this.mark(10)
+  }
+  adaptiveGo = () => this.setState({ adaptive: !this.state.adaptive })
+  // On: today's limit in every month, to change month by month. Off: this month's. Nothing is filled in for
+  // the rider, as on iOS.
+  monthlyGo = () => {
+    const s = this.state
+    if (!s.monthly && s.cold == null) return
+    this.setState(s.monthly ? { monthly: false, cold: s.byMonth[OCT] } : { monthly: true, month: OCT, byMonth: Array(12).fill(s.cold) })
+  }
+  // Below -10° or above 40° the limit comes off (null), and the first step the other way brings it back.
+  step1 = (v, by, lo, hi, off) => {
+    if (v == null) return Math.sign(by) === off ? null : off < 0 ? lo : hi
+    const next = v + by
+    return (off < 0 && next < lo) || (off > 0 && next > hi) ? null : clamp(next, lo, hi)
+  }
+  stepCold = (by) => {
+    const s = this.state
+    if (s.monthly) this.setState({ byMonth: s.byMonth.map((v, i) => (i === s.month ? this.step1(v, by, -10, 20, -1) : v)) })
+    else this.setState({ cold: this.step1(s.cold, by, -10, 20, -1) })
+  }
+  setLimit = (key, v) => {
+    if (v === this.state[key]) return
+    this.setState({ [key]: v })
+    this.mark(9)
+  }
+  // The dial: 2.4 px per km/h around (150, 146). Drag the nearest handle, or the dashed ring.
+  dialAt = (e) => {
+    const b = e.currentTarget.querySelector('svg').getBoundingClientRect()
+    const k = 300 / b.width
+    return [(e.clientX - b.left) * k - 150, (e.clientY - b.top) * k - 146]
+  }
+  dialDown = (e) => {
+    const { head, cross, gustMax } = this.state
+    const [x, y] = this.dialAt(e)
+    const near = [['head', Math.hypot(x, y + head * 2.4)], ['cross', Math.hypot(Math.abs(x) - cross * 2.4, y)], ['gustMax', gustMax == null ? Infinity : Math.abs(Math.hypot(x, y) - Math.min(gustMax, 50) * 2.4) + 6]].sort((a, b) => a[1] - b[1])[0]
+    if (near[1] > 30) return
+    this.grab = near[0]
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  dialMove = (e) => {
+    if (!this.grab) return
+    const [x, y] = this.dialAt(e)
+    const v = (this.grab === 'head' ? -y : this.grab === 'cross' ? Math.abs(x) : Math.hypot(x, y)) / 2.4
+    this.setLimit(this.grab, this.grab === 'gustMax' ? clamp(Math.round(v), 20, 50) : clamp(Math.round(v), 5, 40))
+  }
+  dialUp = () => (this.grab = null)
+  setScene = (e) => {
+    const scene = e.target.value
+    const s = this.state
+    clearTimeout(this.lt)
+    this.setState({ scene, view: 'home', dir: '', sel: null, pop: null, glance: [], paused: false, detent: 'medium', load: 1, climb: scene === 'noele' ? 'Flatter' : 'No Preference', ...(this.off(s.day, { ...s, scene }) ? { day: 0, shownDay: 0 } : {}) })
+    // The map rests on Great Britain until the routes are in, then flies to them.
+    if (scene === 'first' || scene === 'failed') this.el?._ctl?.fit('gb', PAD[s.mode], 0)
+    else if (s.scene === 'first' || s.scene === 'failed') this.el?._ctl?.fit(null, PAD[s.mode], 0)
+    if (scene === 'first')
+      this.lt = this.later(() => {
+        this.setState({ load: 2 })
+        this.el?._ctl?.fit(null, PAD[this.state.mode])
+        this.lt = this.later(() => this.setState({ scene: 'ok' }), 2200)
+      }, 1800)
+  }
+  loadAgain = () => this.setScene({ target: { value: 'first' } })
+  signIn = () => this.setScene({ target: { value: 'ok' } })
+  climbGo = () => this.state.scene === 'noele' && this.setState({ climb: this.state.climb === 'Flatter' ? 'No Preference' : 'Flatter' })
+  retry = () => {
+    this.setState({ scene: 'ok' })
+    this.check(this.state.shortlist.filter((k) => k !== LEITH), 1400)
+  }
+
   onProf = (e) => {
     const r = e.currentTarget.getBoundingClientRect()
-    this.setState({ scrub: clamp((e.clientX - r.left) / r.width, 0, 1), scrubSrc: 'prof' })
+    this.setState({ scrub: clamp(((e.clientX - r.left) / r.width) * (320 / PLOT), 0, 1), scrubSrc: 'prof' })
     this.mark(4)
   }
   offProf = () => this.state.scrubSrc === 'prof' && this.setState({ scrub: null, scrubSrc: null })
@@ -397,6 +565,18 @@ class Component extends DCLogic {
         }, 600)
       },
       9: () => {
+        this.openWind()
+        this.later(() => {
+          this.setState({ tail: true })
+          this.mark(9)
+        }, 700)
+      },
+      10: () => {
+        this.openPrefs()
+        this.later(() => this.state.dry || this.dryGo(), 700)
+        this.later(this.goHome, 1800)
+      },
+      [N]: () => {
         if (s.paused) return this.resume()
         this.openPrefs()
         this.later(this.togglePause, 600)
@@ -408,56 +588,147 @@ class Component extends DCLogic {
   // The score ring wears the route's colour, like its line on the map.
   ring(v, col) {
     const c = 2 * Math.PI * 28
-    return h('svg', { className: 'ring', width: 64, height: 64, viewBox: '0 0 64 64', 'aria-hidden': true },
+    return h('div', { className: 'ringw' }, h('svg', { className: 'ring', width: 64, height: 64, viewBox: '0 0 64 64', 'aria-hidden': true },
       h('circle', { cx: 32, cy: 32, r: 28, className: 'ring-t' }),
-      h('circle', { cx: 32, cy: 32, r: 28, className: 'ring-v', strokeDasharray: c.toFixed(1), strokeDashoffset: (c * (1 - v / 100)).toFixed(1), transform: 'rotate(-90 32 32)', style: { stroke: col } }),
-      h('text', { x: '50%', y: '50%', dy: '0.35em' }, v))
+      h('circle', { cx: 32, cy: 32, r: 28, className: 'ring-v', strokeDasharray: c.toFixed(1), strokeDashoffset: (c * (1 - v / 100)).toFixed(1), transform: 'rotate(-90 32 32)', style: { stroke: col } })), h('b', { className: gold(v, true) }, v))
   }
-  forecast(r) {
+  forecast(k, d) {
+    const r = R[k]
+    const g = gustOf(k, this.state.scene)
+    const wet = rainOf(k, d)
+    const chance = (m) => (RAIN[d] || FINE)[Math.floor(m / 60)]?.[0] ?? 0
     const t0 = mins(r.dep)
     const dir = r.wt.startsWith('W') ? 'W' : 'SW'
-    const kids = [h('span', { key: 'a' }), ...[0, 60, 120].map((m) => h('b', { key: m }, hhmm(t0 + m))), h('span', { key: 'b' }), ...['sun', 'cloud-sun', 'cloud-sun'].map((i, j) => h('i', { key: 'i' + j, className: `icon-${i}` }))]
-    for (const [l, vs] of [['Temperature', [r.lo, Math.round((r.lo + r.hi) / 2), r.hi].map((t) => `${t}°`)], ['Wind, km/h', [r.w - 2, r.w, r.w + 1].map((w) => `${dir} ${w}`)], ['Gusts, km/h', [r.w + 8, r.w + 11, r.w + 12]], ['Rain', ['0%', '0%', '5%']]])
+    const kids = [h('span', { key: 'a' }), ...[0, 60, 120].map((m) => h('b', { key: m }, hhmm(t0 + m))), h('span', { key: 'b' }), ...(wet.wet ? [0, 60, 120].map((m) => (chance(t0 + m) >= 40 ? 'cloud-rain' : 'cloud')) : ['sun', 'cloud-sun', 'cloud-sun']).map((i, j) => h('i', { key: 'i' + j, className: `icon-${i}` }))]
+    for (const [l, vs] of [['Temperature', [r.lo, Math.round((r.lo + r.hi) / 2), r.hi].map((t) => `${t}°`)], ['Wind, km/h', [r.w - 2, r.w, r.w + 1].map((w) => `${dir} ${w}`)], ['Gusts, km/h', [g - 4, g - 1, g]], ['Rain', [0, 60, 120].map((m) => `${chance(t0 + m)}%`)]])
       kids.push(h('span', { key: l, className: 'fl' }, l), ...vs.map((v, j) => h('span', { key: l + j }, v)))
     return h('div', { className: 'fc' }, kids)
   }
-  // Elevation along the route from elev.js, with the wind and temperature strips when it's scored.
-  profile(k, scored, scrub) {
-    const E = window.RIDE_ON_ELEV?.[k]
-    if (!E) return null
+  sky(k, d) {
+    const wet = rainOf(k, d).wet
     const r = R[k]
-    const e = E.e
+    const Y = '#ffcc00', H = 'color-mix(in srgb, #ffcc00 50%, transparent)', G = '#8e8e93'
+    const parts = wet ? [[H, 10, 'Sunny intervals'], [G, 90, 'Cloudy']] : [[Y, 45, 'Sunny'], [H, 40, 'Sunny intervals'], [G, 15, 'Cloudy']]
+    return h('div', { className: 'stack' },
+      h('div', { className: 'sk' }, h('i', { className: wet ? 'icon-cloud' : 'icon-cloud-sun' }), wet ? 'Cloudy for most of the ride' : 'Sunny spells, cloudier towards the finish'),
+      h('div', { className: 'share' }, h('div', { className: 'share-bar' }, parts.map(([c, w]) => h('span', { key: c, style: { flex: w, background: c } }))), h('div', { className: 'share-ends' }, h('span', null, r.dep), h('span', null, `~${r.end}`))),
+      h('div', { className: 'legend' }, parts.map(([c, w, t]) => h('span', { key: t }, h('i', { style: { background: c } }), `${t} `, h('b', null, `~${w}%`)))))
+  }
+  // Air and feels like through the ride, against the rider's range and the usual for October (extension
+  // handoff v9, 26b). The words judge what it feels like, as the API does.
+  temp(k) {
+    const r = R[k]
+    const [lo, hi] = this.state.ideal
+    const t0 = mins(r.dep), dur = mins(r.end) - t0
+    const at = Array.from({ length: 13 }, (_, i) => i / 12)
+    const air = (t) => r.lo + (r.hi - r.lo) * t
+    const feels = (t) => air(t) - (1.1 + (r.w - 14) * 0.12) * (1 - 0.4 * t)
+    // A half-cosine from October's average low (8°) at 05:00 to its high (15°) at 15:00.
+    const usual = (t) => 8 + 7 * (0.5 - 0.5 * Math.cos((Math.PI * clamp((t0 + dur * t) / 60 - 5, 0, 10)) / 10))
+    const mean = (f) => at.reduce((a, t) => a + f(t), 0) / at.length
+    const zone = (t) => (feels(t) < lo ? 'cooler' : feels(t) > hi ? 'warmer' : 'in')
+    const F = at.map(feels)
+    const cool = Math.min(...F) < lo, warm = Math.max(...F) > hi
+    const cross = at.find((t) => zone(t) !== zone(0))
+    const when = cross && hhmm(Math.round((t0 + dur * (cross - 1 / 24)) / 10) * 10)
+    const n0 = Math.round(Math.min(...F)), n1 = Math.round(Math.max(...F))
+    const headline = zone(0) === zone(1) || cross == null
+      ? zone(0) === 'in' ? 'Feels in your range the whole ride' : `Feels ${zone(0)} than your range the whole ride, ${n0 === n1 ? n0 : `${n0}–${n1}`}°`
+      : zone(0) === 'in' ? `Feels in your range until about ${when}, then ${zone(1)}` : `Feels ${zone(0)} than your range (${zone(0) === 'cooler' ? `down to ${n0}` : `up to ${n1}`}°) until about ${when}, then in range to the finish`
+    const diff = Math.round(mean(air) - mean(usual))
+    const band = `${r.dep}–${r.end} is usually ${Math.round(usual(0))}–${Math.round(usual(1))}° in October`
+    // The scale fits every line and both ends of the range, rounded out to 5°.
+    const all = [...F, r.lo, r.hi, usual(0) - 2.5, usual(1) + 2.5, lo, hi]
+    const bottom = Math.floor((Math.min(...all) - 1) / 5) * 5, top = Math.ceil((Math.max(...all) + 1) / 5) * 5
+    const W = 284, H = 128, P = 12
+    const X = (t) => +(t * W).toFixed(1), Y = (c) => +(P + ((top - c) / (top - bottom)) * H).toFixed(1)
+    const line = (f) => at.map((t) => `${X(t)},${Y(f(t))}`).join(' ')
+    const kids = [h('rect', { key: 'r', x: 0, width: W, y: Y(hi), height: Y(lo) - Y(hi), className: 'tc-range' })]
+    for (let c = bottom; c <= top; c += 5) {
+      kids.push(h('line', { key: `g${c}`, x1: 0, x2: W, y1: Y(c), y2: Y(c), className: 'gl' }))
+      if ([lo, hi].every((e) => Math.abs(Y(e) - Y(c)) > 12)) kids.push(h('text', { key: `t${c}`, x: 320, y: Y(c) + 3.5, className: 'tc-tick' }, `${c}°`))
+    }
+    kids.push(h('polygon', { key: 'u', points: `${line((t) => usual(t) + 2.5)} ${at.toReversed().map((t) => `${X(t)},${Y(usual(t) - 2.5)}`).join(' ')}`, className: 'tc-usual' }))
+    for (const e of [lo, hi]) kids.push(h('text', { key: `e${e}`, x: 320, y: Y(e) + 3.5, className: 'tc-edge' }, `${e}°`))
+    kids.push(h('polyline', { key: 'f', points: line(feels), className: 'tc-feels' }), h('polyline', { key: 'a', points: line(air), className: 'tc-air' }))
+    if (cool || warm) {
+      const t = at[F.indexOf(cool ? Math.min(...F) : Math.max(...F))]
+      kids.push(h('circle', { key: 'x', cx: clamp(X(t), 5, W - 5), cy: Y(feels(t)), r: 4, className: cool ? 'tc-ext cool' : 'tc-ext warm' }))
+    }
+    ;[[0, 'start'], [1, 'end']].forEach(([t, a]) => kids.push(h('circle', { key: `d${t}`, cx: t ? W - 4 : 4, cy: Y(air(t)), r: 4, className: 'tc-dot' }), h('text', { key: `l${t}`, x: t ? W : 0, y: Y(air(t)) - 9, textAnchor: a, className: 'tc-tag' }, `${air(t)}°`)))
+    kids.push(h('text', { key: 'x0', x: 0, y: H + P + 20, className: 'tc-x' }, r.dep), h('text', { key: 'x1', x: W, y: H + P + 20, textAnchor: 'end', className: 'tc-x' }, `~${r.end}`))
+    return {
+      headline,
+      usual: Math.abs(diff) < 1 ? `About usual: ${band}.` : `${Math.abs(diff)}° ${diff < 0 ? 'colder' : 'warmer'} than usual: ${band}.`,
+      range: `Your range ${lo}–${hi}°`,
+      chart: h('svg', { className: 'tchart', viewBox: `0 0 320 ${H + P + 24}`, role: 'img', 'aria-label': `${headline}. Air ${r.lo} to ${r.hi} degrees.` }, kids),
+    }
+  }
+  // The wind envelope from the iOS app, at a fixed scale so a drag reads as distance.
+  dial() {
+    const { head, cross, gustMax, tail } = this.state
+    const cx = 150, cy = 146, k = 2.4
+    const none = gustMax == null
+    // Past 50 km/h the ring waits at the edge and its label gives the number.
+    const H = head * k, C = cross * k, G = (none ? 50 : Math.min(gustMax, 50)) * k
+    const tl = Math.max(C, G * 0.94)
+    const at = (r, deg) => [cx + r * Math.sin((deg * Math.PI) / 180), cy - r * Math.cos((deg * Math.PI) / 180)]
+    const [gx, gy] = at(G + 7, 48)
+    const right = gx > 218
+    return h('svg', { className: 'dial', viewBox: '0 0 300 292', role: 'img', 'aria-label': `Happy with ${head} km/h of headwind, ${cross} of crosswind and any tailwind. ${none ? 'No gust limit' : `Gust limit ${gustMax}`}.` },
+      [10, 20, 30, 40, 50].map((v) => h('circle', { key: v, cx, cy, r: v * k, className: 'dl-r' })),
+      h('path', { key: 'ax', d: `M${cx} ${cy - 120}V${cy + 120}M${cx - 120} ${cy}H${cx + 120}`, className: 'dl-r' }),
+      h('path', { key: 'e', d: `M${cx - C} ${cy}A${C} ${H} 0 0 1 ${cx + C} ${cy}A${C} ${tl} 0 0 1 ${cx - C} ${cy}Z`, className: 'dl-e' }),
+      tail && h('path', { key: 't', d: `M${cx + C} ${cy}A${C} ${tl} 0 0 1 ${cx - C} ${cy}Z`, className: 'dl-t' }),
+      !none && h('circle', { key: 'g', cx, cy, r: G, className: 'dl-g' }),
+      h('path', { key: 'you', d: `M${cx} ${cy + 9}V${cy - 8}M${cx - 6} ${cy - 2}L${cx} ${cy - 8}L${cx + 6} ${cy - 2}`, className: 'dl-y' }),
+      [[cx, cy - H], [cx - C, cy], [cx + C, cy]].map(([x, y], i) => h('circle', { key: `h${i}`, cx: x, cy: y, r: 6.5, className: 'dl-h' })),
+      h('text', { key: 'l1', x: cx, y: 14, className: 'dl-l mid' }, `Headwind ${head}`),
+      h('text', { key: 'l2', x: cx - C - 13, y: cy - 8, textAnchor: 'end', className: 'dl-l' }, cross),
+      h('text', { key: 'l3', x: cx + C + 13, y: cy - 8, textAnchor: 'start', className: 'dl-l' }, cross),
+      h('text', { key: 'l4', x: right ? 300 : gx, y: right ? 40 : gy, textAnchor: right ? 'end' : 'start', className: 'dl-s' }, none ? 'No gust limit' : `Gusts ${gustMax}`),
+      h('text', { key: 'l5', x: cx, y: 286, className: tail ? 'dl-l on mid' : 'dl-s mid' }, tail ? 'Tailwind, preferred' : 'Tailwind, any'))
+  }
+  // A point part of the way round, in words: "31 km · 48 m", and the wind there when asked.
+  spot(k, t, wind) {
+    const e = window.RIDE_ON_ELEV?.[k]?.e
+    return [`${Math.round(t * R[k].km)} km`, e && !this.bare(k) && `${e[Math.round(t * (e.length - 1))]} m`, wind && WIND_W[STRETCH.find(([, a, b]) => t >= a && t <= b)[0]]].filter(Boolean).join(' · ')
+  }
+  // Along the Route as the iPhone app draws it (SharedUI/RouteProfile.swift): the hills with their highest point,
+  // over the wind on the same distance axis. Pointing at it marks the spot here and on the map.
+  profile(k, scored, scrub) {
+    const e = window.RIDE_ON_ELEV?.[k]?.e
+    const bare = this.bare(k)
+    if (!e || (bare && !scored)) return null
+    const r = R[k]
     const n = e.length - 1
-    const W = 320, top = 22, base = 100
+    const W = PLOT, top = 24, base = 118
     const max = Math.max(...e)
-    const step = [10, 20, 25, 50, 100, 200, 250, 500].find((x) => max / x <= 2.5) || 500
-    const ymax = Math.ceil(max / step) * step
+    const ymax = Math.max(100, Math.ceil(max / 100) * 100)
     const X = (t) => t * W
     const Y = (m) => base - (m * (base - top)) / ymax
-    const pts = e.map((m, i) => `${X(i / n).toFixed(1)},${Y(m).toFixed(1)}`).join(' ')
+    const fill = `elev-${this.state.theme}`
     const kids = []
-    for (let m = step; m <= ymax; m += step) kids.push(h('line', { key: 'g' + m, x1: 0, x2: W, y1: Y(m), y2: Y(m), className: 'gl' }), h('text', { key: 'y' + m, x: 0, y: Y(m) - 3, className: 'yl' }, `${m} m`))
-    kids.push(h('polygon', { key: 'a', points: `0,${base} ${pts} ${W},${base}`, className: 'area' }), h('polyline', { key: 'l', points: pts, className: 'eline' }))
-    const px = X(e.indexOf(max) / n)
-    kids.push(h('text', { key: 'pk', x: px < 70 ? px + 7 : px - 7, y: Y(max) + 3, textAnchor: px < 70 ? 'start' : 'end', className: 'pk' }, `${max} m`))
-    const tempAt = (t) => Math.round(r.lo + (r.hi - r.lo) * t)
-    if (scored) {
-      STRETCH.forEach(([c, a, b], i) => kids.push(h('rect', { key: 'w' + i, x: X(a) + (a ? 1 : 0), y: 110, width: X(b) - X(a) - (a ? 1 : 0), height: 8, rx: 2, style: { fill: WIND_C[c] } })))
-      ;[0, 0.28, 0.56, 0.84].forEach((t, i) => kids.push(h('text', { key: 't' + i, x: X(t), y: 136, textAnchor: i ? 'middle' : 'start', className: 'tl' }, `${tempAt(t)}°`)))
+    if (!bare) {
+      const pts = e.map((m, i) => `${X(i / n).toFixed(1)},${Y(m).toFixed(1)}`).join(' ')
+      kids.push(h('defs', { key: 'd' }, h('linearGradient', { id: fill, x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, className: 'es0' }), h('stop', { offset: 1, className: 'es1' }))))
+      for (const m of [0, ymax / 2, ymax]) kids.push(h('line', { key: `g${m}`, x1: 0, x2: W, y1: Y(m), y2: Y(m), className: 'gl' }), h('text', { key: `y${m}`, x: 320, y: Y(m) + 3.5, textAnchor: 'end' }, m === ymax ? `${m} m` : m))
+      kids.push(h('polygon', { key: 'a', points: `0,${base} ${pts} ${W},${base}`, fill: `url(#${fill})` }), h('polyline', { key: 'l', points: pts, className: 'eline' }))
+      if (scrub == null) {
+        const x = X(e.indexOf(max) / n)
+        kids.push(h('circle', { key: 'pd', cx: x, cy: Y(max), r: 3.5, className: 'dot' }), h('text', { key: 'pk', x: clamp(x, 14, W - 14), y: Y(max) - 8, textAnchor: 'middle', className: 'pk' }, `${max} m`))
+      }
     }
-    const ax = scored ? 160 : 116
-    const ks = [2, 5, 10, 20].find((x) => r.km / x <= 6) || 20
-    for (let km = 0; km < r.km - ks / 2; km += ks) kids.push(h('text', { key: 'x' + km, x: X(km / r.km), y: ax, textAnchor: km ? 'middle' : 'start', className: 'xl' }, km))
-    kids.push(h('text', { key: 'xkm', x: W, y: ax, textAnchor: 'end', className: 'xl' }, 'km'))
+    if (scored) STRETCH.forEach(([c, a, b], i) => kids.push(h('rect', { key: 'w' + i, x: X(a) + (a ? 1 : 0), y: 126, width: X(b) - X(a) - (a ? 1 : 0), height: 8, rx: 2, style: { fill: WIND_C[c] } })))
+    // The unit rides on the last label: "0 10 20 30 40 km".
+    const step = [2, 5, 10, 20].find((x) => r.km / x <= 6) || 20
+    for (let km = 0; km < r.km; km += step) kids.push(h('text', { key: 'x' + km, x: X(km / r.km), y: scored ? 150 : 134, textAnchor: km ? 'middle' : 'start' }, r.km - km <= step ? `${km} km` : km))
     if (scrub != null) {
       const x = X(scrub)
-      const m = e[Math.round(scrub * n)]
-      const wind = STRETCH.find(([, a, b]) => scrub >= a && scrub <= b)[0]
-      const tag = `${Math.round(scrub * r.km)} km · ${m} m` + (scored ? ` · ${tempAt(scrub)}° · ${WIND_W[wind]}` : '')
-      kids.push(h('line', { key: 'c', x1: x, x2: x, y1: top - 4, y2: scored ? 122 : 104, className: 'cur' }), h('circle', { key: 'cd', cx: x, cy: Y(m), r: 5, className: 'cur-dot' }),
-        h('g', { key: 'tg', transform: `translate(${clamp(x, 92, W - 92)} 0)` }, h('rect', { x: -92, y: 0, width: 184, height: 18, rx: 9, className: 'tag' }), h('text', { x: 0, y: 12.5, className: 'tag-t' }, tag)))
+      kids.push(h('line', { key: 'c', x1: x, x2: x, y1: bare ? 122 : top - 8, y2: scored ? 138 : base, className: 'cur' }), h('circle', { key: 'cd', cx: x, cy: bare ? 130 : Y(e[Math.round(scrub * n)]), r: 5, className: 'cur-dot' }))
     }
-    return h('svg', { className: 'profile', viewBox: `0 0 ${W} ${scored ? 168 : 124}`, 'aria-hidden': true }, kids)
+    const label = bare ? 'Wind along the route' : `Elevation along the route, from ${Math.min(...e)} to ${max} metres`
+    return h('svg', { className: 'profile', viewBox: bare ? '0 120 320 34' : `0 0 320 ${scored ? 154 : 138}`, role: 'img', 'aria-label': label }, kids)
   }
 
   renderVals() {
@@ -470,41 +741,52 @@ class Component extends DCLogic {
     const chk = (k) => s.checking.includes(k) && !s.stale
     const q = s.q.trim().toLowerCase()
     const match = (k) => !q || R[k].name.toLowerCase().includes(q)
-    const ranked = Object.keys(sc).filter((k) => !chk(k)).sort((a, b) => sc[b] - sc[a])
+    const ranked = this.rank(Object.keys(sc).filter((k) => !chk(k)), sc)
     const best = ranked[0]
-    const defaults = sd === 0 && s.ideal[0] === 11 && s.ideal[1] === 18
-    const verdict = (v) => (v >= 60 ? ['Meets your preferences', 'icon-circle-check', ''] : v >= 50 ? ['Close to your preferences', 'icon-circle-alert', 'close'] : ['Not one for today', 'icon-triangle-alert', 'low'])
+    const defaults = sd === 0 && s.ideal[0] === 11 && s.ideal[1] === 18 && !s.dry && !s.tail && !s.adaptive && Object.keys(LIMITS).every((k) => s[k] === LIMITS[k]) && s.scene !== 'limits'
+    const verdict = (v, k) => (this.below(k) ? ['Below your minimums', 'icon-triangle-alert', 'low'] : s.scene === 'patchy' ? ["Couldn't check your minimums", 'icon-circle-alert', 'close'] : v >= 60 ? ['Meets your preferences', 'icon-circle-check', ''] : v >= 50 ? ['Close to your preferences', 'icon-circle-alert', 'close'] : ['Not one for today', 'icon-triangle-alert', 'low'])
     const hov = (k) => (s.rowHover === k || s.hover[0] === k ? 'hover' : '')
     const ev = (k) => ({ go: () => this.select(k), enter: () => this.setState({ rowHover: k }), leave: () => this.setState({ rowHover: null }) })
     const rc = (k) => `var(--route-${s.hue[k] + 1})`
-    const cond = (r) => `${r.lo === r.hi ? r.lo : `${r.lo}–${r.hi}`}° · ${r.wt} km/h · dry`
+    const wt = (k) => (s.scene === 'limits' ? `gusts ${gustOf(k, s.scene)}` : R[k].wt)
+    const cond = (k) => `${R[k].lo === R[k].hi ? R[k].lo : `${R[k].lo}–${R[k].hi}`}° · ${wt(k)} km/h · ${this.chipOf(k, sd).line}`
+    const skies = (k) => (rainOf(k, sd).wet ? { sky: 'Cloudy', skyIcon: 'icon-cloud' } : { sky: 'Sunny spells', skyIcon: 'icon-cloud-sun' })
+    const pick = s.scene === 'patchy' || (best && this.below(best)) ? { word: 'Best available', cls: 'pill plain', icon: 'icon-flag' } : { word: 'Best pick', cls: 'pill', icon: 'icon-sparkles' }
+    // The first load, once the routes are in and the forecast isn't: names and colours, no scores.
+    const wait = s.scene === 'first'
     const row = (k) => {
       const r = R[k]
+      if (wait) return { wait, s: '', c: rc(k), name: r.name, delta: '', l1: '', l2: `${r.km} km${this.climbOf(k)}`, below: '', cls: `row tap ${hov(k)}`, ...ev(k) }
+      if (sc[k] == null && this.bare(k)) return { s: '–', c: rc(k), name: r.name, delta: '', l1: 'Elevation unavailable', l2: `${r.km} km`, below: '', cls: `row tap ${hov(k)}`, ...ev(k) }
       if (chk(k)) return { s: '–', c: rc(k), name: r.name, delta: '', l1: 'Checking the forecast…', l2: `${r.km} km`, below: '', cls: `row tap ${hov(k)}`, ...ev(k) }
       const v = sc[k]
-      return { s: v, c: rc(k), name: r.name, delta: (defaults && DELTA[k]) || '', l1: `${WORD[band(v)]} · ${r.dep} → ~${r.end}`, l2: `${r.km} km · ${cond(r)}`, below: BELOW[k] || '', cls: `row tap ${hov(k)}`, ...ev(k) }
+      if (v == null) return { s: '–', c: rc(k), name: r.name, delta: '', l1: s.scene === 'patchy' ? 'Forecast incomplete' : needs(r), l2: `${r.km} km · ${r.climb} m climb`, below: '', cls: `row tap ${hov(k)}`, ...ev(k) }
+      const b = this.below(k)
+      return { s: v, gold: gold(v), c: rc(k), name: r.name, delta: (defaults && DELTA[k]) || '', l1: `${WORD[band(v)]} · ${r.dep} → ~${r.end}`, l2: `${r.km} km · ${cond(k)}`, below: b && `Below your minimums: ${b}`, cls: `row tap ${hov(k)}`, ...ev(k) }
     }
-    const rows = [...ranked.slice(1), ...s.shortlist.filter(chk)].filter(match).map(row)
+    const missing = s.paused ? [] : s.shortlist.filter((k) => (k !== LEITH || s.scene === 'none' || wait) && !chk(k) && sc[k] == null)
+    const rows = [...ranked.slice(1), ...s.shortlist.filter(chk), ...missing].filter(match).map(row)
     let bestCard = false
     if (best && match(best)) {
       const r = R[best]
       const v = sc[best]
-      const [vt, vi, vc] = verdict(v)
-      bestCard = { name: r.name, dep: `${r.dep} → ~${r.end}`, facts: `↔ ${r.km} km · ${r.climb} m climb`, s: v, c: rc(best), word: WORD[band(v)], temp: `${r.lo}–${r.hi}°`, wind: `${r.wt} km/h`, verdict: vt, vicon: vi, vcls: `verdict ${vc}`, cls: `card tap ${hov(best)}`, ...ev(best) }
+      const [vt, vi, vc] = verdict(v, best)
+      bestCard = { ...this.chipOf(best, sd), ...skies(best), gold: gold(v, true), pill: `${pick.word} · ${DAY[sd]}`, pillCls: pick.cls, pillIcon: pick.icon, name: r.name, dep: `${r.dep} → ~${r.end}`, facts: `↔ ${r.km} km · ${r.climb} m climb`, s: v, c: rc(best), word: WORD[band(v)], temp: `${r.lo}–${r.hi}°`, wind: `${wt(best)} km/h`, verdict: this.below(best) ? `${vt}: ${this.below(best)}` : vt, vicon: vi, vcls: `verdict ${vc}`, cls: `card tap ${hov(best)}`, ...ev(best) }
     }
     const plain = (k, facts) => ({ name: R[k].name, facts, cls: `row tap ${hov(k)}`, ...ev(k) })
     const lib = s.library.filter(match).map((k) => ({ ...plain(k, `${R[k].km} km · ${R[k].climb} m · ${R[k].unp}% unpaved`), cls: `row tap lib ${hov(k)}`, src: R[k].src ? 'cycle.travel' : 'GPX upload', add: (e) => this.addLib(k, e) }))
     const days = DAY.map((d, i) => {
       const vs = Object.values(this.scoresFor(i))
       const t = s.paused || !vs.length ? null : Math.max(...vs)
-      return { d, s: t ?? '', h: t != null ? Math.round(t * 0.26) : 3, sel: i === s.day, rain: T[i] == null, cls: i === s.day ? 'sel' : t == null ? 'off' : '', go: () => this.setDay(i) }
+      const gap = s.scene === 'none' || (s.scene === 'patchy' && i > 4)
+      return { d, s: t ?? (gap ? '–' : ''), scls: `day-s ${gold(t)}`, h: t != null ? Math.round(t * 0.26) : 3, sel: i === s.day && t != null, rain: this.off(i) && !gap && !wait, cls: i === s.day && t != null ? 'sel' : t == null ? 'off' : '', go: () => this.setDay(i) }
     })
     const glance = s.glance.map((k) => {
       const r = R[k]
       const v = sc[k]
-      if (v == null || chk(k)) return { name: r.name, scored: false, plain: true, sub: `${r.km} km · ${r.climb} m climb`, note: k === LEITH ? "Doesn't fit your window" : s.library.includes(k) ? 'Add to shortlist to score it' : 'Checking the forecast…' }
-      const [vt, vi, vc] = verdict(v)
-      return { name: r.name, scored: true, plain: false, s: v, c: rc(k), word: WORD[band(v)], sub: `${DAY[sd]} · ${r.dep} → ~${r.end} · ${r.km} km`, temp: `${r.lo}–${r.hi}°`, wind: `${r.wt} km/h`, verdict: vt, vicon: vi, vcls: `verdict ${vc}` }
+      if (v == null || chk(k)) return { name: r.name, scored: false, plain: true, sub: `${r.km} km${this.climbOf(k)}`, note: wait ? 'Checking the forecast…' : this.bare(k) ? 'Elevation unavailable' : k === LEITH ? "Doesn't fit your window" : s.scene === 'none' ? 'Doesn’t fit your window' : s.scene === 'patchy' && PATCHY.includes(k) ? 'Forecast incomplete' : s.library.includes(k) ? 'Add to shortlist to score it' : 'Checking the forecast…' }
+      const [vt, vi, vc] = verdict(v, k)
+      return { ...this.chipOf(k, sd), gold: gold(v), name: r.name, scored: true, plain: false, s: v, c: rc(k), word: WORD[band(v)], sub: `${DAY[sd]} · ${r.dep} → ~${r.end} · ${r.km} km`, temp: `${r.lo}–${r.hi}°`, wind: `${wt(k)} km/h`, verdict: vt, vicon: vi, vcls: `verdict ${vc}` }
     })
 
     let d = false
@@ -515,26 +797,43 @@ class Component extends DCLogic {
       const v = inList && !chk(k) ? sc[k] : undefined
       const scored = v != null
       const b = scored ? band(v) : 'none'
-      const [vt, vi, vc] = scored ? verdict(v) : []
+      const [vt, vi, vc] = scored ? verdict(v, k) : []
+      const rain = scored && rainOf(k, sd)
+      const road = scored && s.dry && roadsOf(k)
+      const g = gustOf(k, s.scene)
       const under = s.ideal[0] - r.lo
       const tnote = `Starts at ${r.lo}°, ${under > 0 ? `${under === 1 ? 'a degree' : `${under} degrees`} under your ideal range` : 'inside your ideal range'}.`
       const t0 = r.dep ? mins(r.dep) : 0
       const date = (i) => `${DAY[i]} ${24 + i}`
-      const next = [1, 2, 3, 4, 5, 6].map((j) => sd + j).find((j) => j < 7 && T[j] != null)
+      const next = [1, 2, 3, 4, 5, 6].map((j) => sd + j).find((j) => j < 7 && !this.off(j))
       const tiles = !scored ? [] : [[date(sd), r.dep, v, true], [date(sd), hhmm(t0 - 30), v - 3], [date(sd), hhmm(t0 + 60), v - 4], ...(next != null ? [[date(next), r.dep, this.scoresFor(next)[k]]] : [])]
-        .map(([dd, t, x, on]) => ({ d: dd, t, s: x, sel: !!on, cls: on ? 'dtile sel' : 'dtile' }))
-      const ft = ['Dry for the whole ride.', `Back by ~${r.end}, inside your 09:00–14:00 window.`, r.unp < 10 ? `Almost all tarmac: ${r.unp}% unpaved.` : `${r.unp}% unpaved, on firm towpath and gravel.`, 'Sunny spells for most of the ride.', tnote, `South-westerly ${r.w} km/h, with the tailwind for the last ${Math.round(0.46 * r.km)} km.`, 'A steady endurance loop, as you asked for at weekends.', k === RIPLEY ? 'You rode it 12 days ago.' : "You haven't ridden it this month."]
+        .map(([dd, t, x, on]) => ({ d: dd, t, s: x, gold: gold(x), sel: !!on, cls: on ? 'dtile sel' : 'dtile' }))
+      // The factors the API returns (docs/api.md best.factors), in the iOS app's words.
+      const drop = scored ? v - 92 : 0
+      const factors = !scored ? [] : [
+        ['Rain', 100 - Math.round(rain.most * 0.6) + (rain.most < 20 ? Math.round(rain.most * 0.6) : 0), `${rain.wet ? `${rain.headline}.` : rain.most < 20 ? 'Dry throughout.' : 'Rain is unlikely.'} The highest hourly chance of rain is ${rain.most}%.`],
+        ['Distance', r.km < 20 ? 100 - Math.round((20 - r.km) * 3) : r.km > 60 ? 100 - Math.round((r.km - 60) * 3) : 100, `${r.km} km, ${r.km < 20 ? 'under' : r.km > 60 ? 'over' : 'inside'} your 20–60 km range.`],
+        ['Temperature', clamp(100 - 8 * Math.max(0, s.ideal[0] - r.lo) + drop * 0.5, 5), `${r.lo === r.hi ? r.lo : `${r.lo}–${r.hi}`}° along the way. Your ideal range is ${s.ideal[0]}–${s.ideal[1]}°.`],
+        ['Sunshine', clamp((rain.wet ? 34 : 88) + drop * 0.3, 5), `Sunny or sunny spells for ${rain.wet ? 10 : 85}% of the distance.`],
+        ['Wind', clamp(86 + drop * 1.2, 8), `Tailwind for 46% of the distance. Gusts peak at ${g} km/h${s.gustMax == null ? '' : `, ${g > s.gustMax ? 'over' : 'within'} your ${s.gustMax} km/h limit`}.`],
+      ].map(([name, x, text]) => ({ name, v: Math.round(x), text })).sort((a, b) => b.v - a.v)
       const u = scored ? {}
         : s.paused ? { uIcon: 'icon-circle-pause', uTitle: 'Ride On is paused', uText: 'Resume to see forecasts and scores again.', btn: 'Resume', btnGo: this.resume }
-        : k === LEITH ? { uIcon: 'icon-clock', uTitle: "Doesn't fit your window", uText: 'Needs about 5 h 10 min. Your window is 09:00–14:00.', btn: '' }
-        : !inList ? { uIcon: 'icon-route', uTitle: 'Not on your shortlist', uText: 'Add it to your shortlist to score it for every day this week.', btn: 'Add to Shortlist', btnGo: () => this.addLib(k) }
+        : this.bare(k) ? { uIcon: 'icon-mountain', uTitle: 'Elevation unavailable', uText: 'We need elevation data to assess your climbing preference. With No Preference, this route is scored on its weather.', btn: 'Change Climbing Preference', btnGo: this.openPrefs }
+        : k === LEITH && s.scene !== 'none' && !wait ? { uIcon: 'icon-clock', uTitle: "Doesn't fit your window", uText: 'Needs about 5 h 10 min. Your window is 09:00–14:00.', btn: '' }
+        : inList && s.scene === 'none' ? { uIcon: 'icon-clock', uTitle: "Doesn't fit your window", uText: `${needs(r)}. Your window is 18:00–20:00, and rides finish in daylight.`, btn: '' }
+        : inList && s.scene === 'patchy' && PATCHY.includes(k) ? { uIcon: 'icon-cloud-off', uTitle: 'Forecast incomplete', uText: "Part of this ride isn't forecast yet, so it has no score.", btn: '' }
+        : !inList ? { uIcon: 'icon-route', uTitle: 'Not on your shortlist', uText: 'Add it to your shortlist to score it for the next 7 days.', btn: 'Add to Shortlist', btnGo: () => this.addLib(k) }
         : { uIcon: 'icon-loader-circle spin', uTitle: 'Checking the forecast…', uText: 'The score arrives in a moment.', btn: '' }
       d = {
         ...u,
         name: r.name,
-        dep: r.dep ? `${r.dep} → ~${r.end}` : '',
-        facts: `↔ ${r.km} km · ${r.climb} m climb · ${r.unp}% unpaved`,
-        pill: scored && k === best ? `Best pick · ${date(sd)} Oct` : '',
+        // Only a scored ride has a departure to show, or to put in a calendar.
+        dep: scored ? `${r.dep} → ~${r.end}` : '',
+        facts: `↔ ${r.km} km${this.climbOf(k)} · ${r.unp}% unpaved`,
+        pill: scored && k === best ? `${pick.word} · ${date(sd)} Oct` : '',
+        pillCls: pick.cls,
+        pillIcon: pick.icon,
         scored,
         unscored: !scored,
         s: v,
@@ -544,21 +843,32 @@ class Component extends DCLogic {
         vcls: `verdict ${vc}`,
         sub: k === RIPLEY ? (defaults ? '▲ 3 since 07:00 · last ridden 12 Oct' : 'Last ridden 12 Oct') : defaults && DELTA[k] ? `${DELTA[k]} since 07:00` : '',
         ring: scored && this.ring(v, rc(k)),
-        tnote,
-        wnote: `Headwind for ${Math.round(0.28 * r.km)} km on the way out.`,
+        notes: [
+          ...(this.below(k) ? [{ i: 'icon-triangle-alert', t: `Goes past your limits: ${this.below(k)}.` }] : []),
+          { i: 'icon-thermometer', t: tnote },
+          { i: 'icon-wind', t: `Headwind for ${Math.round(0.28 * r.km)} km on the way out.` },
+          ...(road && road.water && !rain.wet ? [{ i: 'icon-waves', t: `${road.headline}.` }] : []),
+        ],
+        temp: scored && this.temp(k),
+        sky: scored && this.sky(k, sd),
+        rain: rain && { ...rain, title: s.dry ? 'Rain and Roads' : 'Rain on the Ride' },
+        road,
+        why: `Each factor is weighted by your preferences.${road && road.water && !rain.wet ? ' Surface water also lowers this score.' : ''}`,
         tiles,
-        fc: scored && this.forecast(r),
+        fc: scored && this.forecast(k, sd),
         t0: r.dep,
         t1: `~${r.end}`,
         w: r.w,
-        gust: `Gusts up to ${r.w + 12} km/h around ${hhmm(t0 + 120)}`,
+        gust: `Gusts up to ${g} km/h around ${hhmm(t0 + 120)}`,
         windCls: `switch${s.wind ? ' on' : ''}`,
         wind: s.wind,
-        factors: !scored ? [] : [100, 95, 88, 82, 80, 78, 74, 70].map((x, i) => {
-          const f = clamp(x + v - 84)
-          return { name: ['Rain', 'Time budget', 'Surface', 'Sky', 'Temperature', 'Wind', 'Intent', 'Novelty'][i], v: f, text: ft[i] }
-        }),
+        factors,
         profile: this.profile(k, scored, s.scrub),
+        hasProf: scored || !this.bare(k),
+        hills: !this.bare(k),
+        hint: this.bare(k) ? "Elevation isn't available for this route, so its hills aren't shown." : `${isPhone ? 'Drag' : 'Move'} along the profile to find a point on the map.`,
+        hintCls: `sub${s.scrub == null ? '' : ' off'}`,
+        read: s.scrub == null ? '' : this.spot(k, s.scrub, scored),
         cal: `${DAY[sd]} ${r.dep}–${r.end}`,
         src: !!r.src,
         inList,
@@ -566,34 +876,102 @@ class Component extends DCLogic {
     }
 
     const [ilo, ihi] = s.ideal
+    const sw = (on) => `switch${on ? ' on' : ''}`
+    const cold = s.monthly ? s.byMonth[s.month] : s.cold
+    const deg = (v) => (v == null ? 'None' : `${v}°`)
+    const inPrefs = s.view === 'prefs'
     const p = (t) => ((t - 6) / 14) * 100
     const n = this.step()
+    // What stands in for home before there's anything to show, or once the session has ended.
+    const gate = s.view !== 'home' || s.paused ? '' : wait && s.load === 1 ? 'load' : s.scene === 'failed' || s.scene === 'out' ? s.scene : ''
+    const fit = gate === 'failed' || gate === 'out' ? 'fit ' : ''
     return {
       frameCls: `frame live ${s.mode} theme-light`,
       isPhone,
       isDesk: !isPhone,
       theme,
-      asideCls: isPhone ? `sheet glass ${s.detent === 'large' ? 'large' : ''} ${s.pop ? 'gone' : ''} ${theme}` : `panel glass ${theme}`,
-      isHome: s.view === 'home' && !s.paused,
+      asideCls: isPhone ? `sheet glass ${fit}${s.detent === 'large' ? 'large' : ''} ${s.pop ? 'gone' : ''} ${theme}` : `panel glass ${fit}${theme}`,
+      isHome: s.view === 'home' && !s.paused && !gate,
+      isLoad: gate === 'load',
+      isFailed: gate === 'failed',
+      isOut: gate === 'out',
+      grabs: isPhone && gate !== 'out',
+      showCtl: s.scene !== 'out',
+      wait: wait && !s.paused,
+      fresh: !wait,
+      climbText: s.climb,
+      climbGo: this.climbGo,
+      loadAgain: this.loadAgain,
+      signIn: this.signIn,
       isPausedHome: s.view === 'home' && s.paused,
       isDetail: s.view === 'detail' && !!d,
       isPrefs: s.view === 'prefs',
       isIdeal: s.view === 'ideal',
+      isWind: s.view === 'wind',
       dirCls: `view v-${s.dir}`,
       phCls: `panel-h${s.scrolled ? ' scrolled' : ''}`,
       psCls: `panel-s${s.stale ? ' stale' : ''}`,
-      showDays: !s.paused && !(isPhone && (s.detent === 'large' || s.pop)),
+      showDays: !s.paused && s.scene !== 'failed' && s.scene !== 'out' && !(isPhone && (s.detent === 'large' || s.pop)),
       days,
-      pill: s.checking.length > 1,
+      pill: s.checking.length > 1 || (wait && !s.paused),
+      pillText: wait && s.load === 1 ? 'Loading your routes…' : 'Checking the forecast…',
       showGlance: glance.length > 0 && !isPhone,
       glance,
       glanceDemo: s.glanceDemo,
       dayName: DAY[sd],
       best: bestCard,
+      scene: s.scene,
+      offline: s.scene === 'offline',
+      patchy: s.scene === 'patchy',
+      limits: s.scene === 'limits' || (ranked.length > 1 && ranked.every((k) => this.below(k))),
+      nowindow: s.scene === 'none',
+      // The API's next windows (POST /recommendations/next-windows), in its order, `recommendedKind` outlined. Only
+      // the daylight search can help here: the others repeat the window nothing fits.
+      windows: [{ name: 'Best in the next 6 days', score: '81', when: 'Any daylight, Sun 25 – Fri 30 Oct', ride: 'Windsor Great Park, Sun 25 Oct 11:00 · 11–13° dry', cls: 'nw-c first', go: () => this.setScene({ target: { value: 'ok' } }) }],
+      leave: s.scene === 'none' ? '18:00' : '09:00',
+      backBy: s.scene === 'none' ? '20:00' : '14:00',
+      apple: s.dry || s.adaptive,
+      appleText: `${s.dry && s.adaptive ? 'Surface water and recent temperatures' : s.dry ? 'Surface water' : 'Recent temperatures'} from Apple Weather.`,
+      dry: s.dry,
+      dryCls: sw(s.dry),
+      adaptive: s.adaptive,
+      adaptiveCls: sw(s.adaptive),
+      monthly: s.monthly,
+      monthlyCls: sw(s.monthly),
+      coldText: inPrefs ? `${deg(this.coldNow())}${s.monthly ? ' in Oct' : ''}` : s.monthly ? `${MONTHS[s.month].slice(0, 3)} ${deg(cold)}` : deg(cold),
+      hotText: deg(s.hot),
+      colder: () => this.stepCold(-1),
+      warmer: () => this.stepCold(1),
+      hotDown: () => this.setState({ hot: this.step1(s.hot, -1, 15, 40, 1) }),
+      hotUp: () => this.setState({ hot: this.step1(s.hot, 1, 15, 40, 1) }),
+      months: s.byMonth.map((v, i) => ({ n: MONTHS[i][0], v: v == null ? '–' : `${v}°`, label: `${MONTHS[i]}, ${v == null ? 'no limit' : `${v} degrees`}`, h: v == null ? 3 : 8 + (v + 10) * 1.8, on: i === s.month, cls: `month${i === s.month ? ' on' : ''}`, go: () => this.setState({ month: i }) })),
+      windText: `${s.head} km/h`,
+      gustText: s.gustMax == null ? 'None' : `${s.gustMax} km/h`,
+      dial: s.view === 'wind' && this.dial(),
+      calm: !s.tail,
+      tail: s.tail,
+      calmCls: s.tail ? '' : 'on',
+      tailCls: s.tail ? 'on' : '',
+      setCalm: () => this.setState({ tail: false }),
+      setTail: () => {
+        this.setState({ tail: true })
+        this.mark(9)
+      },
+      idealWindNote: s.tail ? "Rides with the wind behind you rank higher, even when it's breezier." : "Rides with the least wind rank highest. A tailwind doesn't earn extra points.",
+      ...Object.fromEntries([['head', 5, 40], ['cross', 5, 40], ['gustMax', 20, 80]].flatMap(([k, min, max]) => {
+        const v = s[k] ?? max
+        return [[k, v], [`${k}Text`, s[k] == null ? 'None' : `${s[k]} km/h`], [`${k}Pct`, (((v - min) / (max - min)) * 100).toFixed(1)], [`${k}Set`, (e) => this.setLimit(k, k === 'gustMax' && +e.target.value >= max ? null : +e.target.value)]]
+      })),
+      windFits: this.rank(Object.keys(all), all).slice(0, 7).map((k) => {
+        const g = gustOf(k, s.scene)
+        const past = s.gustMax != null && g > s.gustMax
+        const over = past ? g - s.gustMax : Math.max(0, R[k].w - s.head)
+        return { name: R[k].name, sub: past ? `Gusts ${g} km/h` : `${R[k].w} km/h · gusts ${g} km/h`, v: over ? `${over} over` : 'In range', cls: over ? 'pv' : 'pv ok' }
+      }),
       rows,
-      hasRows: rows.length > 0,
+      hasRows: rows.length > 0 && !s.paused,
       slCount: `${s.shortlist.length} of 12`,
-      leith: s.shortlist.includes(LEITH) && match(LEITH) && { cls: `row tap ${hov(LEITH)}`, c: rc(LEITH), ...ev(LEITH) },
+      leith: s.scene !== 'none' && !wait && s.shortlist.includes(LEITH) && match(LEITH) && { cls: `row tap ${hov(LEITH)}`, c: rc(LEITH), ...ev(LEITH) },
       lib,
       hasLib: lib.length > 0,
       libCount: `${s.library.length} route${s.library.length === 1 ? '' : 's'}`,
@@ -614,7 +992,7 @@ class Component extends DCLogic {
       }),
       fitsNote: `${LONG[sd]}'s forecast for each route, start to finish.`,
       paused: s.paused,
-      pauseCls: `switch${s.paused ? ' on' : ''}`,
+      pauseCls: sw(s.paused),
       pauseOpts: PAUSE.map(([t], i) => ({ t, on: i === s.pauseFor, cls: i === s.pauseFor ? 'on' : '', go: () => this.setState({ pauseFor: i }) })),
       pauseTitle: `Ride On is paused ${PAUSE[s.pauseFor][1]}`.trim(),
       pauseSub: `No forecasts, scores or alerts until ${PAUSE[s.pauseFor][1] ? 'then' : 'you resume'}. Your routes stay here to browse.`,
@@ -623,13 +1001,13 @@ class Component extends DCLogic {
       popRows: !s.pop ? [] : this.byScore(s.shortlist).map((k) => {
         const on = k === s.pop.out
         const v = sc[k]
-        return { name: R[k].name, on, cls: on ? 'pop-r on' : 'pop-r', rcls: on ? 'radio on' : 'radio', scored: v != null, nofit: v == null, s: v, c: rc(k), go: () => this.setState({ pop: { ...s.pop, out: k } }) }
+        return { name: R[k].name, on, cls: on ? 'pop-r on' : 'pop-r', rcls: on ? 'radio on' : 'radio', scored: v != null, nofit: v == null, s: v, gold: gold(v), c: rc(k), go: () => this.setState({ pop: { ...s.pop, out: k } }) }
       }),
       toast: s.toast,
-      stepText: n > 9 ? 'All 9 steps done' : `Step ${n} of 9`,
+      stepText: n > N ? `All ${N} steps done` : `Step ${n} of ${N}`,
       stepLabel: STEPS[n - 1] || "That's the happy path. Restart to run it again, or switch to Mobile.",
       dots: STEPS.map((_, i) => (i + 1 === n ? 'cur' : s.done[i + 1] || (i === 0 && n > 1) || (i === 1 && isPhone) ? 'done' : '')),
-      canDo: n <= 9,
+      canDo: n <= N,
       deskCls: isPhone ? '' : 'on',
       phoneCls: isPhone ? 'on' : '',
       toDesk: () => this.setState({ mode: 'desk', detent: 'medium', glance: [] }),
@@ -640,7 +1018,7 @@ class Component extends DCLogic {
         if (!s.wind) this.mark(5)
       },
       cancelPop: () => this.setState({ pop: null }),
-      ...Object.fromEntries(['goHome', 'openPrefs', 'openIdeal', 'backToPrefs', 'swap', 'remove', 'undo', 'togglePause', 'resume', 'rangeDown', 'rangeMove', 'rangeUp', 'onProf', 'offProf', 'onScroll', 'grabDown', 'grabUp', 'restart', 'doIt'].map((f) => [f, this[f]])),
+      ...Object.fromEntries(['goHome', 'openPrefs', 'openIdeal', 'openWind', 'dryGo', 'adaptiveGo', 'monthlyGo', 'dialDown', 'dialMove', 'dialUp', 'setScene', 'retry', 'backToPrefs', 'swap', 'remove', 'undo', 'togglePause', 'resume', 'rangeDown', 'rangeMove', 'rangeUp', 'onProf', 'offProf', 'onScroll', 'grabDown', 'grabUp', 'restart', 'doIt'].map((f) => [f, this[f]])),
     }
   }
 }
