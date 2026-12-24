@@ -86,10 +86,10 @@ Sign-in differences from Chrome (Safari has no `identity` API):
   doesn't open the panel full screen: it says to close the page and go back to cycle.travel, with
   **Back to cycle.travel** to do it (`?from=<tab id>` names the tab to return to).
 
-## Adaptive temperature scoring
+## Seasonal scoring
 
-**Adaptive temperature scoring** under **Ideal temperature** keeps the rider's [seasonal temperature preference](../docs/seasonal-temperature.md).
-The API adjusts scores for the season and the past fortnight. The extension keeps the explanation in Preferences and leaves ride cards unchanged.
+**Seasonal scoring** under **Ideal temperature** adjusts scores for [cooler weather](../docs/seasonal-temperature.md) and [limited sunshine](../docs/api.md#seasonal-sunshine).
+The API uses local averages and recent daytime temperatures. It can halve the sunshine penalty while preserving the rider's Sunshine choice.
 The switch saves only `temperature.seasonalTolerance` (`cooler-winters` or `none`) and refreshes rankings.
 It starts off for profiles without a saved choice. The ideal range, cold sensitivity and minimum conditions stay unchanged.
 

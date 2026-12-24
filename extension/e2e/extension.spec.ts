@@ -1695,7 +1695,7 @@ test('a scored ride explains uncertain sunshine in the popup and on Journeys', a
   ]);
 });
 
-test('Adaptive temperature scoring follows the profile and refreshes rides without changing temperature limits', async ({
+test('Seasonal scoring follows the profile and refreshes rides without changing temperature limits', async ({
   context,
   worker,
   extensionId,
@@ -1718,11 +1718,11 @@ test('Adaptive temperature scoring follows the profile and refreshes rides witho
   await prefs.click();
   const card = page.locator('.ro-card', { hasText: 'Ideal temperature' });
   const seasonal = card.getByRole('switch', {
-    name: 'Adaptive temperature scoring',
+    name: 'Seasonal scoring',
   });
   await expect(seasonal).toBeChecked();
   await expect(seasonal).toHaveAccessibleDescription(
-    'Scores adapt to the season and recent weather. A sudden cold spell can lower a ride’s score.',
+    'Cooler or cloudier rides can score higher when conditions are typical for the area and time of year.',
   );
   await page.evaluate(() => document.fonts.ready);
   const lines = await card
@@ -1737,7 +1737,7 @@ test('Adaptive temperature scoring follows the profile and refreshes rides witho
   await expectPanelFits(page);
   await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await page.locator('.ro-panel').screenshot({
-    path: test.info().outputPath('adaptive-temperature.png'),
+    path: test.info().outputPath('seasonal-scoring.png'),
   });
 
   const before = recCalls().length;
@@ -3146,7 +3146,7 @@ test('Preferences: Units switch temperature and wind everywhere, locally', async
   await expect(ideal).toHaveText('10° – 22°C');
   // Older profiles without seasonalTolerance start with the switch off.
   await expect(
-    page.getByRole('switch', { name: 'Adaptive temperature scoring' }),
+    page.getByRole('switch', { name: 'Seasonal scoring' }),
   ).not.toBeChecked();
   const temperature = page.getByRole('radiogroup', {
     name: 'Temperature unit',

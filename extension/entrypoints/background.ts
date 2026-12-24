@@ -234,10 +234,10 @@ const recRequest = (state: State) => {
   };
   return {
     body,
-    // Refresh persisted rankings from before adaptive temperature scoring.
+    // Refresh persisted rankings from before seasonal sunshine scoring.
     key: JSON.stringify([
-      'comfort-v0.21',
-      'api-0.51',
+      'comfort-v0.22',
+      'api-0.52',
       body,
       user.id,
       user.version,
