@@ -1,0 +1,1855 @@
+<!DOCTYPE html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><script src="./support.js"></script></head><body><x-dc><helmet data-dc-atomics><meta name="design_doc_mode" content="canvas" /><title>Ride On Web: states</title><link rel="stylesheet" href="https://unpkg.com/lucide-static@0.469.0/font/lucide.css" /><link rel="stylesheet" href="./ride-on.css" /><link rel="stylesheet" href="./proto.css" /><script src="./map/routes.js"></script><script src="./map/cyclemap.js"></script><script src="./glass.js"></script><style>body { margin: 0; background: #f0eee9; }</style></helmet>
+<section class="dv-turn" id="t4">
+<div class="dv-thd"><a class="dv-tid" href="#t4">4</a><span class="dv-tname">When the forecast can’t answer</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="4a"><div class="dv-olabel"><a class="dv-oid" href="#4a">4a</a>Some forecasts are missing: rides without one keep their place but get no score</div><div class="dv-card" style="width: 404px">
+<div class="frame panelonly still theme-light" data-screen-label="4a Some forecasts are missing">
+<aside class="panel glass theme-light"><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  
+<div class="banner" role="status"><i class="icon-cloud-off"></i><span>We couldn't confirm a ride within your limits because some forecasts are unavailable.</span></div>
+  
+<div class="card tap">
+    <span class="pill plain"><i class="icon-flag"></i>Best available · Sat</span>
+    <div class="hero">
+      <div class="f1 minw0"><h2>Ripley café loop</h2><div class="dep">10:00 → ~12:30</div><div class="facts">↔ 49.6 km · 267 m climb</div></div>
+      <div class="hero-score"><b class="gold live">92</b><span class="bar rline" style="background: var(--route-1);"></span><span>Great</span></div>
+    </div>
+    <div class="chips"><span class="chip"><i class="icon-thermometer"></i>10–13°</span><span class="chip"><i class="icon-wind"></i>SW 18 km/h</span><span class="chip"><i class="icon-cloud-sun"></i>Sunny spells</span><span class="chip"><i class="icon-droplet-off"></i>Dry</span></div>
+    <div class="verdict close"><i class="icon-circle-alert"></i>Couldn't check your minimums</div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><b>79</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta">▲ 1</span></div>
+        <div class="sub">Great · 09:30 → ~12:25</div>
+        <div class="sub">62.9 km · 9–13° · SW 18 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>76</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <div class="sub">Great · 11:00 → ~12:10</div>
+        <div class="sub">24 km · 12–13° · SW 18 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>71</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta">▼ 2</span></div>
+        <div class="sub">Good · 09:30 → ~12:20</div>
+        <div class="sub">55.7 km · 9–12° · gusts 32 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>68</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <div class="sub">Good · 12:00 → ~12:45</div>
+        <div class="sub">14.6 km · 13–14° · SW 20 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>66</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <div class="sub">Good · 11:30 → ~12:55</div>
+        <div class="sub">29 km · 12–13° · SW 19 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>63</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <div class="sub">Good · 13:00 → ~13:30</div>
+        <div class="sub">10 km · 13–14° · SW 21 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>44</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 09:00 → ~11:30</div>
+        <div class="sub">45.2 km · 9–12° · SW 22 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 38 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <div class="sub">Forecast incomplete</div>
+        <div class="sub">52.1 km · 87 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <div class="sub">Forecast incomplete</div>
+        <div class="sub">21.7 km · 131 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <div class="sub">Forecast incomplete</div>
+        <div class="sub">10.7 km · 44 m climb</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Doesn't Fit Your Window</h3></div>
+    
+<div class="list">
+<div class="row tap"><div class="score"><i class="icon-clock"></i><span class="bar rline" style="background: var(--route-12);"></span></div><div class="f1 minw0"><div class="name">Leith Hill &amp; the Surrey Hills</div><div class="sub">84.8 km · 1072 m climb</div><div class="sub">Needs about 5 h 10 min. Your window is 09:00–14:00.</div></div></div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  
+<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="4b"><div class="dv-olabel"><a class="dv-oid" href="#4b">4b</a>Every ride goes past a limit: the best of them still leads, marked Best available</div><div class="dv-card" style="width: 404px">
+<div class="frame panelonly still theme-light" data-screen-label="4b Every ride goes past a limit">
+<aside class="panel glass theme-light"><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  
+<div class="banner" role="status"><i class="icon-triangle-alert"></i><span>Each of these rides goes past one of your limits. Here are the best available options.<button class="link">Change Your Limits</button></span></div>
+  
+<div class="card tap">
+    <span class="pill plain"><i class="icon-flag"></i>Best available · Sat</span>
+    <div class="hero">
+      <div class="f1 minw0"><h2>Ripley café loop</h2><div class="dep">10:00 → ~12:30</div><div class="facts">↔ 49.6 km · 267 m climb</div></div>
+      <div class="hero-score"><b>68</b><span class="bar rline" style="background: var(--route-1);"></span><span>Good</span></div>
+    </div>
+    <div class="chips"><span class="chip"><i class="icon-thermometer"></i>10–13°</span><span class="chip"><i class="icon-wind"></i>gusts 42 km/h</span><span class="chip"><i class="icon-cloud-sun"></i>Sunny spells</span><span class="chip"><i class="icon-droplet-off"></i>Dry</span></div>
+    <div class="verdict low"><i class="icon-triangle-alert"></i>Below your minimums: gusts 42 km/h</div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><b>55</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta"></span></div>
+        <div class="sub">Fair · 09:30 → ~12:25</div>
+        <div class="sub">62.9 km · 9–13° · gusts 42 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 42 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>52</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <div class="sub">Fair · 11:00 → ~12:10</div>
+        <div class="sub">24 km · 12–13° · gusts 42 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 42 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>47</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 09:30 → ~12:20</div>
+        <div class="sub">55.7 km · 9–12° · gusts 44 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 44 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>44</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 12:00 → ~12:45</div>
+        <div class="sub">14.6 km · 13–14° · gusts 44 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 44 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>42</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 11:30 → ~12:55</div>
+        <div class="sub">29 km · 12–13° · gusts 43 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 43 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>39</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 13:00 → ~13:30</div>
+        <div class="sub">10 km · 13–14° · gusts 45 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 45 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>37</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 10:00 → ~12:25</div>
+        <div class="sub">52.1 km · 10–13° · gusts 46 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 46 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>33</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 12:30 → ~13:35</div>
+        <div class="sub">21.7 km · 13–14° · gusts 46 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 46 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>28</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 13:30 → ~14:00</div>
+        <div class="sub">10.7 km · 14° · gusts 47 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 47 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>20</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 09:00 → ~11:30</div>
+        <div class="sub">45.2 km · 9–12° · gusts 50 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 50 km/h</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Doesn't Fit Your Window</h3></div>
+    
+<div class="list">
+<div class="row tap"><div class="score"><i class="icon-clock"></i><span class="bar rline" style="background: var(--route-12);"></span></div><div class="f1 minw0"><div class="name">Leith Hill &amp; the Surrey Hills</div><div class="sub">84.8 km · 1072 m climb</div><div class="sub">Needs about 5 h 10 min. Your window is 09:00–14:00.</div></div></div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  
+<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="4c"><div class="dv-olabel"><a class="dv-oid" href="#4c">4c</a>No ride fits the window: when one would, and how long each route needs</div><div class="dv-card" style="width: 404px">
+<div class="frame panelonly still theme-light" data-screen-label="4c No ride fits the window">
+<aside class="panel glass theme-light"><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  <div>
+    
+<div class="nw-h"><h2>No ride fits your window</h2><div class="sub">Nothing on your shortlist fits 18:00–20:00 in daylight in the next 7 days. This would work:</div></div>
+    
+<div class="nw">
+<button class="nw-c first"><span class="nl"><b>Best in the next 6 days</b><span class="nw-s">81</span></span><span class="sub">Any daylight, Sun 25 – Fri 30 Oct</span><span class="nw-r">Windsor Great Park, Sun 25 Oct 11:00 · 11–13° dry</span></button></div>
+    <button class="btn wide">Choose My Own Times</button>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-1);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ripley café loop</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 30 min</div>
+        <div class="sub">49.6 km · 267 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 55 min</div>
+        <div class="sub">62.9 km · 225 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <div class="sub">Needs about 1 h 10 min</div>
+        <div class="sub">24 km · 59 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 50 min</div>
+        <div class="sub">55.7 km · 488 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <div class="sub">Needs about 45 min</div>
+        <div class="sub">14.6 km · 119 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <div class="sub">Needs about 1 h 25 min</div>
+        <div class="sub">29 km · 196 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <div class="sub">Needs about 30 min</div>
+        <div class="sub">10 km · 51 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 25 min</div>
+        <div class="sub">52.1 km · 87 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <div class="sub">Needs about 1 h 5 min</div>
+        <div class="sub">21.7 km · 131 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <div class="sub">Needs about 30 min</div>
+        <div class="sub">10.7 km · 44 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 30 min</div>
+        <div class="sub">45.2 km · 416 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-12);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Leith Hill &amp; the Surrey Hills</span><span class="delta"></span></div>
+        <div class="sub">Needs about 5 h 10 min</div>
+        <div class="sub">84.8 km · 1072 m climb</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  
+<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="4d"><div class="dv-olabel"><a class="dv-oid" href="#4d">4d</a>The forecast couldn’t refresh: the last results stay, with their time</div><div class="dv-card" style="width: 404px">
+<div class="frame panelonly still theme-light" data-screen-label="4d The forecast couldn’t refresh">
+<aside class="panel glass theme-light"><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  <div class="stale-line" role="status"><i class="icon-cloud-off"></i><span class="f1">Forecast unavailable. Showing results from 08:12.</span><button class="link">Try Again</button></div>
+  
+<div class="card tap">
+    <span class="pill"><i class="icon-sparkles"></i>Best pick · Sat</span>
+    <div class="hero">
+      <div class="f1 minw0"><h2>Ripley café loop</h2><div class="dep">10:00 → ~12:30</div><div class="facts">↔ 49.6 km · 267 m climb</div></div>
+      <div class="hero-score"><b class="gold live">92</b><span class="bar rline" style="background: var(--route-1);"></span><span>Great</span></div>
+    </div>
+    <div class="chips"><span class="chip"><i class="icon-thermometer"></i>10–13°</span><span class="chip"><i class="icon-wind"></i>SW 18 km/h</span><span class="chip"><i class="icon-cloud-sun"></i>Sunny spells</span><span class="chip"><i class="icon-droplet-off"></i>Dry</span></div>
+    <div class="verdict"><i class="icon-circle-check"></i>Meets your preferences</div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><b>79</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta">▲ 1</span></div>
+        <div class="sub">Great · 09:30 → ~12:25</div>
+        <div class="sub">62.9 km · 9–13° · SW 18 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>76</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <div class="sub">Great · 11:00 → ~12:10</div>
+        <div class="sub">24 km · 12–13° · SW 18 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>71</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta">▼ 2</span></div>
+        <div class="sub">Good · 09:30 → ~12:20</div>
+        <div class="sub">55.7 km · 9–12° · gusts 32 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>68</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <div class="sub">Good · 12:00 → ~12:45</div>
+        <div class="sub">14.6 km · 13–14° · SW 20 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>66</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <div class="sub">Good · 11:30 → ~12:55</div>
+        <div class="sub">29 km · 12–13° · SW 19 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>63</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <div class="sub">Good · 13:00 → ~13:30</div>
+        <div class="sub">10 km · 13–14° · SW 21 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>61</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <div class="sub">Good · 10:00 → ~12:25</div>
+        <div class="sub">52.1 km · 10–13° · SW 22 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>57</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <div class="sub">Fair · 12:30 → ~13:35</div>
+        <div class="sub">21.7 km · 13–14° · gusts 34 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>52</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <div class="sub">Fair · 13:30 → ~14:00</div>
+        <div class="sub">10.7 km · 14° · W 24 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>44</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 09:00 → ~11:30</div>
+        <div class="sub">45.2 km · 9–12° · SW 22 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 38 km/h</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Doesn't Fit Your Window</h3></div>
+    
+<div class="list">
+<div class="row tap"><div class="score"><i class="icon-clock"></i><span class="bar rline" style="background: var(--route-12);"></span></div><div class="f1 minw0"><div class="name">Leith Hill &amp; the Surrey Hills</div><div class="sub">84.8 km · 1072 m climb</div><div class="sub">Needs about 5 h 10 min. Your window is 09:00–14:00.</div></div></div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  
+<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="4e"><div class="dv-olabel"><a class="dv-oid" href="#4e">4e</a>Mobile: some forecasts are missing</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="4e Mobile, Some forecasts are missing">
+<div class="map" data-map="home" data-pad="112 28 596 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<div class="daystrip glass" role="group" aria-label="Day">
+<button class="day sel" aria-pressed="true"><span class="day-n">Sat</span><span class="track"><span class="dbar" style="height: 24px;"></span></span><span class="day-s gold">92</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Sun</span><span class="track"><span class="dbar" style="height: 19px;"></span></span><span class="day-s">72</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Mon</span><span class="track"><span class="dbar" style="height: 15px;"></span></span><span class="day-s">58</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Tue</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"><i class="icon-umbrella" aria-label="Nothing fits"></i></span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Wed</span><span class="track"><span class="dbar" style="height: 12px;"></span></span><span class="day-s">47</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Thu</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Fri</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button></div>
+<aside class="sheet glass theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  
+<div class="banner" role="status"><i class="icon-cloud-off"></i><span>We couldn't confirm a ride within your limits because some forecasts are unavailable.</span></div>
+  
+<div class="card tap">
+    <span class="pill plain"><i class="icon-flag"></i>Best available · Sat</span>
+    <div class="hero">
+      <div class="f1 minw0"><h2>Ripley café loop</h2><div class="dep">10:00 → ~12:30</div><div class="facts">↔ 49.6 km · 267 m climb</div></div>
+      <div class="hero-score"><b class="gold live">92</b><span class="bar rline" style="background: var(--route-1);"></span><span>Great</span></div>
+    </div>
+    <div class="chips"><span class="chip"><i class="icon-thermometer"></i>10–13°</span><span class="chip"><i class="icon-wind"></i>SW 18 km/h</span><span class="chip"><i class="icon-cloud-sun"></i>Sunny spells</span><span class="chip"><i class="icon-droplet-off"></i>Dry</span></div>
+    <div class="verdict close"><i class="icon-circle-alert"></i>Couldn't check your minimums</div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><b>79</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta">▲ 1</span></div>
+        <div class="sub">Great · 09:30 → ~12:25</div>
+        <div class="sub">62.9 km · 9–13° · SW 18 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>76</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <div class="sub">Great · 11:00 → ~12:10</div>
+        <div class="sub">24 km · 12–13° · SW 18 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>71</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta">▼ 2</span></div>
+        <div class="sub">Good · 09:30 → ~12:20</div>
+        <div class="sub">55.7 km · 9–12° · gusts 32 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>68</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <div class="sub">Good · 12:00 → ~12:45</div>
+        <div class="sub">14.6 km · 13–14° · SW 20 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>66</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <div class="sub">Good · 11:30 → ~12:55</div>
+        <div class="sub">29 km · 12–13° · SW 19 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>63</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <div class="sub">Good · 13:00 → ~13:30</div>
+        <div class="sub">10 km · 13–14° · SW 21 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>44</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 09:00 → ~11:30</div>
+        <div class="sub">45.2 km · 9–12° · SW 22 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 38 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <div class="sub">Forecast incomplete</div>
+        <div class="sub">52.1 km · 87 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <div class="sub">Forecast incomplete</div>
+        <div class="sub">21.7 km · 131 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <div class="sub">Forecast incomplete</div>
+        <div class="sub">10.7 km · 44 m climb</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Doesn't Fit Your Window</h3></div>
+    
+<div class="list">
+<div class="row tap"><div class="score"><i class="icon-clock"></i><span class="bar rline" style="background: var(--route-12);"></span></div><div class="f1 minw0"><div class="name">Leith Hill &amp; the Surrey Hills</div><div class="sub">84.8 km · 1072 m climb</div><div class="sub">Needs about 5 h 10 min. Your window is 09:00–14:00.</div></div></div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  
+<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="4f"><div class="dv-olabel"><a class="dv-oid" href="#4f">4f</a>Mobile: every ride goes past a limit</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="4f Mobile, Every ride goes past a limit">
+<div class="map" data-map="home" data-pad="112 28 596 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<div class="daystrip glass" role="group" aria-label="Day">
+<button class="day sel" aria-pressed="true"><span class="day-n">Sat</span><span class="track"><span class="dbar" style="height: 18px;"></span></span><span class="day-s">68</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Sun</span><span class="track"><span class="dbar" style="height: 12px;"></span></span><span class="day-s">48</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Mon</span><span class="track"><span class="dbar" style="height: 9px;"></span></span><span class="day-s">34</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Tue</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"><i class="icon-umbrella" aria-label="Nothing fits"></i></span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Wed</span><span class="track"><span class="dbar" style="height: 6px;"></span></span><span class="day-s">23</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Thu</span><span class="track"><span class="dbar" style="height: 11px;"></span></span><span class="day-s">42</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Fri</span><span class="track"><span class="dbar" style="height: 13px;"></span></span><span class="day-s">50</span></button></div>
+<aside class="sheet glass theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  
+<div class="banner" role="status"><i class="icon-triangle-alert"></i><span>Each of these rides goes past one of your limits. Here are the best available options.<button class="link">Change Your Limits</button></span></div>
+  
+<div class="card tap">
+    <span class="pill plain"><i class="icon-flag"></i>Best available · Sat</span>
+    <div class="hero">
+      <div class="f1 minw0"><h2>Ripley café loop</h2><div class="dep">10:00 → ~12:30</div><div class="facts">↔ 49.6 km · 267 m climb</div></div>
+      <div class="hero-score"><b>68</b><span class="bar rline" style="background: var(--route-1);"></span><span>Good</span></div>
+    </div>
+    <div class="chips"><span class="chip"><i class="icon-thermometer"></i>10–13°</span><span class="chip"><i class="icon-wind"></i>gusts 42 km/h</span><span class="chip"><i class="icon-cloud-sun"></i>Sunny spells</span><span class="chip"><i class="icon-droplet-off"></i>Dry</span></div>
+    <div class="verdict low"><i class="icon-triangle-alert"></i>Below your minimums: gusts 42 km/h</div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><b>55</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta"></span></div>
+        <div class="sub">Fair · 09:30 → ~12:25</div>
+        <div class="sub">62.9 km · 9–13° · gusts 42 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 42 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>52</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <div class="sub">Fair · 11:00 → ~12:10</div>
+        <div class="sub">24 km · 12–13° · gusts 42 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 42 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>47</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 09:30 → ~12:20</div>
+        <div class="sub">55.7 km · 9–12° · gusts 44 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 44 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>44</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 12:00 → ~12:45</div>
+        <div class="sub">14.6 km · 13–14° · gusts 44 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 44 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>42</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 11:30 → ~12:55</div>
+        <div class="sub">29 km · 12–13° · gusts 43 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 43 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>39</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 13:00 → ~13:30</div>
+        <div class="sub">10 km · 13–14° · gusts 45 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 45 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>37</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 10:00 → ~12:25</div>
+        <div class="sub">52.1 km · 10–13° · gusts 46 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 46 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>33</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 12:30 → ~13:35</div>
+        <div class="sub">21.7 km · 13–14° · gusts 46 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 46 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>28</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 13:30 → ~14:00</div>
+        <div class="sub">10.7 km · 14° · gusts 47 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 47 km/h</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>20</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 09:00 → ~11:30</div>
+        <div class="sub">45.2 km · 9–12° · gusts 50 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 50 km/h</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Doesn't Fit Your Window</h3></div>
+    
+<div class="list">
+<div class="row tap"><div class="score"><i class="icon-clock"></i><span class="bar rline" style="background: var(--route-12);"></span></div><div class="f1 minw0"><div class="name">Leith Hill &amp; the Surrey Hills</div><div class="sub">84.8 km · 1072 m climb</div><div class="sub">Needs about 5 h 10 min. Your window is 09:00–14:00.</div></div></div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  
+<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="4g"><div class="dv-olabel"><a class="dv-oid" href="#4g">4g</a>Mobile: no ride fits the window</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="4g Mobile, No ride fits the window">
+<div class="map" data-map="home" data-pad="112 28 596 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<div class="daystrip glass" role="group" aria-label="Day">
+<button class="day off" aria-pressed="false"><span class="day-n">Sat</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Sun</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Mon</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Tue</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Wed</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Thu</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Fri</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s">–</span></button></div>
+<aside class="sheet glass theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  <div>
+    
+<div class="nw-h"><h2>No ride fits your window</h2><div class="sub">Nothing on your shortlist fits 18:00–20:00 in daylight in the next 7 days. This would work:</div></div>
+    
+<div class="nw">
+<button class="nw-c first"><span class="nl"><b>Best in the next 6 days</b><span class="nw-s">81</span></span><span class="sub">Any daylight, Sun 25 – Fri 30 Oct</span><span class="nw-r">Windsor Great Park, Sun 25 Oct 11:00 · 11–13° dry</span></button></div>
+    <button class="btn wide">Choose My Own Times</button>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-1);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ripley café loop</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 30 min</div>
+        <div class="sub">49.6 km · 267 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 55 min</div>
+        <div class="sub">62.9 km · 225 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <div class="sub">Needs about 1 h 10 min</div>
+        <div class="sub">24 km · 59 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 50 min</div>
+        <div class="sub">55.7 km · 488 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <div class="sub">Needs about 45 min</div>
+        <div class="sub">14.6 km · 119 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <div class="sub">Needs about 1 h 25 min</div>
+        <div class="sub">29 km · 196 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <div class="sub">Needs about 30 min</div>
+        <div class="sub">10 km · 51 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 25 min</div>
+        <div class="sub">52.1 km · 87 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <div class="sub">Needs about 1 h 5 min</div>
+        <div class="sub">21.7 km · 131 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <div class="sub">Needs about 30 min</div>
+        <div class="sub">10.7 km · 44 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <div class="sub">Needs about 2 h 30 min</div>
+        <div class="sub">45.2 km · 416 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>–</b><span class="bar rline" style="background: var(--route-12);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Leith Hill &amp; the Surrey Hills</span><span class="delta"></span></div>
+        <div class="sub">Needs about 5 h 10 min</div>
+        <div class="sub">84.8 km · 1072 m climb</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  
+<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="4h"><div class="dv-olabel"><a class="dv-oid" href="#4h">4h</a>Mobile: the forecast couldn’t refresh</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="4h Mobile, The forecast couldn’t refresh">
+<div class="map" data-map="home" data-pad="112 28 596 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<div class="daystrip glass" role="group" aria-label="Day">
+<button class="day sel" aria-pressed="true"><span class="day-n">Sat</span><span class="track"><span class="dbar" style="height: 24px;"></span></span><span class="day-s gold">92</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Sun</span><span class="track"><span class="dbar" style="height: 19px;"></span></span><span class="day-s">72</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Mon</span><span class="track"><span class="dbar" style="height: 15px;"></span></span><span class="day-s">58</span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Tue</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"><i class="icon-umbrella" aria-label="Nothing fits"></i></span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Wed</span><span class="track"><span class="dbar" style="height: 12px;"></span></span><span class="day-s">47</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Thu</span><span class="track"><span class="dbar" style="height: 17px;"></span></span><span class="day-s">66</span></button>
+<button class="day" aria-pressed="false"><span class="day-n">Fri</span><span class="track"><span class="dbar" style="height: 19px;"></span></span><span class="day-s">74</span></button></div>
+<aside class="sheet glass theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  <div class="stale-line" role="status"><i class="icon-cloud-off"></i><span class="f1">Forecast unavailable. Showing results from 08:12.</span><button class="link">Try Again</button></div>
+  
+<div class="card tap">
+    <span class="pill"><i class="icon-sparkles"></i>Best pick · Sat</span>
+    <div class="hero">
+      <div class="f1 minw0"><h2>Ripley café loop</h2><div class="dep">10:00 → ~12:30</div><div class="facts">↔ 49.6 km · 267 m climb</div></div>
+      <div class="hero-score"><b class="gold live">92</b><span class="bar rline" style="background: var(--route-1);"></span><span>Great</span></div>
+    </div>
+    <div class="chips"><span class="chip"><i class="icon-thermometer"></i>10–13°</span><span class="chip"><i class="icon-wind"></i>SW 18 km/h</span><span class="chip"><i class="icon-cloud-sun"></i>Sunny spells</span><span class="chip"><i class="icon-droplet-off"></i>Dry</span></div>
+    <div class="verdict"><i class="icon-circle-check"></i>Meets your preferences</div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><b>79</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta">▲ 1</span></div>
+        <div class="sub">Great · 09:30 → ~12:25</div>
+        <div class="sub">62.9 km · 9–13° · SW 18 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>76</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <div class="sub">Great · 11:00 → ~12:10</div>
+        <div class="sub">24 km · 12–13° · SW 18 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>71</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta">▼ 2</span></div>
+        <div class="sub">Good · 09:30 → ~12:20</div>
+        <div class="sub">55.7 km · 9–12° · gusts 32 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>68</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <div class="sub">Good · 12:00 → ~12:45</div>
+        <div class="sub">14.6 km · 13–14° · SW 20 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>66</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <div class="sub">Good · 11:30 → ~12:55</div>
+        <div class="sub">29 km · 12–13° · SW 19 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>63</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <div class="sub">Good · 13:00 → ~13:30</div>
+        <div class="sub">10 km · 13–14° · SW 21 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>61</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <div class="sub">Good · 10:00 → ~12:25</div>
+        <div class="sub">52.1 km · 10–13° · SW 22 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>57</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <div class="sub">Fair · 12:30 → ~13:35</div>
+        <div class="sub">21.7 km · 13–14° · gusts 34 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>52</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <div class="sub">Fair · 13:30 → ~14:00</div>
+        <div class="sub">10.7 km · 14° · W 24 km/h · dry</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><b>44</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <div class="sub">Not recommended · 09:00 → ~11:30</div>
+        <div class="sub">45.2 km · 9–12° · SW 22 km/h · dry</div>
+        <div class="sub warn"><i class="icon-triangle-alert"></i>Below your minimums: gusts 38 km/h</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Doesn't Fit Your Window</h3></div>
+    
+<div class="list">
+<div class="row tap"><div class="score"><i class="icon-clock"></i><span class="bar rline" style="background: var(--route-12);"></span></div><div class="f1 minw0"><div class="name">Leith Hill &amp; the Surrey Hills</div><div class="sub">84.8 km · 1072 m climb</div><div class="sub">Needs about 5 h 10 min. Your window is 09:00–14:00.</div></div></div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  
+<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+</div>
+</section>
+<section class="dv-turn" id="t5">
+<div class="dv-thd"><a class="dv-tid" href="#t5">5</a><span class="dv-tname">Mobile: settings open the sheet to its large detent, and the swap is a sheet of its own</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="5a"><div class="dv-olabel"><a class="dv-oid" href="#5a">5a</a>Preferences</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="5a Preferences, mobile">
+<div class="map" data-map="home" data-pad="112 28 596 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<aside class="sheet glass large theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><button class="icon-btn" aria-label="Back to routes"><i class="icon-chevron-left"></i></button><div class="ph-title">Preferences</div><span class="ph-sp"></span></div>
+<div class="panel-s">
+  
+<div class="dt"><h1>Preferences</h1><div class="sub">Changes re-rank your rides straight away.</div></div>
+  <div>
+<div class="section-h"><h3>What Makes a Good Ride</h3></div>
+<div class="list">
+<button class="prow tap"><span class="ico" style="background: rgb(255, 149, 0);"><i class="icon-thermometer"></i></span><div class="f1"><span class="pl">Ideal Temperature</span></div><span class="pv">11–18°</span><i class="icon-chevron-right chev"></i></button>
+<button class="prow tap"><span class="ico" style="background: rgb(50, 173, 230);"><i class="icon-wind"></i></span><div class="f1"><span class="pl">Comfortable Wind</span></div><span class="pv">20 km/h</span><i class="icon-chevron-right chev"></i></button>
+<div class="prow"><span class="ico" style="background: rgb(255, 204, 0);"><i class="icon-sun"></i></span><div class="f1"><span class="pl">Sunshine</span></div><span class="menu">Nice to Have<i class="icon-chevrons-up-down"></i></span></div>
+<div class="prow"><span class="ico" style="background: rgb(0, 122, 255);"><i class="icon-cloud-rain"></i></span><div class="f1"><span class="pl">Rain</span></div><span class="menu">Prefer Dry<i class="icon-chevrons-up-down"></i></span></div>
+<div class="prow"><span class="ico" style="background: rgb(63, 127, 154);"><i class="icon-waves"></i></span><div class="f1"><span class="pl">Prefer Dry Roads</span></div><button class="switch" role="switch" aria-checked="false" aria-label="Prefer Dry Roads"><i></i></button></div>
+<button class="prow tap"><span class="ico" style="background: rgb(52, 199, 89);"><i class="icon-mountain"></i></span><div class="f1"><span class="pl">Climbing</span></div><span class="menu">No Preference<i class="icon-chevrons-up-down"></i></span></button>
+<div class="prow"><span class="ico" style="background: rgb(175, 82, 222);"><i class="icon-repeat"></i></span><div class="f1"><span class="pl">Recently Ridden</span></div><span class="menu">Prefer Variety<i class="icon-chevrons-up-down"></i></span></div></div><div class="sub note-u">Prefer Variety scores a route lower if you rode it in the last 28 days.</div></div>
+  <div>
+<div class="section-h"><h3>Distance</h3></div>
+<div class="list">
+<div class="prow"><span class="ico" style="background: rgb(48, 176, 199);"><i class="icon-route"></i></span><div class="f1"><span class="pl">Distance</span></div><span class="pv">20–60 km</span></div><div class="pblock"><div class="seg" role="radiogroup"><span role="radio" aria-checked="false">No limit</span><span class="on" role="radio" aria-checked="true">Choose a range</span></div><div class="range" style="--a: 20.0; --b: 60.0;"><span class="rt"></span><span class="rf"></span><span class="th ta"></span><span class="th tb"></span></div><div class="rscale"><span style="--p: 0.0;">0</span><span style="--p: 50.0;">50</span><span style="--p: 100.0;">100</span></div></div></div><div class="sub note-u">Routes outside the range stay in your library, but aren't recommended.</div></div>
+  <div>
+<div class="section-h"><h3>When</h3></div>
+<div class="list"><div class="pblock"><div class="seg" role="radiogroup"><span role="radio" aria-checked="false">Daylight hours</span><span class="on" role="radio" aria-checked="true">Choose times</span></div></div>
+<div class="prow"><span class="ico" style="background: rgb(255, 149, 0);"><i class="icon-clock-9"></i></span><div class="f1"><span class="pl">Leave After</span></div><span class="tpill">09:00</span></div>
+<div class="prow"><span class="ico" style="background: rgb(88, 86, 214);"><i class="icon-clock-2"></i></span><div class="f1"><span class="pl">Back By</span></div><span class="tpill">14:00</span></div></div><div class="sub note-u">Ride On finds the best start inside this window, every day.</div></div>
+  <div>
+<div class="section-h"><h3>Deal-Breakers</h3></div>
+<div class="list">
+<button class="prow tap"><span class="ico" style="background: rgb(0, 122, 255);"><i class="icon-thermometer-snowflake"></i></span><div class="f1"><span class="pl">Never Colder Than</span></div><span class="pv">4°</span><i class="icon-chevron-right chev"></i></button>
+<button class="prow tap"><span class="ico" style="background: rgb(255, 59, 48);"><i class="icon-thermometer-sun"></i></span><div class="f1"><span class="pl">Never Hotter Than</span></div><span class="pv">28°</span><i class="icon-chevron-right chev"></i></button>
+<button class="prow tap"><span class="ico" style="background: rgb(102, 120, 148);"><i class="icon-wind"></i></span><div class="f1"><span class="pl">Gust Limit</span></div><span class="pv">35 km/h</span><i class="icon-chevron-right chev"></i></button>
+<div class="prow"><span class="ico" style="background: rgb(48, 176, 199);"><i class="icon-umbrella"></i></span><div class="f1"><span class="pl">Chance of Rain</span></div><span class="menu">60%<i class="icon-chevrons-up-down"></i></span></div></div><div class="sub note-u">A ride past any of these is marked Below your minimums, whatever it scores.</div></div>
+  <div>
+<div class="section-h"><h3>Riding</h3></div>
+<div class="list">
+<div class="prow"><span class="ico" style="background: rgb(52, 199, 89);"><i class="icon-gauge"></i></span><div class="f1"><span class="pl">Average Speed</span></div><span class="pv">22 km/h</span><span class="stepper"><span><i class="icon-minus"></i></span><span><i class="icon-plus"></i></span></span></div>
+<div class="prow"><span class="ico" style="background: rgb(142, 142, 147);"><i class="icon-timer"></i></span><div class="f1"><span class="pl">Try Departures Every</span></div><span class="menu">30 min<i class="icon-chevrons-up-down"></i></span></div></div><div class="sub note-u">Sets how long each route takes you, so departures fit your window.</div></div>
+  <div>
+<div class="section-h"><h3>Weather</h3></div>
+<div class="list">
+<div class="prow"><span class="ico" style="background: rgb(94, 139, 181);"><i class="icon-cloud"></i></span><div class="f1"><span class="pl">Forecast Provider</span></div><span class="menu">Met Office<i class="icon-chevrons-up-down"></i></span></div></div><div class="sub note-u">Every score uses this forecast. Surface water and recent temperatures always come from Apple Weather.</div></div>
+  <div>
+<div class="section-h"><h3>Units</h3></div>
+<div class="list plain">
+<div class="prow"><div class="f1"><span class="pl">Temperature</span></div><div class="seg sm" role="radiogroup"><span class="on" role="radio" aria-checked="true">°C</span><span role="radio" aria-checked="false">°F</span></div></div>
+<div class="prow"><div class="f1"><span class="pl">Speed</span></div><div class="seg sm" role="radiogroup"><span class="on" role="radio" aria-checked="true">km/h</span><span role="radio" aria-checked="false">mph</span></div></div>
+<div class="prow"><div class="f1"><span class="pl">Distance</span></div><div class="seg sm" role="radiogroup"><span class="on" role="radio" aria-checked="true">km</span><span role="radio" aria-checked="false">mi</span></div></div></div></div>
+  <div>
+<div class="list">
+<div class="prow"><span class="ico" style="background: rgb(142, 142, 147);"><i class="icon-circle-pause"></i></span><div class="f1"><span class="pl">Pause Ride On</span><span class="sub">Hide forecasts, scores and alerts. Your routes stay listed.</span></div><button class="switch" role="switch" aria-checked="false" aria-label="Pause Ride On"><i></i></button></div></div></div>
+  <div>
+<div class="section-h"><h3>Account</h3></div>
+<div class="list">
+<div class="prow"><span class="ico" style="background: rgb(28, 28, 30);"><i class="icon-user-round"></i></span><div class="f1"><span class="pl">Email</span></div><span class="pv">rider@example.com</span></div>
+<div class="prow"><span class="ico" style="background: rgb(52, 199, 89);"><i class="icon-shield-check"></i></span><div class="f1"><span class="pl">Sign-In Methods</span></div><span class="pv">2</span><i class="icon-chevron-right chev"></i></div></div></div>
+  <div>
+<div class="section-h"><h3>Passkeys</h3></div>
+<div class="list">
+<div class="prow"><span class="ico" style="background: rgb(142, 142, 147);"><i class="icon-key-round"></i></span><div class="f1"><span class="pl">MacBook Pro</span><span class="sub">iCloud Keychain · added 2 Oct</span></div><button class="icon-btn sm" aria-label="Passkey options"><i class="icon-ellipsis"></i></button></div>
+<div class="prow"><span class="ico" style="background: rgb(142, 142, 147);"><i class="icon-key-round"></i></span><div class="f1"><span class="pl">Pixel 9</span><span class="sub">Google Password Manager · added 14 Oct</span></div><button class="icon-btn sm" aria-label="Passkey options"><i class="icon-ellipsis"></i></button></div>
+<div class="prow acc"><span class="ico" style="background: var(--accent);"><i class="icon-plus"></i></span><div class="f1"><span class="pl">Add a Passkey</span></div></div></div><div class="sub note-u">Sign in with Face ID, Touch ID or your phone. No password to remember.</div></div>
+  <div>
+<div class="list plain">
+<div class="prow danger"><div class="f1"><span class="pl">Sign Out</span></div></div></div><div class="sub note-u">You'll stay signed in on your other devices.</div></div>
+  <div>
+<div class="section-h"><h3>About</h3></div>
+<div class="list plain">
+<div class="prow"><div class="f1"><span class="pl">OpenStreetMap</span><span class="sub">Map data © OpenStreetMap contributors</span></div><i class="icon-arrow-up-right chev"></i></div>
+<div class="prow"><div class="f1"><span class="pl">Protomaps</span><span class="sub">Basemap</span></div><i class="icon-arrow-up-right chev"></i></div>
+<div class="prow"><div class="f1"><span class="pl">Mapterhorn</span><span class="sub">Terrain and hillshading</span></div><i class="icon-arrow-up-right chev"></i></div>
+<div class="prow"><div class="f1"><span class="pl">Ordnance Survey</span><span class="sub">Contains OS data © Crown copyright and database right 2026</span></div><i class="icon-arrow-up-right chev"></i></div>
+<div class="prow"><div class="f1"><span class="pl">Open-Meteo</span><span class="sub">Elevation, from the Copernicus DEM</span></div><i class="icon-arrow-up-right chev"></i></div>
+<div class="prow"><div class="f1"><span class="pl">Met Office</span><span class="sub">Weather. Contains Met Office data licensed under the Open Government Licence v3.0.</span></div><i class="icon-arrow-up-right chev"></i></div>
+<div class="prow"><div class="f1"><span class="pl">Apple Weather</span><span class="sub">Surface water and recent temperatures</span></div><i class="icon-arrow-up-right chev"></i></div>
+<div class="prow"><div class="f1"><span class="pl">Version</span></div><span class="pv">1.0 (Dec 2026)</span></div></div></div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="5b"><div class="dv-olabel"><a class="dv-oid" href="#5b">5b</a>Ideal Temperature</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="5b Ideal Temperature, mobile">
+<div class="map" data-map="home" data-pad="112 28 596 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<aside class="sheet glass large theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><button class="icon-btn" aria-label="Back to Preferences"><i class="icon-chevron-left"></i></button><div class="ph-title">Ideal Temperature</div><span class="ph-sp"></span></div>
+<div class="panel-s">
+  
+<div class="dt"><h1>Ideal Temperature</h1></div>
+  
+<div class="card">
+    <div class="tr-read"><b>11–18°</b><span class="sub">The range you'd happily ride in</span></div>
+    <div class="range ramp" role="group" aria-label="Ideal temperature range" style="--a: 40.0; --b: 57.5;"><span class="rt" style="background: linear-gradient(90deg, rgb(13, 38, 140) 0%, rgb(102, 178, 255) 22.5%, rgb(52, 199, 89) 47.5%, rgb(255, 204, 0) 65%, rgb(255, 149, 0) 80%, rgb(255, 59, 48) 95%);"></span><span class="rd rd1"></span><span class="rd rd2"></span><span class="th ta"></span><span class="th tb"></span></div>
+    <div class="rscale"><span style="--p: 12.5;">0°</span><span style="--p: 37.5;">10°</span><span style="--p: 62.5;">20°</span><span style="--p: 87.5;">30°</span></div>
+    <div class="sub">A ride that starts or ends outside it scores lower. Never Colder Than and Never Hotter Than are the hard limits.</div>
+  </div>
+  <div>
+<div class="list plain">
+<div class="prow"><div class="f1"><span class="pl">Seasonal Scoring</span></div><button class="switch" role="switch" aria-checked="false" aria-label="Seasonal Scoring"><i></i></button></div></div><div class="sub note-u">Cooler or cloudier rides can score higher when conditions are typical for the area and time of year.</div></div>
+  <div>
+    
+<div class="section-h"><h3>How Your Routes Fit</h3></div>
+    
+<div class="card"><div class="tfit"><span class="name">Ripley</span><span class="tbar"><span class="tideal" style="left: 35.7%; right: 14.3%;"></span><span class="tspan" style="left: 28.6%; right: 50%; background: linear-gradient(90deg, rgb(72, 191, 155), rgb(57, 197, 106));"></span></span><span class="pv">1° under</span></div><div class="tfit"><span class="name">Windsor</span><span class="tbar"><span class="tideal" style="left: 35.7%; right: 14.3%;"></span><span class="tspan" style="left: 21.4%; right: 50%; background: linear-gradient(90deg, rgb(77, 189, 172), rgb(57, 197, 106));"></span></span><span class="pv">2° under</span></div><div class="tfit"><span class="name">Thames</span><span class="tbar"><span class="tideal" style="left: 35.7%; right: 14.3%;"></span><span class="tspan" style="left: 42.9%; right: 50%; background: linear-gradient(90deg, rgb(62, 195, 122), rgb(57, 197, 106));"></span></span><span class="pv ok">In range</span></div><div class="tfit"><span class="name">Box Hill</span><span class="tbar"><span class="tideal" style="left: 35.7%; right: 14.3%;"></span><span class="tspan" style="left: 21.4%; right: 57.1%; background: linear-gradient(90deg, rgb(77, 189, 172), rgb(62, 195, 122));"></span></span><span class="pv">2° under</span></div><div class="tfit"><span class="name">Richmond</span><span class="tbar"><span class="tideal" style="left: 35.7%; right: 14.3%;"></span><span class="tspan" style="left: 50%; right: 42.9%; background: linear-gradient(90deg, rgb(57, 197, 106), rgb(52, 199, 89));"></span></span><span class="pv ok">In range</span></div><div class="tfit"><span class="name">Esher</span><span class="tbar"><span class="tideal" style="left: 35.7%; right: 14.3%;"></span><span class="tspan" style="left: 42.9%; right: 50%; background: linear-gradient(90deg, rgb(62, 195, 122), rgb(57, 197, 106));"></span></span><span class="pv ok">In range</span></div><div class="tfit"><span class="name">Hampton</span><span class="tbar"><span class="tideal" style="left: 35.7%; right: 14.3%;"></span><span class="tspan" style="left: 50%; right: 42.9%; background: linear-gradient(90deg, rgb(57, 197, 106), rgb(52, 199, 89));"></span></span><span class="pv ok">In range</span></div></div>
+    <div class="sub note-u">Saturday's forecast for each route, start to finish.</div>
+  </div>
+  <div>
+<div class="section-h"><h3>Deal-Breakers</h3></div>
+<div class="list plain">
+<div class="prow"><div class="f1"><span class="pl">Never Colder Than</span></div><span class="pv">4°</span><span class="stepper"><button aria-label="Never colder than, lower"><i class="icon-minus"></i></button><button aria-label="Never colder than, higher"><i class="icon-plus"></i></button></span></div>
+<div class="prow"><div class="f1"><span class="pl">Vary by Month</span></div><button class="switch" role="switch" aria-checked="false" aria-label="Vary by Month"><i></i></button></div>
+<div class="prow"><div class="f1"><span class="pl">Never Hotter Than</span></div><span class="pv">28°</span><span class="stepper"><button aria-label="Never hotter than, lower"><i class="icon-minus"></i></button><button aria-label="Never hotter than, higher"><i class="icon-plus"></i></button></span></div></div><div class="sub note-u">Rides outside these are marked Below your minimums.</div></div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="5c"><div class="dv-olabel"><a class="dv-oid" href="#5c">5c</a>Comfortable Wind, Dark Mode</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="5c Comfortable Wind, mobile dark">
+<div class="map" data-map="home" data-pad="112 28 596 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<aside class="sheet glass large theme-dark"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><button class="icon-btn" aria-label="Back to Preferences"><i class="icon-chevron-left"></i></button><div class="ph-title">Comfortable Wind</div><span class="ph-sp"></span></div>
+<div class="panel-s">
+  
+<div class="dt"><h1>Comfortable Wind</h1></div>
+  
+<div class="card dialc">
+    <div class="dialw"><svg class="dial" viewBox="0 0 300 292" role="img" aria-label="Happy with 20 km/h of headwind, 25 of crosswind and any tailwind. Gust limit 35."><circle cx="150" cy="146" r="24" class="dl-r"></circle><circle cx="150" cy="146" r="48" class="dl-r"></circle><circle cx="150" cy="146" r="72" class="dl-r"></circle><circle cx="150" cy="146" r="96" class="dl-r"></circle><circle cx="150" cy="146" r="120" class="dl-r"></circle><path d="M150 26V266M30 146H270" class="dl-r"></path><path d="M90 146A60 48 0 0 1 210 146A60 78.96 0 0 1 90 146Z" class="dl-e"></path><circle cx="150" cy="146" r="84" class="dl-g"></circle><path d="M150 155V138M144 144L150 138L156 144" class="dl-y"></path><circle cx="150" cy="98" r="6.5" class="dl-h"></circle><circle cx="90" cy="146" r="6.5" class="dl-h"></circle><circle cx="210" cy="146" r="6.5" class="dl-h"></circle><text x="150" y="14" class="dl-l mid">Headwind 20</text><text x="77" y="138" text-anchor="end" class="dl-l">25</text><text x="223" y="138" text-anchor="start" class="dl-l">25</text><text x="217.62617911844285" y="85.1091148213439" text-anchor="start" class="dl-s">Gusts 35</text><text x="150" y="286" class="dl-s mid">Tailwind, any</text></svg></div>
+    <div class="sub">You ride up the page. The shaded shape is wind you're happy with, and the dashed ring is your gust limit, in km/h.</div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Ideal Wind</h3></div>
+    
+<div class="list"><div class="pblock"><div class="seg" role="radiogroup" aria-label="Ideal wind"><button class="on" role="radio" aria-checked="true">Calm</button><button role="radio" aria-checked="false">Tailwind</button></div></div></div>
+    <div class="sub note-u">Rides with the least wind rank highest. A tailwind doesn't earn extra points.</div>
+  </div>
+  <div>
+<div class="section-h"><h3>Limits</h3></div>
+<div class="list plain"><label class="pblock"><span class="nl"><span>Headwind</span><span class="pv">20 km/h</span></span><input class="slider" type="range" min="5" max="40" value="20" style="--v: 42.9%;" /></label><label class="pblock"><span class="nl"><span>Crosswind</span><span class="pv">25 km/h</span></span><input class="slider" type="range" min="5" max="40" value="25" style="--v: 57.1%;" /></label><label class="pblock"><span class="nl"><span>Gust Limit</span><span class="pv">35 km/h</span></span><input class="slider" type="range" min="20" max="80" value="35" style="--v: 25.0%;" /></label></div><div class="sub note-u">Wind over your headwind or crosswind comfort scores lower. Gusts over the limit mark a ride Below your minimums.</div></div>
+  <div>
+    
+<div class="section-h"><h3>How Your Routes Fit</h3></div>
+    
+<div class="list plain">
+<div class="prow"><div class="f1"><span class="pl">Ripley café loop</span><span class="sub">18 km/h · gusts 30 km/h</span></div><span class="pv ok">In range</span></div>
+<div class="prow"><div class="f1"><span class="pl">Windsor Great Park</span><span class="sub">18 km/h · gusts 30 km/h</span></div><span class="pv ok">In range</span></div>
+<div class="prow"><div class="f1"><span class="pl">Thames to Walton</span><span class="sub">18 km/h · gusts 30 km/h</span></div><span class="pv ok">In range</span></div>
+<div class="prow"><div class="f1"><span class="pl">Box Hill via Leatherhead</span><span class="sub">20 km/h · gusts 32 km/h</span></div><span class="pv ok">In range</span></div>
+<div class="prow"><div class="f1"><span class="pl">Richmond Park laps</span><span class="sub">20 km/h · gusts 32 km/h</span></div><span class="pv ok">In range</span></div>
+<div class="prow"><div class="f1"><span class="pl">Esher &amp; Claygate lanes</span><span class="sub">19 km/h · gusts 31 km/h</span></div><span class="pv ok">In range</span></div>
+<div class="prow"><div class="f1"><span class="pl">Hampton Court &amp; Bushy Park</span><span class="sub">21 km/h · gusts 33 km/h</span></div><span class="pv">1 over</span></div></div>
+    <div class="sub note-u">Saturday's forecast for each route, start to finish.</div>
+  </div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="5d"><div class="dv-olabel"><a class="dv-oid" href="#5d">5d</a>Your shortlist is full</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="5d Swap sheet, mobile">
+<div class="map" data-map="home" data-pad="112 28 640 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+
+<div class="pop glass theme-light" role="dialog" aria-label="Your shortlist is full">
+<div class="pop-h"><h3>Your shortlist is full</h3><div class="sub">Choose one to swap out for Barnes &amp; Putney Bridge. A shortlist holds 12.</div></div>
+<div class="pop-l" role="radiogroup">
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Ripley café loop</span><b class="gold">92</b><span class="bar rline" style="background: var(--route-1);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Windsor Great Park</span><b>79</b><span class="bar rline" style="background: var(--route-2);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Thames to Walton</span><b>76</b><span class="bar rline" style="background: var(--route-3);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Box Hill via Leatherhead</span><b>71</b><span class="bar rline" style="background: var(--route-4);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Richmond Park laps</span><b>68</b><span class="bar rline" style="background: var(--route-5);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Esher &amp; Claygate lanes</span><b>66</b><span class="bar rline" style="background: var(--route-6);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Hampton Court &amp; Bushy Park</span><b>63</b><span class="bar rline" style="background: var(--route-7);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Runnymede &amp; Staines</span><b>61</b><span class="bar rline" style="background: var(--route-8);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Wimbledon Common</span><b>57</b><span class="bar rline" style="background: var(--route-9);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Ham &amp; Petersham riverside</span><b>52</b><span class="bar rline" style="background: var(--route-10);"></span></div>
+<div class="pop-r on" role="radio" aria-checked="true"><span class="radio on"><i class="icon-check"></i></span><span class="name">Epsom Downs &amp; Headley</span><b>44</b><span class="bar rline" style="background: var(--route-11);"></span></div>
+<div class="pop-r" role="radio" aria-checked="false"><span class="radio"></span><span class="name">Leith Hill &amp; the Surrey Hills</span><span class="sub">Doesn't fit</span></div></div>
+<div class="pop-a"><button class="btn">Cancel</button><button class="btn tint">Swap</button></div></div>
+</div>
+</div></div>
+</div>
+</section>
+<section class="dv-turn" id="t6">
+<div class="dv-thd"><a class="dv-tid" href="#t6">6</a><span class="dv-tname">The first load, signed out, and a route with no elevation</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="6a"><div class="dv-olabel"><a class="dv-oid" href="#6a">6a</a>First load: the map rests on Great Britain while the routes load. Shapes hold the places of what’s coming</div><div class="dv-card" style="width: 1440px">
+<div class="frame desk still theme-light" data-screen-label="6a First load, routes, desktop">
+<div class="map" data-map="empty" data-pad="40 40 40 416"></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<div class="daystrip glass" role="group" aria-label="Day">
+<button class="day off" aria-pressed="false"><span class="day-n">Sat</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Sun</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Mon</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Tue</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Wed</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Thu</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Fri</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button></div>
+<aside class="panel glass theme-light"><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s" aria-busy="true">
+<div class="card sk-card" aria-hidden="true"><span class="sk pill" style="width: 104px;"></span><div class="hero"><div class="f1 minw0"><span class="sk h" style="width: 168px;"></span><span class="sk" style="width: 116px;"></span><span class="sk" style="width: 146px;"></span></div><span class="sk n" style="width: 44px;"></span></div><div class="chips"><span class="sk pill" style="width: 78px;"></span><span class="sk pill" style="width: 114px;"></span><span class="sk pill" style="width: 116px;"></span><span class="sk pill" style="width: 60px;"></span></div><span class="sk t" style="width: 172px;"></span></div><div aria-hidden="true">
+<div class="section-h"><span class="sk h" style="width: 86px;"></span></div>
+<div class="list">
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 148px;"></span><span class="sk l" style="width: 116px;"></span><span class="sk l" style="width: 160px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 176px;"></span><span class="sk l" style="width: 104px;"></span><span class="sk l" style="width: 148px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 132px;"></span><span class="sk l" style="width: 122px;"></span><span class="sk l" style="width: 166px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 188px;"></span><span class="sk l" style="width: 110px;"></span><span class="sk l" style="width: 154px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 156px;"></span><span class="sk l" style="width: 118px;"></span><span class="sk l" style="width: 162px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 140px;"></span><span class="sk l" style="width: 102px;"></span><span class="sk l" style="width: 146px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 170px;"></span><span class="sk l" style="width: 120px;"></span><span class="sk l" style="width: 164px;"></span></div></div></div></div></div></div></aside><div class="checkpill glass" role="status"><i class="icon-loader-circle spin"></i>Loading your routes…</div><div class="osm">© OpenStreetMap</div>
+</div>
+</div></div>
+<div class="dv-opt" id="6b"><div class="dv-olabel"><a class="dv-oid" href="#6b">6b</a>Then the routes: the map flies to them, and the names and colours are real while the forecast is checked</div><div class="dv-card" style="width: 1440px">
+<div class="frame desk still theme-light" data-screen-label="6b First load, forecast, desktop">
+<div class="map" data-map="home" data-pad="72 40 140 416"></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<div class="daystrip glass" role="group" aria-label="Day">
+<button class="day off" aria-pressed="false"><span class="day-n">Sat</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Sun</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Mon</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Tue</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Wed</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Thu</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Fri</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button></div>
+<aside class="panel glass theme-light"><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  
+<div class="card sk-card" aria-hidden="true"><span class="sk pill" style="width: 104px;"></span><div class="hero"><div class="f1 minw0"><span class="sk h" style="width: 168px;"></span><span class="sk" style="width: 116px;"></span><span class="sk" style="width: 146px;"></span></div><span class="sk n" style="width: 44px;"></span></div><div class="chips"><span class="sk pill" style="width: 78px;"></span><span class="sk pill" style="width: 114px;"></span><span class="sk pill" style="width: 116px;"></span><span class="sk pill" style="width: 60px;"></span></div><span class="sk t" style="width: 172px;"></span></div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-1);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ripley café loop</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">49.6 km · 267 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">62.9 km · 225 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">24 km · 59 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">55.7 km · 488 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">14.6 km · 119 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">29 km · 196 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">10 km · 51 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">52.1 km · 87 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">21.7 km · 131 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">10.7 km · 44 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">45.2 km · 416 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-12);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Leith Hill &amp; the Surrey Hills</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">84.8 km · 1072 m climb</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  </div></div></aside><div class="checkpill glass" role="status"><i class="icon-loader-circle spin"></i>Checking the forecast…</div><div class="osm">© OpenStreetMap</div>
+</div>
+</div></div>
+<div class="dv-opt" id="6c"><div class="dv-olabel"><a class="dv-oid" href="#6c">6c</a>The routes didn’t load, and nothing is saved from last time</div><div class="dv-card" style="width: 1440px">
+<div class="frame desk still theme-light" data-screen-label="6c First load failed, desktop">
+<div class="map" data-map="empty" data-pad="40 40 40 416"></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<aside class="panel glass fit theme-light"><div class="view">
+<div class="panel-h"><span class="ph-name">Ride On</span><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+<div class="card empty" role="alert"><div class="e-icon quiet"><i class="icon-cloud-off"></i></div><h2>Couldn't load your routes</h2><p>Check your connection and try again.</p><div class="e-acts"><button class="btn tint">Try Again</button></div></div></div></div></aside><div class="osm">© OpenStreetMap</div>
+</div>
+</div></div>
+<div class="dv-opt" id="6d"><div class="dv-olabel"><a class="dv-oid" href="#6d">6d</a>Signed out: the sign-in card with one line changed. The live page’s buttons, shown without their logos</div><div class="dv-card" style="width: 1440px">
+<div class="frame desk still theme-light" data-screen-label="6d Signed out, desktop">
+<div class="map" data-map="quiet" data-pad="72 40 140 416"></div>
+<aside class="panel glass fit theme-light"><div class="view"><div class="signin"><img class="app-icon" src="./icon.png" alt="" width="64" height="64" /><h1>Ride On</h1><p>You've been signed out. Sign in to pick up where you left off.</p><button class="sso apple">Continue with Apple</button><button class="sso google">Continue with Google</button></div></div></aside><div class="osm">© OpenStreetMap</div>
+</div>
+</div></div>
+<div class="dv-opt" id="6e"><div class="dv-olabel"><a class="dv-oid" href="#6e">6e</a>Mobile: loading the routes</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="6e First load, routes, mobile">
+<div class="map" data-map="empty" data-pad="112 28 510 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<div class="daystrip glass" role="group" aria-label="Day">
+<button class="day off" aria-pressed="false"><span class="day-n">Sat</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Sun</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Mon</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Tue</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Wed</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Thu</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Fri</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button></div>
+<aside class="sheet glass theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s" aria-busy="true">
+<div class="card sk-card" aria-hidden="true"><span class="sk pill" style="width: 104px;"></span><div class="hero"><div class="f1 minw0"><span class="sk h" style="width: 168px;"></span><span class="sk" style="width: 116px;"></span><span class="sk" style="width: 146px;"></span></div><span class="sk n" style="width: 44px;"></span></div><div class="chips"><span class="sk pill" style="width: 78px;"></span><span class="sk pill" style="width: 114px;"></span><span class="sk pill" style="width: 116px;"></span><span class="sk pill" style="width: 60px;"></span></div><span class="sk t" style="width: 172px;"></span></div><div aria-hidden="true">
+<div class="section-h"><span class="sk h" style="width: 86px;"></span></div>
+<div class="list">
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 148px;"></span><span class="sk l" style="width: 116px;"></span><span class="sk l" style="width: 160px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 176px;"></span><span class="sk l" style="width: 104px;"></span><span class="sk l" style="width: 148px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 132px;"></span><span class="sk l" style="width: 122px;"></span><span class="sk l" style="width: 166px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 188px;"></span><span class="sk l" style="width: 110px;"></span><span class="sk l" style="width: 154px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 156px;"></span><span class="sk l" style="width: 118px;"></span><span class="sk l" style="width: 162px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 140px;"></span><span class="sk l" style="width: 102px;"></span><span class="sk l" style="width: 146px;"></span></div></div>
+<div class="row"><div class="score"><span class="sk s" style="width: 24px;"></span></div><div class="f1 minw0"><span class="sk t" style="width: 170px;"></span><span class="sk l" style="width: 120px;"></span><span class="sk l" style="width: 164px;"></span></div></div></div></div></div></div></aside><div class="checkpill glass" role="status"><i class="icon-loader-circle spin"></i>Loading your routes…</div>
+</div>
+</div></div>
+<div class="dv-opt" id="6f"><div class="dv-olabel"><a class="dv-oid" href="#6f">6f</a>Mobile: checking the forecast</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="6f First load, forecast, mobile">
+<div class="map" data-map="home" data-pad="112 28 596 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<div class="daystrip glass" role="group" aria-label="Day">
+<button class="day off" aria-pressed="false"><span class="day-n">Sat</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Sun</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Mon</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Tue</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Wed</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Thu</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button>
+<button class="day off" aria-pressed="false"><span class="day-n">Fri</span><span class="track"><span class="dbar" style="height: 3px;"></span></span><span class="day-s"></span></button></div>
+<aside class="sheet glass theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="" /></label><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+  
+<div class="card sk-card" aria-hidden="true"><span class="sk pill" style="width: 104px;"></span><div class="hero"><div class="f1 minw0"><span class="sk h" style="width: 168px;"></span><span class="sk" style="width: 116px;"></span><span class="sk" style="width: 146px;"></span></div><span class="sk n" style="width: 44px;"></span></div><div class="chips"><span class="sk pill" style="width: 78px;"></span><span class="sk pill" style="width: 114px;"></span><span class="sk pill" style="width: 116px;"></span><span class="sk pill" style="width: 60px;"></span></div><span class="sk t" style="width: 172px;"></span></div>
+  <div>
+    
+<div class="section-h"><h3>Shortlist</h3><span>12 of 12</span></div>
+    
+<div class="list">
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-1);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ripley café loop</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">49.6 km · 267 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-2);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Windsor Great Park</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">62.9 km · 225 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-3);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Thames to Walton</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">24 km · 59 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-4);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Box Hill via Leatherhead</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">55.7 km · 488 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-5);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Richmond Park laps</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">14.6 km · 119 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-6);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Esher &amp; Claygate lanes</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">29 km · 196 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-7);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Hampton Court &amp; Bushy Park</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">10 km · 51 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-8);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Runnymede &amp; Staines</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">52.1 km · 87 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-9);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Wimbledon Common</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">21.7 km · 131 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-10);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Ham &amp; Petersham riverside</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">10.7 km · 44 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-11);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Epsom Downs &amp; Headley</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">45.2 km · 416 m climb</div>
+      </div>
+    </div>
+<div class="row tap">
+      <div class="score"><span class="sk s"></span><span class="bar rline" style="background: var(--route-12);"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">Leith Hill &amp; the Surrey Hills</span><span class="delta"></span></div>
+        <span class="sk l" style="width: 118px;"></span>
+        <div class="sub">84.8 km · 1072 m climb</div>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Library</h3><span>3 routes</span></div>
+    
+<div class="list">
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Barnes &amp; Putney Bridge</div><div class="sub">21.5 km · 103 m · 27% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Chertsey &amp; St Ann's Hill</div><div class="sub">47.5 km · 79 m · 8% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div>
+<div class="row tap lib">
+      <div class="thumb"><i class="icon-route"></i></div>
+      <div class="f1 minw0"><div class="name">Ranmore Common</div><div class="sub">55.8 km · 517 m · 7% unpaved</div><div class="sub">cycle.travel</div></div>
+      <button class="add"><i class="icon-plus"></i>Add</button>
+    </div></div>
+  </div>
+  </div></div></aside><div class="checkpill glass" role="status"><i class="icon-loader-circle spin"></i>Checking the forecast…</div>
+</div>
+</div></div>
+<div class="dv-opt" id="6g"><div class="dv-olabel"><a class="dv-oid" href="#6g">6g</a>Mobile: the routes didn’t load</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="6g First load failed, mobile">
+<div class="map" data-map="empty" data-pad="112 28 380 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<div class="controls"><button class="icon-btn glass" aria-label="Appearance"><i class="icon-sun-moon"></i></button></div>
+<aside class="sheet glass fit theme-light"><div class="grab"><div class="grabber"></div></div><div class="view">
+<div class="panel-h"><span class="ph-name">Ride On</span><button class="icon-btn" aria-label="Preferences"><i class="icon-settings"></i></button></div>
+<div class="panel-s">
+<div class="card empty" role="alert"><div class="e-icon quiet"><i class="icon-cloud-off"></i></div><h2>Couldn't load your routes</h2><p>Check your connection and try again.</p><div class="e-acts"><button class="btn tint">Try Again</button></div></div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="6h"><div class="dv-olabel"><a class="dv-oid" href="#6h">6h</a>Mobile: signed out</div><div class="dv-card" style="width: 393px">
+<div class="frame phone still theme-light" data-screen-label="6h Signed out, mobile">
+<div class="map" data-map="quiet" data-pad="112 28 420 28"></div>
+<div class="statusbar">08:14<span><i class="icon-signal"></i><i class="icon-wifi"></i><i class="icon-battery-full"></i></span></div>
+<aside class="sheet glass fit theme-light"><div class="view"><div class="signin"><img class="app-icon" src="./icon.png" alt="" width="64" height="64" /><h1>Ride On</h1><p>You've been signed out. Sign in to pick up where you left off.</p><button class="sso apple">Continue with Apple</button><button class="sso google">Continue with Google</button></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="6i"><div class="dv-olabel"><a class="dv-oid" href="#6i">6i</a>No elevation, and Climbing is set to Flatter or Hillier: the API can’t score it, so it says why</div><div class="dv-card" style="width: 404px">
+<div class="frame panelonly still theme-light" data-screen-label="6i No elevation, not scored">
+<aside class="panel glass theme-light"><div class="view">
+<div class="panel-h"><button class="icon-btn" aria-label="Back to routes"><i class="icon-chevron-left"></i></button><div class="ph-title">Runnymede &amp; Staines</div><span class="ph-sp"></span></div>
+<div class="panel-s">
+  
+<div class="dt">
+    <h1>Runnymede &amp; Staines</h1>
+    <div class="facts">↔ 52.1 km · 21% unpaved</div>
+  </div>
+  
+<div class="card"><div class="pc"><i class="icon-mountain"></i><div><div class="pc-t">Elevation unavailable</div><div class="sub">We need elevation data to assess your climbing preference. With No Preference, this route is scored on its weather.</div></div></div><button class="btn tint">Change Climbing Preference</button></div>
+  
+<div class="list acts">
+    
+<button class="act"><i class="icon-download"></i>Download GPX</button>
+    
+<button class="act danger"><i class="icon-circle-minus"></i>Remove from shortlist</button>
+  </div>
+  
+<div class="footer">Forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+<div class="dv-opt" id="6j"><div class="dv-olabel"><a class="dv-oid" href="#6j">6j</a>No elevation, and no climbing preference: scored as usual. The climb is left out, and Along the Route shows the wind on its own</div><div class="dv-card" style="width: 404px">
+<div class="frame tall still theme-light" data-screen-label="6j No elevation, scored">
+<aside class="panel glass theme-light"><div class="view">
+<div class="panel-h"><button class="icon-btn" aria-label="Back to routes"><i class="icon-chevron-left"></i></button><div class="ph-title">Runnymede &amp; Staines</div><span class="ph-sp"></span></div>
+<div class="panel-s">
+  
+<div class="dt">
+    <h1>Runnymede &amp; Staines</h1>
+    <div class="dep">10:00 → ~12:25</div>
+    <div class="facts">↔ 52.1 km · 21% unpaved</div>
+  </div>
+  
+<div class="card">
+    <div class="vc"><div class="ringw"><svg class="ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="ring-t"></circle><circle cx="32" cy="32" r="28" class="ring-v" stroke-dasharray="175.9" stroke-dashoffset="68.6" transform="rotate(-90 32 32)" style="stroke: var(--route-8);"></circle></svg><b>61</b></div><div class="minw0"><div class="vc-band">Good</div><div class="verdict"><i class="icon-circle-check"></i>Meets your preferences</div></div></div>
+    <div class="notes"><div><i class="icon-thermometer"></i><span>Starts at 10°, a degree under your ideal range.</span></div><div><i class="icon-wind"></i><span>Headwind for 15 km on the way out.</span></div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Departure</h3></div>
+    <div class="dtiles"><button class="dtile sel" aria-pressed="true"><span class="sub">Sat 24</span><b>10:00</b><span class="dscore"><span>61</span></span></button><button class="dtile" aria-pressed="false"><span class="sub">Sat 24</span><b>09:30</b><span class="dscore"><span>58</span></span></button><button class="dtile" aria-pressed="false"><span class="sub">Sat 24</span><b>11:00</b><span class="dscore"><span>57</span></span></button><button class="dtile" aria-pressed="false"><span class="sub">Sun 25</span><b>10:00</b><span class="dscore"><span>55</span></span></button></div>
+    <div class="sub note-u">The best start in your 09:00–14:00 window, then the next three.</div>
+  </div>
+  <div class="alcard">
+    
+<div class="section-h"><h3>Along the Route</h3></div>
+    
+<div class="card"><div class="pread"><div class="sub">Elevation isn't available for this route, so its hills aren't shown.</div><b></b></div><div class="prof"><svg class="profile" viewBox="0 120 320 34" role="img" aria-label="Wind along the route"><rect x="0" y="126" width="28.400000000000002" height="8" rx="2" style="fill: var(--status-crosswind);"></rect><rect x="29.400000000000002" y="126" width="78.52" height="8" rx="2" style="fill: var(--status-headwind);"></rect><rect x="108.92" y="126" width="44.44000000000001" height="8" rx="2" style="fill: var(--status-crosswind);"></rect><rect x="154.36" y="126" width="129.64" height="8" rx="2" style="fill: var(--band-great);"></rect><text x="0" y="150" text-anchor="start">0</text><text x="54.510556621880994" y="150" text-anchor="middle">10</text><text x="109.02111324376199" y="150" text-anchor="middle">20</text><text x="163.53166986564298" y="150" text-anchor="middle">30</text><text x="218.04222648752398" y="150" text-anchor="middle">40</text><text x="272.55278310940497" y="150" text-anchor="middle">50 km</text></svg></div><div class="legend"><span><i style="background: var(--band-great);"></i>Tailwind <b></b></span><span><i style="background: var(--status-crosswind);"></i>Crosswind <b></b></span><span><i style="background: var(--status-headwind);"></i>Headwind <b></b></span></div></div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Forecast on the Ride</h3></div>
+    
+<div class="card"><div class="fc"><span></span><b>10:00</b><b>11:00</b><b>12:00</b><span></span><i class="icon-sun"></i><i class="icon-cloud-sun"></i><i class="icon-cloud-sun"></i><span class="fl">Temperature</span><span>10°</span><span>12°</span><span>13°</span><span class="fl">Wind, km/h</span><span>SW 20</span><span>SW 22</span><span>SW 23</span><span class="fl">Gusts, km/h</span><span>30</span><span>33</span><span>34</span><span class="fl">Rain</span><span>0%</span><span>0%</span><span>5%</span></div></div>
+  </div>
+  <div class="tcard">
+    
+<div class="section-h"><h3>Temperature on the Ride</h3></div>
+    
+<div class="card">
+      <div><div class="wn-h">Feels cooler than your range (down to 8°) until about 11:50, then in range to the finish</div><div class="sub">1° colder than usual: 10:00–12:25 is usually 12–14° in October.</div></div>
+      <svg class="tchart" viewBox="0 0 320 164" role="img" aria-label="Feels cooler than your range (down to 8°) until about 11:50, then in range to the finish. Air 10 to 13 degrees."><rect x="0" width="284" y="29.1" height="59.699999999999996" class="tc-range"></rect><line x1="0" x2="284" y1="140" y2="140" class="gl"></line><text x="320" y="143.5" class="tc-tick">5°</text><line x1="0" x2="284" y1="97.3" y2="97.3" class="gl"></line><line x1="0" x2="284" y1="54.7" y2="54.7" class="gl"></line><text x="320" y="58.2" class="tc-tick">15°</text><line x1="0" x2="284" y1="12" y2="12" class="gl"></line><text x="320" y="15.5" class="tc-tick">20°</text><polygon points="0,63.2 23.7,61.3 47.3,59.4 71,57.6 94.7,55.7 118.3,53.9 142,52.1 165.7,50.4 189.3,48.7 213,47.1 236.7,45.5 260.3,44.1 284,42.6 284,85.3 260.3,86.7 236.7,88.2 213,89.8 189.3,91.4 165.7,93.1 142,94.8 118.3,96.6 94.7,98.4 71,100.2 47.3,102.1 23.7,104 0,105.9" class="tc-usual"></polygon><text x="320" y="92.3" class="tc-edge">11°</text><text x="320" y="32.6" class="tc-edge">18°</text><polyline points="0,114.9 23.7,112.2 47.3,109.5 71,106.8 94.7,104 118.3,101.3 142,98.6 165.7,95.9 189.3,93.2 213,90.4 236.7,87.7 260.3,85 284,82.3" class="tc-feels"></polyline><polyline points="0,97.3 23.7,95.2 47.3,93.1 71,90.9 94.7,88.8 118.3,86.7 142,84.5 165.7,82.4 189.3,80.3 213,78.1 236.7,76 260.3,73.9 284,71.7" class="tc-air"></polyline><circle cx="5" cy="114.9" r="4" class="tc-ext cool"></circle><circle cx="4" cy="97.3" r="4" class="tc-dot"></circle><text x="0" y="88.3" text-anchor="start" class="tc-tag">10°</text><circle cx="280" cy="71.7" r="4" class="tc-dot"></circle><text x="284" y="62.7" text-anchor="end" class="tc-tag">13°</text><text x="0" y="160" class="tc-x">10:00</text><text x="284" y="160" text-anchor="end" class="tc-x">~12:25</text></svg>
+      <div class="legend"><span><i class="k-air"></i>Temperature</span><span><i class="k-feels"></i>Feels like</span><span><i class="k-range"></i>Your range 11–18°</span><span><i class="k-usual"></i>Usual in October</span></div>
+    </div>
+  </div>
+  <div class="rcard">
+    
+<div class="section-h"><h3>Rain on the Ride</h3></div>
+    
+<div class="card">
+      <div><div class="wn-h">Dry ride</div><div class="sub">Chance of rain stays under 20% for the whole ride.</div></div>
+    </div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Sky on the Ride</h3></div>
+    
+<div class="card"><div class="stack"><div class="sk"><i class="icon-cloud-sun"></i>Sunny spells, cloudier towards the finish</div><div class="share"><div class="share-bar"><span style="flex: 45 1 0%; background: rgb(255, 204, 0);"></span><span style="flex: 40 1 0%; background: color-mix(in srgb, rgb(255, 204, 0), transparent);"></span><span style="flex: 15 1 0%; background: rgb(142, 142, 147);"></span></div><div class="share-ends"><span>10:00</span><span>~12:25</span></div></div><div class="legend"><span><i style="background: rgb(255, 204, 0);"></i>Sunny <b>~45%</b></span><span><i style="background: color-mix(in srgb, rgb(255, 204, 0), transparent);"></i>Sunny intervals <b>~40%</b></span><span><i style="background: rgb(142, 142, 147);"></i>Cloudy <b>~15%</b></span></div></div></div>
+  </div>
+  <div class="wcard">
+    
+<div class="section-h"><h3>Wind on the Ride</h3></div>
+    
+<div class="card">
+      <div class="wn"><div class="cwrap"><svg class="compass" width="104" height="104" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="44" class="tk" stroke-dasharray="1 2.840" transform="rotate(-90.5 52 52)"></circle><line x1="52" y1="4" x2="52" y2="12" transform="rotate(0 52 52)" class="tk-m"></line><line x1="52" y1="4" x2="52" y2="12" transform="rotate(90 52 52)" class="tk-m"></line><line x1="52" y1="4" x2="52" y2="12" transform="rotate(180 52 52)" class="tk-m"></line><line x1="52" y1="4" x2="52" y2="12" transform="rotate(270 52 52)" class="tk-m"></line><text x="52" y="24" class="cn">N</text><text x="82" y="56">E</text><text x="52" y="86">S</text><text x="22" y="56">W</text><g transform="rotate(405 52 52)"><line x1="52" y1="96" x2="52" y2="75" class="ar"></line><circle cx="52" cy="96" r="3.5" class="ah"></circle><line x1="52" y1="29" x2="52" y2="12" class="ar"></line><path d="M52 7 l-6 9 h12 z" class="ah"></path></g></svg><div class="cspd"><b>22</b><small>km/h</small></div></div><div class="minw0"><div class="wn-h">Wind from the south-west</div><div class="sub">22 km/h on average</div><div class="sub">Gusts up to 34 km/h around 12:00</div></div></div>
+      <div class="share"><div class="share-bar"><span style="flex: 5 1 0%; background: var(--status-crosswind);"></span><span style="flex: 14 1 0%; background: var(--status-headwind);"></span><span style="flex: 8 1 0%; background: var(--status-crosswind);"></span><span style="flex: 22.6 1 0%; background: var(--band-great);"></span></div><div class="share-ends"><span>10:00</span><span>~12:25</span></div></div>
+      <div class="legend"><span><i style="background: var(--band-great);"></i>Tailwind <b>~46%</b></span><span><i style="background: var(--status-headwind);"></i>Headwind <b>~28%</b></span><span><i style="background: var(--status-crosswind);"></i>Crosswind <b>~26%</b></span></div>
+      <div class="tg"><span>Show wind on the map</span><button class="switch" role="switch" aria-checked="false" aria-label="Show wind on the map"><i></i></button></div>
+    </div>
+  </div>
+  <div>
+    
+<div class="section-h"><h3>Why It Scored 61</h3></div>
+    
+<div class="list">
+<div class="frow"><div class="nl"><span class="fname">Rain</span><b>100</b></div><div class="ftrack"><span style="width: 100%;"></span></div><div class="sub">Dry throughout. The highest hourly chance of rain is 5%.</div></div>
+<div class="frow"><div class="nl"><span class="fname">Distance</span><b>100</b></div><div class="ftrack"><span style="width: 100%;"></span></div><div class="sub">52.1 km, inside your 20–60 km range.</div></div>
+<div class="frow"><div class="nl"><span class="fname">Sunshine</span><b>79</b></div><div class="ftrack"><span style="width: 79%;"></span></div><div class="sub">Sunny or sunny spells for 85% of the distance.</div></div>
+<div class="frow"><div class="nl"><span class="fname">Temperature</span><b>77</b></div><div class="ftrack"><span style="width: 77%;"></span></div><div class="sub">10–13° along the way. Your ideal range is 11–18°.</div></div>
+<div class="frow"><div class="nl"><span class="fname">Wind</span><b>49</b></div><div class="ftrack"><span style="width: 49%;"></span></div><div class="sub">Tailwind for 46% of the distance. Gusts peak at 34 km/h, within your 35 km/h limit.</div></div></div>
+    <div class="sub note-u">Each factor is weighted by your preferences.</div>
+  </div>
+  
+<div class="list acts">
+    
+<button class="act"><i class="icon-calendar-plus"></i>Add to Calendar<span class="act-t">Sat 10:00–12:25<i class="icon-chevron-down"></i></span></button>
+    
+<button class="act"><i class="icon-download"></i>Download GPX</button>
+    
+<button class="act danger"><i class="icon-circle-minus"></i>Remove from shortlist</button>
+  </div>
+  
+<div class="footer">Forecast retrieved 08:10<br />Contains Met Office data licensed under the Open Government Licence v3.0.</div></div></div></aside>
+</div>
+</div></div>
+</div>
+</section>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>class Component extends DCLogic {
+  componentDidMount() {
+    const go = () => (window.RideOnMap ? window.RideOnMap.mountAll() : setTimeout(go, 50)); go();
+    // Refraction everywhere but the data-frost frames, which show what Safari and Firefox get.
+    const lens = () => (window.RideOnGlass ? document.querySelectorAll('.dv-opt:not([data-frost])').forEach((o) => window.RideOnGlass.refractAll(o)) : setTimeout(lens, 50));
+    document.fonts.ready.then(lens);
+  }
+  renderVals() { return {}; }
+}</script></body></html>

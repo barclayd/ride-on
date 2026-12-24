@@ -4,20 +4,18 @@
 // (pad is top right bottom left, the visible map inside the glass), then RideOnMap.mountAll().
 // Detail extras: data-scrub="31" (km, the profile's dot), data-wind="c:0-5,h:5-19" (km stretches:
 // t tailwind, c crosswind, h headwind, l light). Home: data-hover="c93c3293@0.3" thickens that line and
-// sets --hx/--hy on the frame to the pixel that far round it, for the glance card. data-scores="4e5ad57f:70"
-// overrides scores (a preference change re-ranking). Empty: no routes, the GB overview.
+// sets --hx/--hy on the frame to the pixel that far round it, for the glance card. Empty: no routes, the GB overview.
+// Quiet: the home view with no routes on it, behind sign-in.
 (() => {
   const SHA = '9c92c15dee9d71654b5479ea54c9e20dec21d82d'
   const ASSETS = `https://cdn.jsdelivr.net/gh/barclayd/ride-on@${SHA}/app/Packages/Features/Sources/SharedUI/CycleMap`
   const ML = 'https://unpkg.com/maplibre-gl@6.11.2/dist'
-  // Map lines keep the light band colours in Dark Mode while the map stays light (SPEC §6.6).
-  const BAND = { great: '#248a3d', good: '#6b8a00', fair: '#b26a00', notrec: '#76767b' }
   const UNSCORED = '#8e8e93'
   const WIND = { t: '#248a3d', c: '#e8a100', h: '#c93400', l: '#8e8e93' }
-  // The Sat 24 Oct scenario (SPEC §13): shortlist scores. No score = library or doesn't fit.
-  const SCORES = { '6b8b1863': 84, '4e5ad57f': 79, c93c3293: 76, '1eaf3c4f': 71, b070c882: 68, '9e2b57c8': 66, c5b155ac: 63, e8d1896c: 61, c8377ae3: 57, fdbf61dc: 52, bcb8871c: 44 }
+  // The shortlist in slot order, each route in its own colour (--route-1 to --route-12). Map lines keep the
+  // light values in Dark Mode while the map stays light (SPEC §6.6).
+  const COLORS = { '6b8b1863': '#026fd7', '4e5ad57f': '#fd7306', c93c3293: '#a30362', '1eaf3c4f': '#07bba4', b070c882: '#935f05', '9e2b57c8': '#a989ff', c5b155ac: '#7704aa', e8d1896c: '#eb3067', c8377ae3: '#088963', fdbf61dc: '#942300', bcb8871c: '#0695b5', a93550f3: '#ff7c8a' }
   const GB = [[-8.2, 49.9], [1.8, 58.7]]
-  const band = (s) => (s >= 75 ? 'great' : s >= 60 ? 'good' : s >= 50 ? 'fair' : 'notrec')
 
   const decode = (s) => {
     let i = 0, lat = 0, lon = 0
@@ -79,24 +77,23 @@
     return { ml, style }
   })())
 
-  const routeFeatures = (state, selected, hover, scores) =>
-    (state === 'empty' ? [] : window.RIDE_ON_ROUTES).map((r) => {
+  const routeFeatures = (state, selected, hover) =>
+    (state === 'empty' || state === 'quiet' ? [] : window.RIDE_ON_ROUTES).map((r) => {
       const key = r.id.slice(0, 8)
-      const score = state === 'paused' ? undefined : scores[key]
-      const scored = score !== undefined
+      const color = state === 'paused' ? undefined : COLORS[key]
       const sel = key === selected
       const hov = key === hover
-      const w = sel ? 6 : !scored ? 2 : band(score) === 'notrec' ? 2.5 : hov ? 6 : 4
+      const w = sel ? 6 : !color ? 2 : hov ? 6 : 4
       return {
         type: 'Feature',
         geometry: { type: 'LineString', coordinates: decode(r.line) },
         properties: {
           id: key,
-          c: scored ? BAND[band(score)] : UNSCORED,
+          c: color || UNSCORED,
           w,
-          cw: scored ? w + (band(score) === 'notrec' ? 2 : 3) : 0,
+          cw: color ? w + 3 : 0,
           o: selected && !sel ? 0.35 : 1,
-          z: sel ? 1000 : hov ? 999 : scored ? score : 0,
+          z: sel ? 3 : hov ? 2 : color ? 1 : 0,
         },
       }
     })
@@ -109,12 +106,12 @@
     const selected = el.dataset.selected
     const [top, right, bottom, left] = (el.dataset.pad || '0 0 0 0').split(' ').map(Number)
     const [hover, hoverAt] = (el.dataset.hover || '').split('@')
-    const scores = { ...SCORES, ...Object.fromEntries((el.dataset.scores || '').split(',').filter(Boolean).map((s) => s.split(':')).map(([k, v]) => [k, +v])) }
-    const features = routeFeatures(state, selected, hover, scores)
+    const features = routeFeatures(state, selected, hover)
     const coordsOf = (key) => features.find((f) => f.properties.id === key)?.geometry.coordinates
     const fit = features.filter((f) => (selected ? f.properties.id === selected : true))
     const bounds = state === 'empty' ? new ml.LngLatBounds(...GB) : new ml.LngLatBounds()
     for (const f of fit) for (const c of f.geometry.coordinates) bounds.extend(c)
+    if (state === 'quiet') for (const f of routeFeatures('paused')) for (const c of f.geometry.coordinates) bounds.extend(c)
 
     // MapLibre forces position: relative on its container, so it gets an inner box and el keeps its own layout.
     const box = el.appendChild(document.createElement('div'))
@@ -143,7 +140,7 @@
         const cs = f.geometry.coordinates
         const cum = measure(cs)
         const km = routeKm(selected)
-        // Wind view (SPEC §6.8): the selected line redrawn stretch by stretch over its band colour.
+        // Wind view (SPEC §6.8): the selected line redrawn stretch by stretch over its own colour.
         // ponytail: no return offset where a road is ridden twice; add it when a fixture overlaps itself.
         if (el.dataset.wind) {
           const stretches = el.dataset.wind.split(',').map((s) => s.split(/[:-]/))
@@ -154,6 +151,10 @@
         map.addSource('start', { type: 'geojson', data: { type: 'Point', coordinates: cs[0] } })
         map.addLayer({ id: 'start', type: 'circle', source: 'start', paint: { 'circle-radius': 7, 'circle-color': el.dataset.wind ? '#1c1c1e' : f.properties.c, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } })
         if (el.dataset.scrub) {
+          const pin = document.createElement('div')
+          pin.className = 'rpin'
+          pin.textContent = el.dataset.pin
+          new ml.Marker({ element: pin, anchor: 'bottom', offset: [0, -15] }).setLngLat(pointAt(cs, cum, el.dataset.scrub / km)).addTo(map)
           map.addSource('scrub', { type: 'geojson', data: { type: 'Point', coordinates: pointAt(cs, cum, el.dataset.scrub / km) } })
           map.addLayer({ id: 'scrub', type: 'circle', source: 'scrub', paint: { 'circle-radius': 8, 'circle-color': '#fff', 'circle-stroke-color': '#1c1c1e', 'circle-stroke-width': 3 } })
         }
@@ -172,6 +173,6 @@
   window.RideOnMap = {
     mountAll: (root = document) => Promise.all([...root.querySelectorAll('[data-map]')].map(mount)),
     // Shared with the prototype's live map (live.js).
-    load, decode, measure, pointAt, cut, band, BAND, WIND, UNSCORED,
+    load, decode, measure, pointAt, cut, WIND, UNSCORED, GB,
   }
 })()

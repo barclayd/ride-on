@@ -1,6 +1,8 @@
 # app.ride-on.cc: handoff
 
-This is where the web app stood on 30 October 2026, written for whoever picks it up next.
+This is where the web app stood on 24 December 2026, written for whoever picks it up next. The
+design for the rest of v1 is finished. The next job is to build it, starting at
+[Next steps](#next-steps-in-order).
 
 Read it with:
 
@@ -11,9 +13,17 @@ Read it with:
 ## Where it stands
 
 1. **The spec** is in `SPEC.md` (#288). It was written from the design interview with Dan.
-2. **The design is done** in Claude Design, and a copy is in `design/`. The project is
-   [Ride On Web: app.ride-on.cc](https://claude.ai/design/p/2cc35dfa-ea01-4817-ab5c-66b01658558f).
-   Dan called the prototype "excellent".
+2. **The v1 design is done**, and a copy is in `design/`. The project is a Claude artifact:
+   [Ride On Web: app.ride-on.cc](https://claude.ai/artifact/Hbnu1Gv2sGsiuYxUUsZbci).
+   - `Prototype.dc.html` is the interactive version, with an 11-step guide.
+   - `Screens.dc.html` and `States.dc.html` are the static boards.
+   - Dan called the first prototype "excellent". On 24 December it gained what the extension and iOS
+     had added since:
+     - Satin gold scores
+     - temperature, rain and road panels in the detail
+     - Seasonal Scoring, limits by month, Comfortable Wind and Prefer Dry Roads
+     - every remaining state: missing forecasts, the first load, signed out and no elevation
+
 3. **The spike is built** in `app/` (#294). It's SPEC §14 step 5:
    - Remix 3.1 on Workers.
    - The BFF:
@@ -69,8 +79,8 @@ Read it with:
 
 ## Decisions since the spec
 
-Where the prototype and `SPEC.md` differ, the prototype wins. The spec gets updated as part of the
-design export (next steps, step 3).
+`SPEC.md` was brought in line with these on 24 December 2026. Where a word or a layout still differs,
+the prototype wins. Its scores and weather are made up, so the API always wins on numbers.
 
 ### Route identity colours replace the score bands
 
@@ -93,6 +103,7 @@ which colour is which ride.
   - The best pick card, each row and the glance card show a 3px rule in the route's colour beside
     the score (`.bar.rline`).
   - The detail's score ring also uses the route's colour.
+  - A gold score doesn't change the rule under it.
 - **Routes without a colour:**
   - Library routes that aren't shortlisted stay thin and neutral grey.
   - When paused, every route is neutral.
@@ -104,7 +115,31 @@ which colour is which ride.
   - The focus-dimming veil (SPEC §6.4). Dan asked for the reduced-opacity map to go.
   - The map key's band chip (SPEC §6.5). The prototype's only map control is the appearance
     toggle.
-- **Not updated yet:** `Screens.dc.html` still shows bands.
+
+### Satin gold from 90
+
+- **When:** the score rounds to 90 or more. It's the same rule as the extension (handoff v13).
+- **Where:** the number only, everywhere a score shows: the best pick, the rows, the detail ring, the
+  departure tiles, the day strip, the glance card and the swap sheet.
+- **Motion:** the light drifts on the best pick and the detail ring only. The rest hold still, and so
+  do those two under `prefers-reduced-motion: reduce`.
+- **Forced Colors** gets plain text.
+
+### v1 is UK only
+
+Dan, 24 December: "We can leave it to UK only for now". `maxBounds` in `map.ts` stays as it is. Routes
+in other countries still list and score, but the map can't show them. SPEC §3 has them in Later.
+
+### Elevation before GPX
+
+Dan, 24 December: "We should do Elevation first. I think the app in the repo offers some UI already". So
+the web draws the hills as the iPhone app does, and Download GPX comes last.
+
+### Left out on purpose
+
+- The extension's separate gust comfort slider. The gust limit covers it.
+- iOS's Crosswind Sensitivity.
+- Penalty points and the proposed score. Say what lowered a score, never by how many points.
 
 ### Other decisions
 
@@ -116,80 +151,271 @@ which colour is which ride.
   - There's no hard performance floor.
 - **The keyboard and power-user layer** is deferred to its own spec. Dan: "let's add that
   separately".
-- **The design stays in standalone claude.ai/design**, even though it closes on 14 December 2026.
-  It has to be exported before then.
+- **The design lives in a Claude artifact**, since standalone claude.ai/design closed on
+  14 December 2026. `design/` is the repo's copy.
 - **The production app is Remix 3.** Dan: "very happy for you to build the production version in
   remix 3".
 
 ## Next steps, in order
 
-### 1. Finish checking go-live
+Finish checking go-live whenever Dan has a browser open: Apple sign-in, Google sign-in, sign-out, and
+`/api/*` with the session. They need a real account. Merging to `main` deploys the app, so there's no
+separate deploy step.
 
-The secret and the deploy are done. These checks need a real account, so Dan has to do them in a
-browser:
+Then one PR each, in this order. Each one is useful on its own.
 
-- Apple sign-in, end to end.
-- Google sign-in, end to end.
-- Sign-out.
-- `/api/*` with the session.
+| PR | Branch | What it delivers |
+|---|---|---|
+| 1 | `docs/web-v1-design` | This document, the spec and the design source |
+| 2 | `feat/web-satin-gold` | Gold scores and the Best pick / Best available pill |
+| 3 | `feat/web-day-strip` | The seven-day strip |
+| 4 | `chore/core-package` | `packages/core`, shared with the extension |
+| 5 | `feat/route-elevation` | Heights along a route, from the API |
+| 6 | `feat/web-ride-detail` | The route detail |
+| 7 | `feat/web-preferences` | Preferences and Pause |
+| 8 | `feat/web-states` | The remaining states |
+| 9 | `feat/route-gpx` | Download GPX: the API endpoint and the button |
 
-Merging to `main` now deploys the app, so there's no separate deploy step.
-
-### 2. The v1 screens (SPEC §14 step 6)
-
-Build them one PR at a time, in this order:
-
-1. ~~The library on the map, in identity colours.~~ Done.
-2. ~~The shortlist and scores.~~ Done.
-3. The day strip.
-   - `board.ts` asks for recommendations with the `next` preset (today to today+4). The strip needs
-     seven days, so switch it to `days: {kind: 'range', start, end}` (SPEC §8).
-4. The detail.
-   - Removing a route from the shortlist lives here, so the panel has no remove control yet.
-5. Preferences and Pause.
-   - The settings button beside the search goes in with this screen.
-   - Sign-out moves into Preferences.
-   - Remove the `ponytail:` sign-out chip in `app/src/pages.tsx`.
-6. The remaining states, including the error states in SPEC §7.8.
-
-Port each piece from `design/`:
+Port the look from `design/`, never the scoring:
 
 | From | To |
 |---|---|
-| `up/ride-on.css` and `up/proto.css` | `app/public/app.css` and the tokens |
+| `up/ride-on.css` and `up/proto.css` | `app/public/app.css`, with new tokens in `design-system/tokens.css` |
 | `up/map/live.js` | layers in `app/src/client/map.ts` |
 | `up/glass.js` | a client entry that calls `watch()` |
-| `gen/proto-logic.js` | the panel's state and views |
+| `gen/proto-logic.js` | the panel's views and wording |
 | `data/fixtures.js` | the test fixtures |
 
-Also on the way:
+These parts of `proto-logic.js` are stand-ins for the API. Don't port them: `scoresFor`, `ROADS`,
+`RAIN`, `gustOf`, the usual-temperature curve, and the points it adds or takes off for wind, season and
+road surface.
 
-- `/api/client-errors` and Web Analytics (SPEC §11.3)
-- passkeys (SPEC §11.2)
+### PR 2: Satin gold on the live panel
 
-### 3. Export the design system before 14 December 2026
+- Add these to `design-system/tokens.css`. The last four rows are for PR 6, so they can wait.
 
-This is SPEC §13 step 2.
+  | Token | Light | Dark |
+  |---|---|---|
+  | `--gold-top` | `#9c6f00` | `#f0cb58` |
+  | `--gold-foot` | `#7f5900` | `#d8a72a` |
+  | `--gold-lit` | `#e2b03e` | `#fff3c4` |
+  | `--water-bg`, `--water-fg` | `#fbefe2`, `#8a4b17` | `rgb(255 159 64 / 0.18)`, `#ffc58a` |
+  | `--rain-bg`, `--rain-fg` | `#e3edf5`, `#2f5f8a` | `rgb(100 181 255 / 0.18)`, `#9ccfff` |
+  | `--road-water`, `--road-dry` | `#3f7f9a`, `#cfe0b0` | `#62abc9`, `#4d5f36` |
+  | `--usual` | `#d9e4e6` | `rgb(140 170 180 / 0.28)` |
 
-1. **Replace the seed in `design-system/`** with tokens taken from `ride-on.css`:
-   - drop the veil
-   - add `--route-1` to `--route-12`
-   - turn the bands into status words
-2. **Update `design-system/README.md`**, including its component table.
-3. **Move `glass.js` across**, with `watch()`.
-4. **Bring SPEC §6.2–6.5, §8 and §13 in line** with the decisions above.
+- Copy `.gold` and `.gold.live` from `ride-on.css`.
+- The pill's words come from `recommendation.kind`: `best_pick` or `best_available`.
 
-### 4. Later design work
+### PR 3: the day strip
 
-- The state board in identity colours.
-- The dark cycle map (SPEC §6.6).
-- A `Design System.dc.html` page.
+- **One request per selected day** fills both the strip and the list:
 
-### 5. SPEC §14 steps 3 and 4
+  ```json
+  { "routeIds": ["…"], "days": { "kind": "range", "start": "DAY", "end": "DAY" }, "previewDays": 7 }
+  ```
 
-- **Publish the `maps/style` web build** to maps.ride-on.cc. This is outward-facing, so confirm
-  with Dan first. Once it's live, the app stops copying SharedUI's style.
-- **Create `packages/core` (`@ride-on/core`)** and move the extension onto it.
+  - The strip comes from `days[]`: `quality`, `best`, `availability`, `availabilityReason`,
+    `selected`.
+  - The list comes from `rankings` and `unranked`.
+- **The first load has to find the best day first.** Ask for a range of today to today+6, take the
+  highest `quality` in `days[]` (the earliest wins a tie), then ask for that day. A seven-day response
+  ranks each route once, on its best day, so it can't stand in for one day's list.
+- `board.ts` sends `days: {kind: 'preset', preset: 'next'}` today. Replace it.
+- **Never merge or re-sort results.** The API puts rides within the limits first, so a lower score can
+  rank higher.
+- `scoreChange` compares like with like: its baseline belongs to one plan (days and window).
+- **Which days can't be selected:** `availability: none` and days with no feasible ride. Use the
+  extension's words from `extension/ui/format.ts`: Not yet, No fit, Passed, No data.
+- **A rain-out** shows an umbrella and a stub, and stays selectable. The API has no rain-out flag. The
+  suggestion is a day whose `best.standards.failures` includes the rain chance limit. Check it reads
+  right on real data.
+- The day goes in `?day=` (SPEC §4).
+- **One small map fix goes with this:** `camera()` in `map.ts` fits every library line, so a single
+  route abroad pulls the opening view out to all of Great Britain. Skip lines outside `gb`. If that
+  leaves none, rest on `gb`.
+
+### PR 4: `packages/core`
+
+SPEC §12.2 has the plan. The detail needs it, because the extension already has every hard part, with
+unit tests:
+
+- `rainPanel`, `roadsPanel`, `rainChip` and `roadHeadline`
+- `temperaturePanel` and `windPanel`
+- the formatters in `format.ts`, and the types in `lib/types.ts`
+
+They're pure TypeScript with no browser APIs. Things to get right:
+
+- There's no root `package.json` or lockfile yet, so CI installs and path filters change:
+  `web-ci.yml`, `web-deploy.yml` and `extension.yml` all need `packages/**`.
+- The extension's look and behaviour mustn't change. Check Chrome and Safari.
+- Where the extension's wording differs from the prototype's, use the extension's.
+
+### PR 5: heights along a route (API)
+
+The iPhone app already draws the hills, but it looks the heights up itself. Its own code says to move
+that behind the API once it needs caching (`ElevationService.swift`). The web needs that now.
+
+`GET /routes/:id/elevation` goes beside `/geometry` and `/surface` in `api/src/http/library.ts`:
+
+```json
+{ "routeId": "…", "version": 3, "elevation": { "heightsM": [12, 14, 15], "attribution": {} } }
+```
+
+- **What it returns:** 100 heights, evenly spaced by distance. The first is the start and the last is
+  the finish.
+- **Where they come from:** Open-Meteo's elevation API, sampled along the stored line. Port
+  the sampling from `RideBoardLoader.elevation(of:using:)`, but take 100 points. The app takes 101,
+  which costs a second request.
+- **It works for every route**, including the ones already saved and uploads with no heights in the
+  file. Nothing needs importing again, and there's no migration.
+- **Cache it for good.** The ground doesn't move. Put it in the `WEATHER_CACHE` KV under a hash of the
+  line, with no route ID, no owner and no expiry. `forecastCache` always sets an expiry, so it needs
+  its own `put`.
+- **When there's nothing to show:** `elevation` is null if the route has no stored line. If Open-Meteo
+  fails, answer 503 and cache nothing.
+- **Don't use these heights for `ascentM` or for scores.** 100 points miss the short climbs.
+- **Terms:** Open-Meteo's free service is for non-commercial use, under 10,000 calls a day. Gate it as
+  `GROUND_EVIDENCE_MODE` does. Open-Meteo and Copernicus both need a credit wherever it shows.
+- **Never log the coordinates.**
+- Then run `bun run contracts:generate`, and update `docs/api.md` and the API version. Merging deploys
+  the API, which the iPhone app and the extension use too.
+
+### PR 6: the route detail
+
+The order of the sections is in SPEC §7.2, and boards 2b to 2i show each one.
+
+- **Data:** `best`, plus up to three `alternatives`. Each has `rideHours`, `skyConditionShares`,
+  `windStretches`, `temperatureAlongRide`, `factors`, `drawbacks` and, for dry roads, `roadConditions`.
+- **Factors:** a null factor isn't shown. iOS has a sentence for each, in `factors()` in
+  `apple/Packages/Services/Sources/Services/RideBoardLoader.swift`.
+- **Surface water:**
+  - `roadConditions` is only there when Prefer Dry Roads is on. It isn't in the generated contract, so
+    use the extension's type.
+  - Show the section for `estimated` and `partial`. Unknown stretches stay blank, never dry.
+  - The Surface water chip shows only when all three are true: `scoringApplied`, the headline isn't
+    "Mostly dry", and no hour has a 40% chance of rain or more.
+  - Apple Weather's mark and legal link are required with it: `roadConditions.source.attribution`.
+- **Along the Route** copies the iPhone app's `RouteProfile`
+  (`apple/Packages/Features/Sources/SharedUI/RouteProfile.swift`), and sits after Departure as it does
+  there:
+  - The hills are the accent, with a dot and a label on the highest point. The top of the scale is the
+    next 100 m up, and never less than 100 m.
+  - The wind strip sits under them on the same distance axis.
+  - Moving along it writes "31 km · 39 m · Tailwind" above the chart and puts a pin on the map with the
+    distance and height. Moving along the line on the map does the same.
+  - The hint and the reading share one line, so the chart never moves.
+  - Ask for the heights when the detail opens, and hold the chart's place until they land. Save them
+    beside the route lines in `client/geometry-cache.ts`, under the same `routeId@version`.
+  - If there are none, show the wind on its own with the line on board 6j.
+  - Credit Open-Meteo and Copernicus in the footer and in Preferences → About.
+- **Leave out the Download GPX row** until PR 9.
+- **A route whose file has no heights** (`ascentM` is null):
+  - Leave the climb out of its facts, everywhere. Its hills can still show, from PR 5.
+  - With Climbing on No Preference, it's scored as usual.
+  - With Flatter or Hillier, the API returns it in `unranked` with the verdict `missing_elevation`. The
+    row says "Elevation unavailable" and the detail says why (board 6i).
+- **Remove from shortlist** lives here. The panel has no remove control until then.
+
+### PR 7: Preferences and Pause
+
+- **Saving:** `PATCH /users/me` with `expectedVersion`, debounced. Then dim the panel and ask for new
+  rankings. Don't send preferences with `POST /recommendations`: the API uses the saved profile.
+- **Where each control saves:**
+
+  | Control | Field |
+  |---|---|
+  | Seasonal Scoring | `preferences.temperature.seasonalTolerance`: `cooler-winters` or `none`. It covers sunshine too since API v0.52.0. |
+  | Prefer Dry Roads | `preferences.preferDryRoads` |
+  | Ideal Wind | `preferences.wind.preferTailwind`. Absent means Calm. |
+  | Headwind, Crosswind | `preferences.wind.comfortableHeadwindKph`, `comfortableCrosswindKph` |
+  | Never Colder Than | `minimumStandards.minimumTemperature`: fixed, or monthly with 12 values |
+  | Never Hotter Than | `minimumStandards.maximumTemperatureC` |
+  | Gust Limit | `minimumStandards.maximumGustKph` |
+  | Chance of Rain | `minimumStandards.maximumPrecipitationProbability`, as a fraction |
+
+- **Limits follow iOS:**
+  - `null` is None. Never fill in a limit for a rider who hasn't set one.
+  - The gust slider runs from 20 to 80, and 80 means None. Headwind and crosswind run from 5 to 40.
+  - Below −10° for colder, and above 40° for hotter, means None.
+  - Turning on Vary by Month starts every month at the current limit. Turning it off keeps this
+    month's.
+- **Recently Ridden:** the prototype says 28 days, the API's default. Keep a rider's own
+  `lookbackDays` if they have one, and show that number.
+- **Units:** the profile stores km or miles only. Keep °C/°F and km/h/mph on the device, as the
+  extension does.
+- **Pause:** `PUT` and `DELETE /users/me/pause`.
+- The settings button beside the search arrives with this PR. Sign-out moves in here, so remove the
+  `ponytail:` sign-out chip in `app/src/pages.tsx`.
+- Passkeys (SPEC §11.2) can be their own PR.
+
+### PR 8: the remaining states
+
+**The forecast states** are boards 4a to 4h. The panel's banner depends on `minimumStandardsStatus`:
+
+| Status | What it says |
+|---|---|
+| `none_meet` | "Each of these rides goes past one of your limits. Here are the best available options." |
+| `unknown` | "We couldn't confirm a ride within your limits because some forecasts are unavailable." |
+| `no_feasible_departure` | The "No ride fits your window" state |
+
+- **No ride fits your window** offers other times from `POST /recommendations/next-windows`:
+  - Label `best_next_days` "Best in the next 6 days". It covers tomorrow to today+6.
+  - Highlight `recommendedKind`, even if another window scores higher.
+  - The labels are in the extension's `windowName`, `windowWhen` and `windowBest`.
+- **Two more banners** use the same component and aren't drawn:
+  - `availabilityReason: provider_unavailable`: "{provider} has no forecast for these days.", with
+    **Change forecast provider**. It replaces the `unknown` banner.
+  - Every route outside the preferred distance: "None of your selected rides is within your preferred
+    distance range. These are the best options at other distances."
+
+**The first load** is boards 6a, 6b, 6e and 6f. It's for a browser with nothing saved. Everyone else
+should see their last results straight away (SPEC §7.7), but the app only saves the route lines so far.
+Save the last recommendations in this PR too, or every visit is a first load. "Couldn't refresh"
+(board 4d) needs them as well.
+
+1. While the routes load, the map rests on `gb` and the panel holds the places of the best pick and the
+   rows. The shapes hold still. The pill on the map says "Loading your routes…".
+2. When the library and the shortlist are in, the names, colours and lines are real, and the map flies
+   to them. The rows are in the rider's own order. The pill says "Checking the forecast…".
+3. When the scores land, the rows take the API's order.
+
+- Mark the panel `aria-busy` until step 3, and hide the shapes from screen readers. The pill is the
+  announcement.
+- **If the routes don't load** and nothing is saved, show board 6c or 6g. It also replaces the plain 502
+  page in `showMap`.
+- **If only the forecast fails**, keep step 2's rows with "Couldn't check the forecast", which `view.ts`
+  already says. Put board 4d's line above them without a time: "Forecast unavailable." and
+  **Try Again**.
+
+**Signed out** is boards 6d and 6h. It's the live sign-in card with one line changed: "You've been
+signed out. Sign in to pick up where you left off."
+
+- Show it when a session was refused, not on a first visit. There are two places, and both already send
+  the rider to `/sign-in?next=…`: `api()` in `client/library.ts`, and `showMap` in `worker.tsx`. Add
+  `expired=1` to both.
+- The live buttons stay as they are, with their logos and `data-rmx-document`.
+- `next` brings the rider back to the same route and day.
+
+### PR 9: Download GPX
+
+`GET /routes/:id/gpx`, for the owner. `get_route_file` in `api/src/agents/service.ts` already builds the
+file for agents, so share that code. Then add the row to the detail's actions.
+
+Also on the way: `/api/client-errors` and Web Analytics (SPEC §11.3).
+
+### After v1's screens
+
+- **The design system seed:** drop the veil and band tokens from `design-system/tokens.css` once
+  nothing uses them. The verdict icons in `app.css` still use `--band-fair` and
+  `--band-not-recommended`.
+- **Publish the `maps/style` web build** to maps.ride-on.cc. This is outward-facing, so confirm with
+  Dan first. Once it's live, the app stops copying SharedUI's style.
+- **The dark cycle map** (SPEC §6.6).
+- **The iPhone app:**
+  - It shows Open-Meteo's heights without crediting Open-Meteo or Copernicus. Add both to
+    `MapCreditsView.swift`.
+  - It can use PR 5's endpoint instead of looking the heights up itself.
 
 ## Gotchas from the spike
 

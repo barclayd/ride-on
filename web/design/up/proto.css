@@ -13,7 +13,7 @@
 .live .map { z-index: 0; }
 
 /* Panel and sheet views: push in from the right, pop back from the left. */
-.live .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:is(.live, .still) .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .live .panel-s { overflow-y: auto; scrollbar-width: none; }
 .live .panel-s.stale { opacity: 0.55; transition: opacity 0.2s; }
 .view.v-push { animation: v-push 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -22,20 +22,20 @@
 @keyframes v-pop { from { opacity: 0; transform: translateX(-40px); } }
 
 .live .sheet { transition: height 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.live .sheet.large { height: calc(100% - 64px); }
+:is(.live, .still) .sheet.large { height: calc(100% - 64px); }
 .live .sheet.gone { transform: translateY(110%); }
 .grab { flex: none; padding: 0 0 6px; cursor: grab; touch-action: none; }
 
-.tap, .live .switch, .live .day, .live .dtile, .live .act, .live .seg span, .live .pop-r { cursor: pointer; }
+.tap, .live .switch, .live .day, .live .dtile, .live .act, .live .seg :is(span, button), .live .stepper button, .live .pop-r { cursor: pointer; }
 .live .switch i { transition: left 0.2s; }
 .live .switch { transition: background 0.2s; }
-.live .range { touch-action: none; cursor: pointer; }
+.live .range, .live .dialw { touch-action: none; cursor: pointer; }
 .live .icon-btn { cursor: pointer; }
-.seg.auto span { flex: auto; padding: 0 12px; }
+.seg.auto :is(span, button) { flex: auto; padding: 0 12px; }
 /* Bands are gone (SPEC §6.2): day bars and factor bars are neutral; route colours are the only hues. */
-.live .dbar { background: var(--label-tertiary); }
-.live .day.sel .dbar { background: var(--label); }
-.live .ftrack span { background: var(--label-secondary); }
+:is(.live, .still) .dbar { background: var(--label-tertiary); }
+:is(.live, .still) .day.sel .dbar { background: var(--label); }
+:is(.live, .still) .ftrack span { background: var(--label-secondary); }
 .verdict.close i { color: var(--band-fair); }
 .verdict.low i { color: var(--band-notrec); }
 
@@ -43,6 +43,9 @@
 .search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: var(--label); padding: 0; }
 .search input::placeholder { color: var(--label-secondary); }
 .search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+
+/* Search gives way before the settings button does, whatever font the browser picks. */
+.search { min-width: 0; }
 
 /* Library rows: Add shows on hover; always on touch. */
 button.add { border: 0; background: none; font-family: inherit; padding: 6px 4px; cursor: pointer; }
@@ -70,12 +73,12 @@ button.add { border: 0; background: none; font-family: inherit; padding: 6px 4px
 .spin { display: inline-block; animation: spin 1s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
 
-.live .pop { left: 404px; top: 72px; z-index: 3; max-height: calc(100% - 96px); }
+:is(.live, .still) .pop { left: 404px; top: 72px; z-index: 3; max-height: calc(100% - 96px); }
 .pop-l { min-height: 0; overflow-y: auto; }
 .phone .pop { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: calc(100% - 64px); animation: sheet-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 
-.live.desk .daystrip { left: calc(404px + (100% - 404px) / 2); }
+:is(.live, .still).desk .daystrip { left: calc(404px + (100% - 404px) / 2); }
 .live .day.off { cursor: default; }
 
 /* The guide: the happy path, one step at a time. Not part of the design. */
@@ -89,12 +92,14 @@ button.add { border: 0; background: none; font-family: inherit; padding: 6px 4px
 .guide .g-a { display: flex; gap: 8px; align-items: center; }
 .guide button { height: 30px; border: 0; border-radius: 999px; padding: 0 14px; font: inherit; font-weight: 600; cursor: pointer; background: rgb(255 255 255 / 0.12); color: inherit; }
 .guide button.go { background: #30d158; color: #000; }
+.guide .g-s { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: rgb(245 244 239 / 0.8); }
+.guide select { height: 30px; border: 0; border-radius: 999px; padding: 0 10px; font: inherit; color: #f5f4ef; background: #3a3937; }
 .guide .seg { margin-left: auto; background: rgb(255 255 255 / 0.12); }
-.guide .seg span { height: 26px; color: rgb(245 244 239 / 0.75); }
-.guide .seg .on { background: #48484a; color: #fff; }
+.guide .seg button { height: 26px; padding: 0 10px; background: none; font-weight: 500; color: rgb(245 244 239 / 0.75); }
+.guide .seg button.on { background: #48484a; color: #fff; }
 @media (max-width: 500px) {
   .guide { top: 8px; left: 8px; right: 8px; bottom: auto; width: auto; padding: 8px 10px; gap: 6px; }
-  .guide .g-label, .guide .seg { display: none; }
+  .guide .g-label, .guide .seg, .guide .g-s { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
