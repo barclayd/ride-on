@@ -32,6 +32,7 @@ export const forecastsFor = (
     locationIndex: number,
   ) => number | null = defaultValue,
   required: readonly ForecastDescriptor[] = requiredWeather,
+  date = '2026-10-10',
 ): LocationForecastResult[] =>
   routes.flatMap((route) =>
     route.weatherLocations.map((location, index) => ({
@@ -59,7 +60,7 @@ export const forecastsFor = (
       series: required.map((descriptor: ForecastDescriptor) => ({
         descriptor,
         samples: Array.from({ length: 25 }, (_, h) => {
-          const valid = Date.parse('2026-10-10T00:00:00Z') + h * hour;
+          const valid = Date.parse(`${date}T00:00:00Z`) + h * hour;
           const quantity =
             descriptor.kind === 'scalar'
               ? descriptor.measure.quantity

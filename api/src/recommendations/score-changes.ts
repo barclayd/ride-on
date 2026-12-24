@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { climateSource } from '../climate/seasonal.ts';
 import type { Route } from '../routes/model.ts';
 import { selectionSchema } from '../routes/selection.ts';
-import { ALGORITHM_VERSION } from './engine.ts';
+import { ALGORITHM_VERSION, climateVersionsFor } from './engine.ts';
 import { fingerprint } from './fingerprint.ts';
 import type { RecommendationInput } from './input.ts';
 import { datesBetween, type planningDaysSchema } from './planning.ts';
@@ -265,11 +264,7 @@ export const rememberScoreChanges = async (
             score: Math.round(best.score),
             contextKey: `${basis}:${await fingerprint({
               algorithm: ALGORITHM_VERSION,
-              climateVersion:
-                input.preferences.temperature.seasonalTolerance ===
-                'cooler-winters'
-                  ? climateSource.version
-                  : null,
+              climateVersion: climateVersionsFor(input),
               route: {
                 sourceHash: route.sourceHash,
                 surface: input.preferences.preferDryRoads

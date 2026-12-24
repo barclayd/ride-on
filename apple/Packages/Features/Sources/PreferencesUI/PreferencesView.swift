@@ -185,7 +185,7 @@ public struct PreferencesView: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Seasonal Scoring")
-                        Text("Score cooler rides using local monthly averages, where available.")
+                        Text("Cooler or cloudier rides can score higher when conditions are typical for the area and time of year.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }

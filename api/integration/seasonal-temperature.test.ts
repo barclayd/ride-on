@@ -247,3 +247,59 @@ integration(
     assert.equal(h.requests.length, 0);
   },
 );
+
+integration(
+  'the saved seasonal switch adjusts overcast rides without new forecasts or a change to sunshine importance',
+  async (h) => {
+    h.use(
+      metOffice(({ request }) =>
+        HttpResponse.json(
+          hourlyForecast(request, {
+            values: () => ({ significantWeatherCode: 8 }),
+          }),
+        ),
+      ),
+    );
+    const route = await upload(h);
+    const user = await readUser(
+      await h.send('/users', {
+        body: JSON.stringify({ displayName: 'Rider' }),
+      }),
+    );
+    const patch = async (expectedVersion: number, preferences: object) =>
+      readUser(
+        await h.send('/users/me', {
+          method: 'PATCH',
+          body: JSON.stringify({ expectedVersion, settings: { preferences } }),
+        }),
+      );
+    const initial = await patch(user.version, {
+      weights: {
+        temperature: 0.15,
+        wind: 0.4,
+        dryness: 0.2,
+        sunshine: 0.25,
+        clearSkies: 0,
+      },
+    });
+    const best = async () =>
+      first((await recommendMetOffice(h, [route.id])).rankings).best;
+    const off = await best();
+    const calls = h.requests.length;
+    const enabled = await patch(initial.version, {
+      temperature: { seasonalTolerance: 'cooler-winters' },
+    });
+    const on = await best();
+    assert.ok(on.score > off.score);
+    assert.deepEqual(on.conditions, off.conditions);
+    assert.deepEqual(
+      enabled.settings.preferences.weights,
+      initial.settings.preferences.weights,
+    );
+    await patch(enabled.version, {
+      temperature: { seasonalTolerance: 'none' },
+    });
+    assert.equal((await best()).score, off.score);
+    assert.equal(h.requests.length, calls);
+  },
+);
