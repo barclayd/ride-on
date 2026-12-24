@@ -39,9 +39,8 @@ const status = http.get(`${bridgeOrigin}/connection/123456`, ({ request }) => {
 });
 const scenario = (name: string, run: (h: Harness) => Promise<void>) =>
   test(name, { timeout: 20_000 }, async () => {
-    const h = await createHarness();
+    const h = await createHarness({ STRAVA_ENABLED: 'true' });
     try {
-      await h.restart({ STRAVA_ENABLED: 'true' });
       h.use(configuration, exchange, status);
       await run(h);
     } finally {

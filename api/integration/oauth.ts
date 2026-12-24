@@ -73,7 +73,7 @@ export const createOAuthHarness = async () => {
       privateKey: await exportPKCS8(appleClient.privateKey),
     },
   };
-  const h = await createHarness(JSON.stringify(config));
+  const h = await createHarness({ AUTH_CONFIG_JSON: JSON.stringify(config) });
   const codes = new Map<string, Code>();
   const jwk = {
     ...(await exportJWK(signing.publicKey)),
