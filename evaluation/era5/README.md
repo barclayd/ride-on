@@ -72,3 +72,19 @@ then hourly radiation in the deterministic order in `reduce.py`. The static
 fields use 1991-01-02 00:00 UTC. Preserve the hash and check the station
 version and calibration before replacing a grid. Keep the raw chunks out
 of source control.
+
+## Publishing a reviewed grid
+
+`run_era5_tool export "$work"` verifies the input hashes and repeats the
+geographic checks. When both pass, it fits on all eligible stations and
+writes `api/src/climate/era5-sunshine.json` and `evaluation/era5/validation.json`.
+The former stores successive longitude runs at each latitude, starting at
+90°N with longitude zero at Greenwich. Each point stores twelve consecutive
+bytes from January to December in units of 0.004. Every point occupies
+sixteen base64 characters with no padding. The Worker reads only the
+corners it needs.
+
+Run `bun evaluation/era5/boundary.ts` to measure jumps at exposed station
+boundaries. See [the decision and limitations](../../docs/global-sunshine.md)
+before reviewing a new version. The API tests pin the grid and WMO files to
+the hashes in the validation report.
