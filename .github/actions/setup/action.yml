@@ -1,0 +1,19 @@
+name: Install dependencies
+description: Use the same Node and Bun versions for checks and releases
+inputs:
+  directory:
+    required: true
+    description: Package directory
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.0
+    - shell: bash
+      working-directory: ${{ inputs.directory }}
+      run: bun install --frozen-lockfile

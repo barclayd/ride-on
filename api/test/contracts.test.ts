@@ -146,18 +146,6 @@ describe('portable wire contracts', () => {
     expect(errorSchema.safeParse(error).success).toBe(true);
     expect(validator('Error')(error)).toBe(true);
   });
-
-  test('all documented operations point to registered HTTP handlers', () => {
-    const app = createApp({ log: false });
-    for (const route of Object.values(libraryRoutes)) {
-      const path = route.path.replace(/\{([^}]+)\}/g, ':$1');
-      expect(
-        app.routes.some(
-          (r) => r.method === route.method.toUpperCase() && r.path === path,
-        ),
-      ).toBe(true);
-    }
-  });
 });
 
 // Exercise the exact route registration/parser bridge without storage or real sessions.

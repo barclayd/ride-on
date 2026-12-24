@@ -120,9 +120,11 @@ serves a minimal Journeys page fixture. Screenshots land in `test-results/`.
 
 Chrome and Safari share the version from the `extension-v*` tags.
 
-`.github/workflows/extension.yml` runs on PRs and every merge to `main` that touches `extension/`:
-check, e2e, then the store zip (uploaded as the `extension-zip` artifact). On `main`, if extension
-source changed since the last `extension-v*` tag (tests and docs don't count), it tags the next
+On PRs, `ci.yml` checks the affected units and splits Chrome E2E across two runners.
+Shared extension changes build the Safari bundle on Linux. Native inputs, dependencies
+and build configuration also exercise Xcode. On `main`, `extension.yml` builds and checks
+both Chrome zips, uploading the `extension-zip` artifact. If source changed since the
+last `extension-v*` tag (tests and docs don't count), it tags the next
 patch version and publishes a GitHub Release with the zips. For a minor or major bump, raise
 `version` in `package.json`; the higher one wins.
 

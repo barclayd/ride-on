@@ -73,7 +73,7 @@ bun run check    # tsgo, Biome, bun test
 ```
 
 CI runs the same on PRs touching `maps/style/`, the app's `CycleMap/` resources or the workflow
-(`.github/workflows/maps-style.yml`).
+(`.github/workflows/ci.yml`).
 
 ## Links
 

@@ -1,0 +1,21 @@
+name: Build Safari
+description: Build the unsigned Safari extension for macOS and the iOS simulator
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+      with:
+        directory: extension
+    - shell: bash
+      working-directory: extension
+      run: |
+        # Homebrew builds from source on Intel. The release contains both architectures.
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
+          https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+        echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+        unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+        "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec safari/project.yml
+        for destination in 'generic/platform=macOS' 'generic/platform=iOS Simulator'; do
+          xcodebuild -project safari/RideOn.xcodeproj -scheme RideOn \
+            -destination "$destination" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+        done

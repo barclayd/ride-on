@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import data from '../src/climate/haduk-grid.json';
-import { monthlyClimateAt, seasonalNormal } from '../src/climate/seasonal.ts';
+import {
+  climateSource,
+  monthlyClimateAt,
+  seasonalNormal,
+} from '../src/climate/seasonal.ts';
 import {
   recommendRides,
   requiredWeatherFor,
@@ -29,12 +33,24 @@ const personal = {
 };
 
 test('bundled normals have complete months, unique cells and bounded geometry', () => {
+  expect(climateSource.version).toBe('haduk-grid-1.1.0.0-1991-2020-12km-tmax');
   expect(data.cells).toHaveLength(1707);
   expect(new Set(data.cells.map((c) => c.id)).size).toBe(1707);
   for (const cell of data.cells) {
+    expect(cell.minimumC).toHaveLength(12);
     expect(cell.maximumC).toHaveLength(12);
     expect(
-      cell.maximumC.every((v) => Number.isFinite(v) && v > -30 && v < 50),
+      cell.maximumC.every((v, i) => {
+        const min = cell.minimumC[i];
+        return (
+          Number.isFinite(v) &&
+          v > -30 &&
+          v < 50 &&
+          min !== undefined &&
+          Number.isFinite(min) &&
+          min <= v
+        );
+      }),
     ).toBe(true);
     expect(cell.ring[0]).toEqual(cell.ring.at(-1));
     expect(

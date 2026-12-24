@@ -1,0 +1,228 @@
+name: ci
+
+on:
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "web/design/**"
+      - "extension/store/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      plan: ${{ steps.changes.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            .github
+            api/integration
+      - run: node --test .github/ci/*.test.mjs
+      - id: changes
+        run: node .github/ci/plan.mjs
+      # Only a successful PR run from this repository counts. Deploys look
+      # up the name for the exact tree and never download PR files.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.changes.outputs.tree
+        with:
+          name: checked-${{ steps.changes.outputs.tree }}
+          path: checks.json
+          retention-days: 3
+          overwrite: true
+
+  worker:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with:
+          directory: api
+      - run: bun run types && bun run lint
+      - if: fromJSON(needs.changes.outputs.plan).contracts
+        run: bun run contracts:check
+      - if: fromJSON(needs.changes.outputs.plan).unit
+        run: bun run test:unit ${{ !fromJSON(needs.changes.outputs.plan).fullUnit && '--changed=HEAD^1' || '' }}
+      - if: fromJSON(needs.changes.outputs.plan).workerBuild
+        run: bun run build:check
+
+  integration:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).integration[0]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: Worker integration ${{ matrix.shard }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.plan).integration }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/actions/setup
+            api
+            evaluation
+      - uses: ./.github/actions/setup
+        with:
+          directory: api
+      - working-directory: api
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          mapfile -d '' suites < <(jq -j '.[] | ., "\u0000"' <<< "$FILES")
+          test "${#suites[@]}" -gt 0
+          node --test "${suites[@]}"
+
+  core:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).core
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          directory: packages/core
+      - run: bun run check
+        working-directory: packages/core
+
+  web:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).web
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: web/app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with:
+          directory: web/app
+      - run: bun run types && bun run lint
+      - if: fromJSON(needs.changes.outputs.plan).webUnit
+        run: bun run test ${{ !fromJSON(needs.changes.outputs.plan).webConfig && '--changed=HEAD^1' || '' }}
+      - if: fromJSON(needs.changes.outputs.plan).webBuild
+        run: bun run build:check
+
+  maps-style:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).maps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          directory: maps/style
+      - run: bun run check
+        working-directory: maps/style
+
+  landing:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).landing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: landing
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          directory: landing
+      - run: bun run check
+      - if: fromJSON(needs.changes.outputs.plan).landingBuild
+        run: |
+          bun run build
+          bunx playwright install --with-deps --only-shell chromium
+          bun run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: landing-e2e
+          path: landing/test-results
+          if-no-files-found: ignore
+
+  extension:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with:
+          directory: extension
+      - run: bunx biome check . && bunx tsc --noEmit
+      - if: fromJSON(needs.changes.outputs.plan).extensionUnit
+        run: bun run test:unit ${{ !fromJSON(needs.changes.outputs.plan).fullExtensionUnit && '--changed=HEAD^1' || '' }}
+      - if: fromJSON(needs.changes.outputs.plan).safariBundle
+        run: bun run build:safari
+      - if: fromJSON(needs.changes.outputs.plan).extensionConfig
+        run: STORE_BUILD=1 bun run zip
+
+  # The mock API uses a fixed port. Give each half its own runner and one worker.
+  chromium:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).e2e[0]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.plan).e2e }}
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          directory: extension
+      - run: bunx playwright install --with-deps --no-shell chromium
+      - if: matrix.shard == 'notification'
+        run: bun run test:e2e --grep 'notification browser view'
+      - if: matrix.shard != 'notification'
+        run: bun run test:e2e --fully-parallel --shard="${{ matrix.shard }}"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: extension-e2e-${{ strategy.job-index }}
+          path: extension/test-results
+          if-no-files-found: ignore
+
+  safari:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).safari
+    # Standard Intel runners avoid the arm64 queue. Retry on the other pool.
+    runs-on: ${{ github.run_attempt == 1 && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/safari

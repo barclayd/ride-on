@@ -224,6 +224,13 @@ integration(
     assert.equal(route.ascentM, null);
     assert.ok(route.warnings.includes('MISSING_ELEVATION'));
     await h.restart();
+    const geometry = await h.send(`/routes/${route.id}/geometry`);
+    assert.equal(geometry.status, 200);
+    assert.partialDeepStrictEqual(await geometry.json(), {
+      routeId: route.id,
+      version: 1,
+      geometry: { encoding: 'polyline6' },
+    });
     const listed = await h.send('/routes');
     assert.deepEqual(
       z
@@ -702,7 +709,12 @@ integration(
       ).status,
       401,
     );
+    const geometry = await h.send(`/routes/${route.id}/geometry`, {
+      token: BOB_TOKEN,
+    });
+    assert.equal(geometry.status, 404);
     const listed = await h.send('/routes', { token: BOB_TOKEN });
+    assert.equal(listed.status, 200);
     assert.equal(
       z.object({ routes: z.array(z.unknown()) }).parse(await listed.json())
         .routes.length,
