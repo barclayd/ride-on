@@ -12,6 +12,7 @@ import {
   provenanceSchema,
   resolvedLocationSchema,
 } from './evidence.ts';
+import { forecastTimeParser } from './forecast-time.ts';
 import { forecastDescriptorSchema, utcInstant } from './validation.ts';
 
 export type ForecastCache = Readonly<{
@@ -73,7 +74,7 @@ const forecastSnapshotSchema = z.object({
         z.object({
           validAt: utcInstant,
           value: z.number().nullable(),
-          time: z.union([
+          time: z.discriminatedUnion('kind', [
             z.object({ kind: z.literal('instant'), at: utcInstant }),
             z.object({
               kind: z.literal('period'),
@@ -105,30 +106,33 @@ const forecastSnapshotSchema = z.object({
     }),
   ),
 });
-const sampleBounds = (sample: ForecastSample) =>
-  sample.time.kind === 'period' &&
-  (sample.time.aggregation !== 'mean' ||
-    Date.parse(sample.time.range.end) - Date.parse(sample.time.range.start) >=
-      3_600_000)
-    ? ([
-        Date.parse(sample.time.range.start),
-        Date.parse(sample.time.range.end),
-      ] as const)
-    : ([
-        Date.parse(sample.validAt),
-        Date.parse(sample.validAt) + 3_600_000,
-      ] as const);
-const contiguous = (samples: readonly ForecastSample[]) =>
-  samples.length > 0 &&
-  samples.every((sample, index) => {
-    const previous = samples[index - 1];
-    return (
-      sample.value !== null &&
-      (!previous ||
-        (sampleBounds(sample)[0] >= sampleBounds(previous)[0] &&
-          sampleBounds(sample)[0] <= sampleBounds(previous)[1]))
-    );
-  });
+const sampleBounds = (
+  sample: ForecastSample,
+  at: number,
+  parse: typeof Date.parse,
+) => {
+  if (sample.time.kind === 'period') {
+    const start = parse(sample.time.range.start),
+      end = parse(sample.time.range.end);
+    if (sample.time.aggregation !== 'mean' || end - start >= 3_600_000)
+      return { start, end };
+  }
+  return { start: at, end: at + 3_600_000 };
+};
+const contiguous = (samples: readonly ForecastSample[]) => {
+  let previous: ReturnType<typeof sampleBounds> | undefined;
+  for (const sample of samples) {
+    if (sample.value === null) return false;
+    const bounds = sampleBounds(sample, Date.parse(sample.validAt), Date.parse);
+    if (
+      previous &&
+      !(bounds.start >= previous.start && bounds.start <= previous.end)
+    )
+      return false;
+    previous = bounds;
+  }
+  return samples.length > 0;
+};
 export const cachedForecastSchema = forecastSnapshotSchema.refine(
   (result) =>
     !result.issues.some((i) => i.code === 'missing-data') ||
@@ -152,6 +156,7 @@ export const cachedForecastSchema = forecastSnapshotSchema.refine(
 const forRequestedRange = (
   result: LocationForecastResult,
   request: ForecastRequest,
+  parse: typeof Date.parse,
 ): LocationForecastResult => {
   if (result.status === 'unavailable') return result;
   const first =
@@ -164,21 +169,15 @@ const forRequestedRange = (
       result.series.find(
         (s) => descriptorKey(s.descriptor) === descriptorKey(descriptor),
       )?.samples ?? [];
-    return (
-      Math.min(
-        Infinity,
-        ...samples.map((s) =>
-          Math.min(Date.parse(s.validAt), sampleBounds(s)[0]),
-        ),
-      ) <= first &&
-      Math.max(
-        -Infinity,
-        ...samples.map((s) =>
-          Math.max(Date.parse(s.validAt) + 3_600_000, sampleBounds(s)[1]),
-        ),
-      ) >=
-        last + 3_600_000
-    );
+    let firstAt = Infinity,
+      lastAt = -Infinity;
+    for (const sample of samples) {
+      const at = parse(sample.validAt);
+      const bounds = sampleBounds(sample, at, parse);
+      firstAt = Math.min(firstAt, at, bounds.start);
+      lastAt = Math.max(lastAt, at + 3_600_000, bounds.end);
+    }
+    return firstAt <= first && lastAt >= last + 3_600_000;
   });
   const issues = result.issues.filter(
     (i) => i.code !== 'outside-forecast-horizon',
@@ -330,11 +329,12 @@ export const withForecastCache = (
       }),
     );
     // The provider contract guarantees one result per location; preserve a failure if broken.
+    const parse = forecastTimeParser();
     return results.map((result, index) =>
       result
         ? options.forecastHorizonHours === undefined
           ? result
-          : forRequestedRange(result, originalRequest)
+          : forRequestedRange(result, originalRequest, parse)
         : {
             status: 'unavailable',
             requested: request.locations[index] as NonNullable<

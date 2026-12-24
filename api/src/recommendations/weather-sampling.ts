@@ -3,22 +3,21 @@ import type { ForecastSample } from '../weather/contracts.ts';
 const HOUR = 3_600_000;
 
 /** Compile timestamps once; all departure comparisons reuse these lookups. */
-export const compileSeries = (samples: readonly ForecastSample[]) => {
-  const indexed = samples.map((sample) => ({
-    validAt: Date.parse(sample.validAt),
-    value: sample.value,
-    period:
-      sample.time.kind === 'period' &&
-      (sample.time.aggregation !== 'mean' ||
-        Date.parse(sample.time.range.end) -
-          Date.parse(sample.time.range.start) >=
-          HOUR)
-        ? {
-            start: Date.parse(sample.time.range.start),
-            end: Date.parse(sample.time.range.end),
-          }
-        : null,
-  }));
+export const compileSeries = (
+  samples: readonly ForecastSample[],
+  parse = Date.parse,
+) => {
+  const indexed = samples.map((sample) => {
+    const validAt = parse(sample.validAt);
+    let period = null;
+    if (sample.time.kind === 'period') {
+      const start = parse(sample.time.range.start),
+        end = parse(sample.time.range.end);
+      if (sample.time.aggregation !== 'mean' || end - start >= HOUR)
+        period = { start, end };
+    }
+    return { validAt, value: sample.value, period };
+  });
   return (at: number): number | null => {
     let low = 0;
     let high = indexed.length;

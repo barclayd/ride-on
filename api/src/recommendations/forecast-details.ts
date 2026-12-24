@@ -12,24 +12,34 @@ export const forecastDetailsFor = (
   ride: { departureAt: string; finishAt: string },
   forecasts: ReadonlyMap<string, LocationForecastResult>,
   required: readonly ForecastDescriptor[],
+  parse = Date.parse,
 ) => {
-  const start = Date.parse(ride.departureAt);
-  const duration = Date.parse(ride.finishAt) - start;
+  const start = parse(ride.departureAt);
+  const duration = parse(ride.finishAt) - start;
   type Forecast = Exclude<LocationForecastResult, { status: 'unavailable' }>;
   const sites = new Map<
     string,
     { forecast: Forecast; visits: { start: number; end: number }[] }
   >();
+  const byForecast = new Map<
+    Forecast,
+    { forecast: Forecast; visits: { start: number; end: number }[] }
+  >();
   for (const leg of route.legs) {
     const forecast = forecasts.get(leg.weatherLocationId);
     if (!forecast || forecast.status === 'unavailable') continue;
-    const key = JSON.stringify([
-      forecast.provenance.source,
-      forecast.location.coordinate,
-      forecast.location.sourceLocationId,
-      forecast.provenance.retrievedAt,
-    ]);
-    const site = sites.get(key) ?? { forecast, visits: [] };
+    let site = byForecast.get(forecast);
+    if (!site) {
+      const key = JSON.stringify([
+        forecast.provenance.source,
+        forecast.location.coordinate,
+        forecast.location.sourceLocationId,
+        forecast.provenance.retrievedAt,
+      ]);
+      site = sites.get(key) ?? { forecast, visits: [] };
+      byForecast.set(forecast, site);
+      sites.set(key, site);
+    }
     const visit = {
       start: start + (duration * leg.fromM) / route.distanceM,
       end: start + (duration * leg.toM) / route.distanceM,
@@ -37,7 +47,6 @@ export const forecastDetailsFor = (
     const previous = site.visits.at(-1);
     if (previous?.end === visit.start) previous.end = visit.end;
     else site.visits.push(visit);
-    sites.set(key, site);
   }
   const requiredKeys = new Set(required.map(descriptorKey));
   return {
@@ -71,8 +80,8 @@ export const forecastDetailsFor = (
                           const periods = e.periods.filter((p) =>
                             visits.some(
                               (v) =>
-                                Date.parse(p.start) < v.end &&
-                                Date.parse(p.end) > v.start,
+                                parse(p.start) < v.end &&
+                                parse(p.end) > v.start,
                             ),
                           );
                           return periods.length ? [{ ...e, periods }] : [];
@@ -92,13 +101,9 @@ export const forecastDetailsFor = (
         temperatures: (temperature?.samples ?? [])
           .filter((sample, index, samples) => {
             if (sample.time.kind !== 'instant') return false;
-            const at = Date.parse(sample.validAt);
-            const before = Date.parse(
-              samples[index - 1]?.validAt ?? sample.validAt,
-            );
-            const after = Date.parse(
-              samples[index + 1]?.validAt ?? sample.validAt,
-            );
+            const at = parse(sample.validAt);
+            const before = parse(samples[index - 1]?.validAt ?? sample.validAt);
+            const after = parse(samples[index + 1]?.validAt ?? sample.validAt);
             return visits.some(
               (v) =>
                 (at >= v.start && at <= v.end) ||
@@ -107,31 +112,30 @@ export const forecastDetailsFor = (
             );
           })
           .map((sample) => ({ at: sample.validAt, celsius: sample.value })),
-        gusts: (gust?.samples ?? []).flatMap((sample) => {
-          if (
-            sample.time.kind !== 'period' ||
-            sample.time.aggregation !== 'maximum'
-          )
-            return [];
-          const period = sample.time.range;
-          if (
-            !visits.some(
-              (v) =>
-                Date.parse(period.start) < v.end &&
-                Date.parse(period.end) > v.start,
+        gusts: (gust?.samples ?? [])
+          .filter((sample) => {
+            if (
+              sample.time.kind !== 'period' ||
+              sample.time.aggregation !== 'maximum'
             )
-          )
-            return [];
-          return [
-            {
-              ...period,
-              maximumKph:
-                sample.value === null
-                  ? null
-                  : Math.round(sample.value * 360) / 100,
-            },
-          ];
-        }),
+              return false;
+            const start = parse(sample.time.range.start),
+              end = parse(sample.time.range.end);
+            return visits.some((v) => start < v.end && end > v.start);
+          })
+          .flatMap((sample) =>
+            sample.time.kind === 'period'
+              ? [
+                  {
+                    ...sample.time.range,
+                    maximumKph:
+                      sample.value === null
+                        ? null
+                        : Math.round(sample.value * 360) / 100,
+                  },
+                ]
+              : [],
+          ),
       };
     }),
   };

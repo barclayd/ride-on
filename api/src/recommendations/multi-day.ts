@@ -4,7 +4,7 @@ import type {
   ForecastDescriptor,
   LocationForecastResult,
 } from '../weather/contracts.ts';
-import { forecastIntervals, intersectIntervals } from '../weather/coverage.ts';
+import { intersectIntervals } from '../weather/coverage.ts';
 import { planDepartures } from './daylight.ts';
 import {
   ALGORITHM_VERSION,
@@ -12,6 +12,7 @@ import {
   standardsStatusFor,
 } from './engine.ts';
 import type { RecommendationInput } from './input.ts';
+import { createComparisonCache } from './prepared-weather.ts';
 import type { DailyResult, RouteResult } from './presentation.ts';
 
 export const mergeDays = (
@@ -106,6 +107,8 @@ export const daySummary = (
     | ReadonlyMap<string, readonly ForecastDescriptor[]>,
   nowMs: number,
   maxLocationDistanceM = 10_000,
+  cache = createComparisonCache(),
+  plans?: ReadonlyMap<Route, ReturnType<typeof planDepartures>>,
 ) => {
   const byId = new Map(
     forecasts.map((r) => [
@@ -113,22 +116,14 @@ export const daySummary = (
       r,
     ]),
   );
-  // Sunshine is an optional preference factor. Missing symbols retain
-  // explicit uncertainty in the assessment without erasing usable hours.
   const evidence = new Map(
     [...byId].map(([id, r]) => {
       const descriptors = 'get' in required ? required.get(id) : required;
-      const essential = descriptors?.filter(
-        (d) => !(d.kind === 'category' && d.quantity === 'sky-condition'),
-      );
-      const intervals: ReturnType<typeof forecastIntervals> = essential
-        ? forecastIntervals(r, essential)
-        : [];
-      return [id, intervals] as const;
+      return [id, descriptors ? cache.coverage(r, descriptors) : []] as const;
     }),
   );
   const windows = routes.map((route) => {
-    const plan = planDepartures(route, input, nowMs);
+    const plan = plans?.get(route) ?? planDepartures(route, input, nowMs);
     let intervals = plan.effectiveWindow ? [plan.effectiveWindow] : [];
     for (const location of route.weatherLocations)
       intervals = intersectIntervals(

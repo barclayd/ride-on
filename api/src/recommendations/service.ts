@@ -40,6 +40,7 @@ import { recommendRides, requiredWeatherFor } from './engine.ts';
 import { forecastRefreshSeconds } from './freshness.ts';
 import type { RecommendationInput } from './input.ts';
 import { daySummary, mergeDays } from './multi-day.ts';
+import { createComparisonCache } from './prepared-weather.ts';
 import { createScoreReplay } from './replay.ts';
 import {
   attachPreviousScores,
@@ -107,11 +108,17 @@ export const evaluateComparisons = async (
         ? refreshAfterSeconds
         : quality.maxAgeSeconds,
   });
-  const plans = inputs.flatMap((dayInput) =>
-    routes.map((route) => ({
-      route,
-      plan: planDepartures(route, dayInput, startedAt.getTime()),
-    })),
+  const cacheByDay = inputs.map(
+    (dayInput) =>
+      new Map(
+        routes.map((route) => [
+          route,
+          planDepartures(route, dayInput, startedAt.getTime()),
+        ]),
+      ),
+  );
+  const plans = cacheByDay.flatMap((day) =>
+    Array.from(day, ([route, plan]) => ({ route, plan })),
   );
   const pinnedRoute = routes.find((route) => route.id === pinned?.routeId);
   if (pinned && pinnedRoute)
@@ -467,7 +474,8 @@ export const evaluateComparisons = async (
     return earliest;
   };
   const refreshAt = withSupplementExpiry(forecastRefreshAt);
-  const comparisons = inputs.map((requested) => {
+  const comparisonCache = createComparisonCache();
+  const comparisons = inputs.map((requested, index) => {
     const dayInput = { ...requested, ...settings };
     const dayTtl = forecastRefreshSeconds(
       [dayInput.date],
@@ -512,6 +520,8 @@ export const evaluateComparisons = async (
         roads,
         temperatureHistory,
         appleTemperature,
+        comparisonCache,
+        cacheByDay[index],
       );
       return {
         input: regionalInput,
@@ -555,6 +565,8 @@ export const evaluateComparisons = async (
         requiredByLocation,
         startedAt.getTime(),
         quality.maxLocationDistanceM,
+        comparisonCache,
+        cacheByDay[index],
       ),
     };
   });
@@ -655,6 +667,7 @@ export const evaluateComparisons = async (
             roads,
             temperatureHistory,
             temperatureForDate(monthly, [pinnedRoute], pinned.input.date),
+            comparisonCache,
           )
         : null,
     history: {
