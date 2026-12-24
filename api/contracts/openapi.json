@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ride On API",
-    "version": "0.54.0",
+    "version": "0.55.0",
     "description": "Library, shortlist and profile contracts. See coverage.json and docs/protocol.md for the remaining API surface."
   },
   "servers": [
@@ -1413,6 +1413,61 @@
           "routeId",
           "version",
           "geometry"
+        ]
+      },
+      "RouteElevation": {
+        "type": "object",
+        "properties": {
+          "routeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "elevation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "heightsM": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "Metres above sea level at 100 points evenly spaced by distance, from the start to the finish. For drawing a profile, not for measuring ascent."
+              },
+              "attribution": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "licence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "url",
+                  "licence"
+                ]
+              }
+            },
+            "required": [
+              "heightsM",
+              "attribution"
+            ]
+          }
+        },
+        "required": [
+          "routeId",
+          "version",
+          "elevation"
         ]
       }
     },
@@ -4412,6 +4467,139 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RouteGeometry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/routes/{id}/elevation": {
+      "get": {
+        "operationId": "getRouteElevation",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteElevation"
                 }
               }
             }

@@ -98,6 +98,13 @@ Read it with:
     - Any change to `packages/core/src` releases the extension and deploys the web app when it merges.
     - CI's Bun is 1.4.0. If you change the lockfile with a newer one, check that
       `bunx bun@1.4.0 install --frozen-lockfile` still accepts it.
+13. **Heights along a route are in the API** (PR 5, v0.55.0): `GET /routes/:id/elevation`.
+    - The web reaches it at `/api/routes/:id/elevation`. PR 6 draws it.
+    - `elevation` is null when the route has no stored line. A 503 means Open-Meteo failed, and
+      asking again can work.
+    - `attribution` has the credit to show in the detail's footer and in About.
+    - `ELEVATION_MODE` in `api/wrangler.jsonc` turns it on.
+    - The iPhone app still looks the heights up itself.
 
 ## Decisions since the spec
 
@@ -286,9 +293,9 @@ that behind the API once it needs caching (`ElevationService.swift`). The web ne
 
 - **What it returns:** 100 heights, evenly spaced by distance. The first is the start and the last is
   the finish.
-- **Where they come from:** Open-Meteo's elevation API, sampled along the stored line. Port
-  the sampling from `RideBoardLoader.elevation(of:using:)`, but take 100 points. The app takes 101,
-  which costs a second request.
+- **Where they come from:** Open-Meteo's elevation API, sampled along the stored line. The app takes
+  101 points, which costs a second request, and uses the nearest stored one. Stored lines drop the
+  points on straight roads, so the API measures between them instead.
 - **It works for every route**, including the ones already saved and uploads with no heights in the
   file. Nothing needs importing again, and there's no migration.
 - **Cache it for good.** The ground doesn't move. Put it in the `WEATHER_CACHE` KV under a hash of the
