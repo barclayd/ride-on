@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { temperatureForDate } from '../climate/apple-temperature.ts';
 import { AppError } from '../errors.ts';
 import { hourFloor } from '../ground/contracts.ts';
 import { prepareHistory } from '../rides/overlap.ts';
@@ -7,6 +8,7 @@ import { prepareRoads } from '../roads/assessment.ts';
 import type { Route } from '../routes/model.ts';
 import { routeOutline } from '../routes/outline.ts';
 import type { Env } from '../types.ts';
+import { appleWeatherAttribution } from '../weather/apple-attribution.ts';
 import {
   FORECAST_RETENTION_SECONDS,
   type ForecastCache,
@@ -32,7 +34,7 @@ import {
 } from '../weather/providers.ts';
 import { getForecastForPolicy, rateLimited } from '../weather/source-policy.ts';
 import { taiwanRoutes } from '../weather/taiwan-region.ts';
-import { loadTemperatureHistory } from '../weather/temperature-history.ts';
+import { loadSeasonalTemperature } from '../weather/temperature-history.ts';
 import { planDepartures } from './daylight.ts';
 import { recommendRides, requiredWeatherFor } from './engine.ts';
 import { forecastRefreshSeconds } from './freshness.ts';
@@ -413,9 +415,9 @@ export const evaluateComparisons = async (
           route.weatherLocations.some((l) => available.has(l.id)),
         )
       : [];
-  const [temperatureHistory, roads] = await Promise.all([
+  const [temperatureData, roads] = await Promise.all([
     adaptiveRoutes.length
-      ? loadTemperatureHistory(adaptiveRoutes, {
+      ? loadSeasonalTemperature(adaptiveRoutes, {
           config: env.APPLE_WEATHER_CONFIG_JSON,
           timeZone: input.timeZone,
           cache,
@@ -449,6 +451,7 @@ export const evaluateComparisons = async (
         )
       : undefined,
   ]);
+  const { temperatureHistory, monthly } = temperatureData ?? {};
   // Never outlive the shortest-lived input, including a local day rollover.
   const withSupplementExpiry = (expiry: string | null) => {
     if (!expiry) return null;
@@ -457,6 +460,10 @@ export const evaluateComparisons = async (
     for (const value of Object.values(temperatureHistory ?? {}))
       if (value.status === 'complete' && value.refreshAt < earliest)
         earliest = value.refreshAt;
+    for (const cell of monthly?.values() ?? []) {
+      const until = new Date(cell.expiresAt).toISOString();
+      if (until < earliest) earliest = until;
+    }
     return earliest;
   };
   const refreshAt = withSupplementExpiry(forecastRefreshAt);
@@ -487,6 +494,11 @@ export const evaluateComparisons = async (
     );
     const regional = forecasts.map((forecast) => {
       const regionalInput = { ...requested, ...forecast.settings };
+      const appleTemperature = temperatureForDate(
+        monthly,
+        forecast.routes,
+        regionalInput.date,
+      );
       const result = recommendRides(
         forecast.routes,
         regionalInput,
@@ -499,6 +511,7 @@ export const evaluateComparisons = async (
         outlines,
         roads,
         temperatureHistory,
+        appleTemperature,
       );
       return {
         input: regionalInput,
@@ -515,6 +528,7 @@ export const evaluateComparisons = async (
                 result,
                 roads,
                 temperatureHistory,
+                appleTemperature,
               ),
             }
           : {}),
@@ -568,6 +582,12 @@ export const evaluateComparisons = async (
   const pinnedForecast = forecasts.find((forecast) =>
     forecast.routes.some((route) => route.id === pinned?.routeId),
   );
+  const provenance = summarizeProvenance(results);
+  if (
+    monthly?.size &&
+    !provenance.attribution.some((a) => a.url === appleWeatherAttribution.url)
+  )
+    provenance.attribution.push(appleWeatherAttribution);
   const commonForecast = forecasts[0]?.settings.forecast ?? input.forecast;
   return {
     ...(includeReplay
@@ -634,6 +654,7 @@ export const evaluateComparisons = async (
             outlines,
             roads,
             temperatureHistory,
+            temperatureForDate(monthly, [pinnedRoute], pinned.input.date),
           )
         : null,
     history: {
@@ -645,7 +666,7 @@ export const evaluateComparisons = async (
       affectedRideIds: history.affectedRideIds,
     },
     weather: {
-      ...summarizeProvenance(results),
+      ...provenance,
       snapshotPolicy: 'provider-horizon',
       requestedPolicy: input.weather,
       requestedProviderId,

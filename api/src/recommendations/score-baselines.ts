@@ -113,7 +113,10 @@ export const attachPreviousScores = async (
             candidate: best,
             key: await fingerprint({
               algorithm: ALGORITHM_VERSION,
-              climateVersion: climateVersionsFor(input),
+              climateVersion: climateVersionsFor(
+                input,
+                best.temperatureAssessment.seasonal,
+              ),
               route: routeHashes.get(ranked.routeId),
               routeId: ranked.routeId,
               viewedOn: Temporal.Instant.from(now.toISOString())

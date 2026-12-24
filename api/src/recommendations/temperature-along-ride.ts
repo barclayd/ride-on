@@ -1,5 +1,10 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { climateCellAt, displayClimateSource } from '../climate/seasonal.ts';
+import {
+  type AppleTemperature,
+  appleTemperatureAt,
+  displayTemperatureSource,
+} from '../climate/apple-temperature.ts';
+import { climateCellAt } from '../climate/seasonal.ts';
 import type { Route } from '../routes/model.ts';
 import type {
   ForecastDescriptor,
@@ -79,16 +84,25 @@ export const compileDisplayWeather = (
 type DisplayWeather = ReturnType<typeof compileDisplayWeather>;
 
 /** Raw calendar-month values, unlike the mid-month interpolation used by scoring. */
-export const usualClimateFor = (route: Route, date: string) => {
+export const usualClimateFor = (
+  route: Route,
+  date: string,
+  apple?: AppleTemperature,
+) => {
   const month = Temporal.PlainDate.from(date).month;
   let covered = 0;
   let high = 0;
   let low = 0;
+  let hasUk = false;
+  let hasApple = false;
   for (const leg of route.legs) {
     const cell = climateCellAt(leg.coordinate);
-    const maximum = cell?.maximumC[month - 1];
-    const minimum = cell?.minimumC[month - 1];
+    const other = cell ? undefined : appleTemperatureAt(apple, leg.coordinate);
+    const maximum = cell?.maximumC[month - 1] ?? other?.averageHighC;
+    const minimum = cell?.minimumC[month - 1] ?? other?.averageLowC;
     if (maximum === undefined || minimum === undefined) continue;
+    hasUk ||= !!cell;
+    hasApple ||= !!other;
     const distance = leg.toM - leg.fromM;
     covered += distance;
     high += maximum * distance;
@@ -103,7 +117,7 @@ export const usualClimateFor = (route: Route, date: string) => {
         bandHalfWidthC: 2.5,
         method: 'monthly-diurnal-estimate' as const,
         coveredDistanceFraction: Math.min(1, covered / route.distanceM),
-        source: displayClimateSource,
+        source: displayTemperatureSource(hasUk, hasApple),
       };
 };
 type UsualClimate = ReturnType<typeof usualClimateFor>;

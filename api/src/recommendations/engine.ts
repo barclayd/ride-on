@@ -1,5 +1,9 @@
 import {
-  climateSource,
+  type AppleTemperature,
+  appleTemperatureAt,
+  temperatureSource,
+} from '../climate/apple-temperature.ts';
+import {
   compileSeasonalNormal,
   monthlyClimateAt,
 } from '../climate/seasonal.ts';
@@ -62,12 +66,16 @@ import { windAssistanceBenefit, windExposure } from './wind-comfort.ts';
 import { meanWindFrom } from './wind-direction.ts';
 import { windStretchesFor } from './wind-stretches.ts';
 
-export const ALGORITHM_VERSION = 'comfort-v0.22';
+export const ALGORITHM_VERSION = 'comfort-v0.23';
 // Both baseline stores must rebase when an active climate reference changes.
-export const climateVersionsFor = ({ preferences }: RecommendationInput) =>
+export const climateVersionsFor = (
+  { preferences }: RecommendationInput,
+  seasonal: Assessed['temperatureAssessment']['seasonal'],
+) =>
   preferences.temperature.seasonalTolerance === 'cooler-winters'
     ? {
-        temperature: climateSource.version,
+        temperature: seasonal.source?.version ?? null,
+        coverage: seasonal.coveredDistanceFraction,
         sunshine:
           preferences.weights.sunshine > 0 ? sunshineClimateVersion : null,
       }
@@ -276,6 +284,7 @@ const seasonalForRoute = (
   route: Route,
   preferences: RecommendationInput['preferences'],
   normalForDate: ReturnType<typeof compileSeasonalNormal>,
+  apple?: AppleTemperature,
 ) => {
   if (preferences.temperature.seasonalTolerance === 'none') return null;
   const byLeg = new Map<
@@ -287,14 +296,23 @@ const seasonalForRoute = (
   >();
   let coveredM = 0;
   let weightedSunshine = 0;
+  let hasUk = false;
+  let hasApple = false;
   for (const leg of route.legs) {
     const monthly = monthlyClimateAt(leg.coordinate);
+    const other = monthly
+      ? undefined
+      : appleTemperatureAt(apple, leg.coordinate);
+    hasUk ||= !!monthly;
+    hasApple ||= !!other;
     const normalSunshine =
       preferences.weights.sunshine > 0
         ? normalSunshineAt(leg.coordinate, normalForDate)
         : null;
     byLeg.set(leg, {
-      normalMaximumC: monthly ? normalForDate(monthly) : null,
+      normalMaximumC: monthly
+        ? normalForDate(monthly)
+        : (other?.normalMaximumC ?? null),
       normalSunshine,
     });
     if (normalSunshine !== null) {
@@ -304,6 +322,8 @@ const seasonalForRoute = (
   }
   return {
     byLeg,
+    temperatureSource:
+      hasUk || hasApple ? temperatureSource(hasUk, hasApple) : null,
     sunshine: {
       source: sunshineClimateVersion,
       coveredDistanceFraction: clamp(coveredM / route.distanceM),
@@ -896,10 +916,7 @@ const assessCandidate = (
               ),
             }
           : null,
-        source:
-          preferences.temperature.seasonalTolerance === 'none'
-            ? null
-            : climateSource,
+        source: seasonalNormals?.temperatureSource ?? null,
       },
     },
     factors: {
@@ -982,6 +999,7 @@ export const recommendRides = (
   outlines?: ReadonlyMap<string, RouteOutline | null>,
   roads?: RoadLookup,
   temperatureHistory?: AdaptiveByRoute,
+  appleTemperature?: AppleTemperature,
 ) => {
   const forecasts = new Map(
     results.map((result) => [
@@ -1047,6 +1065,7 @@ export const recommendRides = (
       route,
       input.preferences,
       normalForDate,
+      appleTemperature,
     );
     const adaptation =
       input.preferences.temperature.seasonalTolerance === 'cooler-winters' &&
@@ -1056,7 +1075,7 @@ export const recommendRides = (
             reason: 'missing-history' as const,
           })
         : undefined;
-    const usualClimate = usualClimateFor(route, input.date);
+    const usualClimate = usualClimateFor(route, input.date, appleTemperature);
     const candidates = plan.departures.map((departure) =>
       assessCandidate(
         route,
