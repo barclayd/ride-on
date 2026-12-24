@@ -136,7 +136,7 @@ const contiguous = (samples: readonly ForecastSample[]) => {
   return samples.length > 0;
 };
 type Snapshot = z.infer<typeof forecastSnapshotSchema>;
-const continuousEssentials = (result: Snapshot) =>
+const continuousEssentials = (result: Pick<Fresh[0], 'series' | 'issues'>) =>
   !result.issues.some((i) => i.code === 'missing-data') ||
   (result.series.some(
     (s) =>
@@ -179,13 +179,13 @@ const alignedSchema = forecastSnapshotSchema
     s.series.every((field) => field.values.length === s.times.length),
   );
 
-const compactSnapshot = (snapshot: Snapshot) => {
+const compactSnapshot = (snapshot: Fresh[0]) => {
   const first = snapshot.series[0];
-  if (!first?.samples.length) return snapshot;
+  if (!first?.samples.length) return;
   const times = first.samples.map((sample) => sample.validAt);
   const series = [];
   for (const { samples, ...metadata } of snapshot.series) {
-    if (samples.length !== times.length) return snapshot;
+    if (samples.length !== times.length) return;
     const last = samples.at(-1)?.time;
     const period =
       last?.kind === 'period'
@@ -193,21 +193,31 @@ const compactSnapshot = (snapshot: Snapshot) => {
         : null;
     const values = [];
     for (const [i, { validAt, time, value }] of samples.entries()) {
-      if (validAt !== times[i]) return snapshot;
+      if (validAt !== times[i]) return;
       if (time.kind === 'instant') {
-        if (period || time.at !== validAt) return snapshot;
+        if (period || time.at !== validAt) return;
       } else if (
+        time.kind !== 'period' ||
         !period ||
         time.aggregation !== period.aggregation ||
         time.range.start !== validAt ||
         time.range.end !== (times[i + 1] ?? period.end)
       )
-        return snapshot;
+        return;
       values.push(value);
     }
     series.push({ ...metadata, period, values });
   }
   return { ...snapshot, format: 'aligned-v1', times, series };
+};
+
+// Validate each distinct timestamp only once on a cache miss. Packing
+// checks that omitted timestamps and statistics are exactly reconstructible.
+const snapshotForCache = (result: Fresh[0]) => {
+  const compact = compactSnapshot(result);
+  if (!compact) return cachedForecastSchema.safeParse(result).data;
+  const parsed = alignedSchema.safeParse(compact);
+  if (parsed.success && continuousEssentials(result)) return parsed.data;
 };
 
 const readSnapshot = (value: unknown): Snapshot | undefined => {
@@ -394,12 +404,13 @@ export const withForecastCache = (
       results.map(async (result, index) => {
         const key = keys[index];
         if (!result || found[index] || !key) return;
-        const snapshot = cachedForecastSchema.safeParse(result);
-        if (!snapshot.success) return;
+        if (result.status === 'unavailable') return;
         try {
+          const snapshot = snapshotForCache(result);
+          if (!snapshot) return;
           await cache.put(
             key,
-            JSON.stringify(compactSnapshot(snapshot.data)),
+            JSON.stringify(snapshot),
             Math.max(ttl, options.retentionSeconds ?? ttl),
           );
         } catch {

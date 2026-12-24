@@ -7,24 +7,34 @@ export const meanWindFrom = (
     windFromDegrees: number;
   }[],
 ): number | null => {
-  const distance = rows.reduce((sum, r) => sum + r.distanceM, 0);
-  if (
-    !distance ||
-    rows.reduce((sum, r) => sum + r.windSpeedKph * r.distanceM, 0) / distance <
-      3
-  )
-    return null;
-  let north = 0;
-  let east = 0;
-  let directedDistance = 0;
+  let distance = 0,
+    speed = 0,
+    north = 0,
+    east = 0,
+    directedDistance = 0;
+  let direction: number | undefined;
+  let cos = 0,
+    sin = 0;
   for (const row of rows) {
+    distance += row.distanceM;
+    speed += row.windSpeedKph * row.distanceM;
     if (row.windSpeedKph < 3) continue;
-    const radians = (row.windFromDegrees * Math.PI) / 180;
-    north += Math.cos(radians) * row.distanceM;
-    east += Math.sin(radians) * row.distanceM;
+    if (direction !== row.windFromDegrees) {
+      direction = row.windFromDegrees;
+      const radians = (direction * Math.PI) / 180;
+      cos = Math.cos(radians);
+      sin = Math.sin(radians);
+    }
+    north += cos * row.distanceM;
+    east += sin * row.distanceM;
     directedDistance += row.distanceM;
   }
-  if (!directedDistance || Math.hypot(north, east) / directedDistance < 0.3)
+  if (
+    !distance ||
+    speed / distance < 3 ||
+    !directedDistance ||
+    Math.hypot(north, east) / directedDistance < 0.3
+  )
     return null;
   return (
     Math.round(((Math.atan2(east, north) * 180) / Math.PI + 360) % 360) % 360

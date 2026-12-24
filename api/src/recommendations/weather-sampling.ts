@@ -1,4 +1,5 @@
 import type { ForecastSample } from '../weather/contracts.ts';
+import { compileTimeIndex } from '../weather/forecast-time.ts';
 
 const HOUR = 3_600_000;
 
@@ -18,14 +19,9 @@ export const compileSeries = (
     }
     return { validAt, value: sample.value, period };
   });
+  const indexAt = compileTimeIndex(indexed.map((point) => point.validAt));
   return (at: number): number | null => {
-    let low = 0;
-    let high = indexed.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if ((indexed[mid]?.validAt ?? Infinity) < at) low = mid + 1;
-      else high = mid;
-    }
+    const low = indexAt(at);
     let nearest: (typeof indexed)[number] | undefined;
     for (
       let index = Math.max(0, low - 1);

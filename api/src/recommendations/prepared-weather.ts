@@ -1,6 +1,7 @@
 import type {
   ForecastDescriptor,
   LocationForecastResult,
+  WeatherMeasure,
 } from '../weather/contracts.ts';
 import { forecastIntervals } from '../weather/coverage.ts';
 import {
@@ -9,6 +10,7 @@ import {
 } from '../weather/descriptors.ts';
 import { evidenceLocations } from '../weather/evidence.ts';
 import { forecastTimeParser } from '../weather/forecast-time.ts';
+import { createDetailWindow } from './forecast-details.ts';
 import {
   compileDisplayWeather,
   createLocalHourLookup,
@@ -26,15 +28,31 @@ const compileWeather = (
       : result.series.map((s) => [descriptorKey(s.descriptor), s.samples]),
   );
   const display = compileDisplayWeather(result, required, parse);
+  const compile = (descriptor: ForecastDescriptor | undefined) =>
+    compileSeries(
+      descriptor ? (samples.get(descriptorKey(descriptor)) ?? []) : [],
+      parse,
+    );
+  const scalar = (quantity: WeatherMeasure['quantity']) =>
+    required.find(
+      (d) => d.kind === 'scalar' && d.measure.quantity === quantity,
+    );
   return {
     display,
     components: evidenceLocations(result, required),
     temperature: display.air,
-    // Air is interpolated separately. Keep the remaining required fields in
-    // their provider-specific order, including optional cloud and sky data.
-    values: [...required.slice(1), precipitationTypeDescriptor].map((d) =>
-      compileSeries(samples.get(descriptorKey(d)) ?? [], parse),
+    speed: compile(scalar('wind-speed')),
+    direction: compile(scalar('wind-from-direction')),
+    gust: compile(scalar('wind-gust')),
+    rate: compile(scalar('precipitation-rate')),
+    probability: compile(required.find((d) => d.kind === 'probability')),
+    cloud: compile(scalar('total-cloud-cover')),
+    sky: compile(
+      required.find(
+        (d) => d.kind === 'category' && d.quantity === 'sky-condition',
+      ),
     ),
+    precipitationType: compile(precipitationTypeDescriptor),
   };
 };
 export type PreparedWeather = ReturnType<typeof compileWeather>;
@@ -58,6 +76,7 @@ export const createComparisonCache = () => {
   return {
     parse,
     localHour: createLocalHourLookup(),
+    detailWindow: createDetailWindow(parse),
     prepare(required: readonly ForecastDescriptor[]) {
       const key = JSON.stringify(required.map(descriptorKey));
       return (result: LocationForecastResult) => {

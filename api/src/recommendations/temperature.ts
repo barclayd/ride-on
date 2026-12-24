@@ -1,4 +1,5 @@
 import type { ForecastSample } from '../weather/contracts.ts';
+import { compileTimeIndex } from '../weather/forecast-time.ts';
 
 const HOUR = 3_600_000;
 
@@ -12,18 +13,9 @@ export const compileTemperature = (
     at: parse(sample.validAt),
     value: sample.time.kind === 'instant' ? sample.value : null,
   }));
-  const indexAt = (at: number) => {
-    let low = 0;
-    let high = points.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if ((points[mid]?.at ?? Infinity) < at) low = mid + 1;
-      else high = mid;
-    }
-    return low;
-  };
-  const valueAt = (at: number): number | null => {
-    const index = indexAt(at);
+  const sampleTimes = points.map((point) => point.at);
+  const indexAt = compileTimeIndex(sampleTimes);
+  const valueAt = (at: number, index = indexAt(at)): number | null => {
     const right = points[index];
     if (right?.at === at) return right.value;
     const left = points[index - 1];
@@ -40,23 +32,26 @@ export const compileTemperature = (
     );
   };
   const range = (start: number, end: number) => {
-    const initial = valueAt(start);
+    if (!(end >= start)) return null;
+    const first = indexAt(start);
+    const initial = valueAt(start, first);
     if (initial === null) return null;
     let minimum = { at: start, value: initial },
-      maximum = minimum,
-      last = start;
-    // Extrema can only occur at the boundaries or at interior knots. An
-    // exact endpoint either side of a long gap still needs a midpoint check.
-    for (let i = indexAt(start); ; i++) {
+      maximum = minimum;
+    // Extrema occur at the boundaries or interior knots. Consecutive
+    // endpoints can both be valid even when a long gap lies between them.
+    let previous = start;
+    for (let i = first; i <= points.length; i++) {
       const knot = points[i];
-      const at = knot && knot.at < end ? knot.at : end;
-      if (at === start && start < end) continue;
-      const value = valueAt(at);
-      if (value === null || valueAt((last + at) / 2) === null) return null;
+      if (knot && knot.at === previous && previous < end) continue;
+      const final = !knot || knot.at >= end;
+      const at = final ? end : knot.at;
+      const value = valueAt(at, i);
+      if (value === null || at - previous > HOUR) return null;
       if (value < minimum.value) minimum = { at, value };
       if (value > maximum.value) maximum = { at, value };
-      if (at === end) break;
-      last = at;
+      if (final) break;
+      previous = at;
     }
     return { minimum, maximum };
   };
@@ -64,6 +59,6 @@ export const compileTemperature = (
     at: valueAt,
     range,
     indexAt,
-    sampleTimes: points.map((point) => point.at),
+    sampleTimes,
   };
 };

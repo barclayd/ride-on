@@ -147,11 +147,8 @@ type Observation = {
   precipitationAmountBasis: 'hourly-accumulation' | 'rate-estimate';
   temperature: number;
   blendTemperature: number;
-  coldPenalty: number;
-  adaptationLoss: number;
   effectiveMinimumC: number;
   normalMaximumC: number | null;
-  wind: number;
   dryness: number;
   nonWindComfort: number;
 };
@@ -166,108 +163,111 @@ type Failure = {
   affectedDistanceKm: number;
   sections: { fromKm: number; toKm: number; observedAt: string }[];
 };
+const skyEntries = Object.entries(skyConditions);
 const summarize = (rows: readonly Observation[], sunshineEnabled: boolean) => {
-  const distance = rows.reduce((sum, row) => sum + row.distanceM, 0);
-  const mean = (value: (row: Observation) => number) =>
-    rows.reduce((sum, row) => sum + value(row) * row.distanceM, 0) / distance;
-  const skyFractions = sunshineEnabled
+  let distance = 0,
+    head = 0,
+    tail = 0,
+    cross = 0,
+    assisted = 0;
+  let sumWind = 0,
+    sumHead = 0,
+    sumTail = 0,
+    sumCross = 0;
+  let sumCloud = 0,
+    maxCloud: number | null = 0;
+  let minTemperature = Infinity,
+    maxTemperature = -Infinity;
+  let maxHead = 0,
+    maxCross = 0,
+    maxGust = 0,
+    maxAdverse = 0;
+  let maxProbability = 0,
+    maxRate = 0,
+    maxAmount = 0;
+  let amountBasis:
+    | Observation['precipitationAmountBasis']
+    | 'mixed'
+    | undefined = rows[0]?.precipitationAmountBasis;
+  const sky = sunshineEnabled ? new Map<number | null, number>() : null;
+  for (const row of rows) {
+    const { distanceM: length, headwindKph: h, crosswindKph: c } = row;
+    distance += length;
+    if (c > Math.abs(h)) cross += length;
+    else if (h > 0) head += length;
+    else tail += length;
+    if (-h >= 3 && -h > c) assisted += length;
+    sumWind += row.windSpeedKph * length;
+    sumHead += Math.max(0, h) * length;
+    sumTail += Math.max(0, -h) * length;
+    sumCross += c * length;
+    maxHead = Math.max(maxHead, h);
+    maxCross = Math.max(maxCross, c);
+    maxGust = Math.max(maxGust, row.gustKph);
+    maxAdverse = Math.max(maxAdverse, row.adverseGustKph);
+    minTemperature = Math.min(
+      minTemperature,
+      row.temperatureRange.minimum.value,
+    );
+    maxTemperature = Math.max(
+      maxTemperature,
+      row.temperatureRange.maximum.value,
+    );
+    maxProbability = Math.max(maxProbability, row.precipitationProbability);
+    maxRate = Math.max(maxRate, row.precipitationRateMmH);
+    maxAmount = Math.max(maxAmount, row.precipitationAmountMm);
+    if (row.precipitationAmountBasis !== amountBasis) amountBasis = 'mixed';
+    if (row.cloudCoverFraction === null) maxCloud = null;
+    else if (maxCloud !== null) {
+      sumCloud += row.cloudCoverFraction * length;
+      maxCloud = Math.max(maxCloud, row.cloudCoverFraction);
+    }
+    if (sky)
+      sky.set(row.skyCondition, (sky.get(row.skyCondition) ?? 0) + length);
+  }
+  const mean = (total: number) => round(total / distance);
+  const skyFractions = sky
     ? Object.fromEntries(
-        Object.entries(skyConditions).map(([name, code]) => [
-          name,
-          round(mean((r) => (r.skyCondition === code ? 1 : 0))),
-        ]),
+        skyEntries.map(([name, code]) => [name, mean(sky.get(code) ?? 0)]),
       )
     : null;
   return conditionsSchema.parse({
     windDistanceFractions: {
-      headwind: round(
-        mean((r) =>
-          r.headwindKph > 0 && Math.abs(r.headwindKph) >= r.crosswindKph
-            ? 1
-            : 0,
-        ),
-      ),
-      tailwind: round(
-        mean((r) =>
-          r.headwindKph <= 0 && Math.abs(r.headwindKph) >= r.crosswindKph
-            ? 1
-            : 0,
-        ),
-      ),
-      crosswind: round(
-        mean((r) => (r.crosswindKph > Math.abs(r.headwindKph) ? 1 : 0)),
-      ),
+      headwind: mean(head),
+      tailwind: mean(tail),
+      crosswind: mean(cross),
     },
     precipitationSummary: summarizePrecipitation(rows),
-    skyConditionDistanceFractions: rows.every((r) => r.skyCondition !== null)
-      ? skyFractions
-      : null,
+    skyConditionDistanceFractions: sky?.has(null) ? null : skyFractions,
     skyConditionShares: skyFractions
-      ? {
-          ...skyFractions,
-          unknown: round(mean((r) => (r.skyCondition === null ? 1 : 0))),
-        }
+      ? { ...skyFractions, unknown: mean(sky?.get(null) ?? 0) }
       : null,
     windFromDegrees: meanWindFrom(rows),
-    averageWindSpeedKph: round(mean((r) => r.windSpeedKph)),
-    averageHeadwindKph: round(mean((r) => Math.max(0, r.headwindKph))),
-    averageTailwindKph: round(mean((r) => Math.max(0, -r.headwindKph))),
-    averageCrosswindKph: round(mean((r) => r.crosswindKph)),
-    cloudCoverFraction: rows.every((r) => r.cloudCoverFraction !== null)
-      ? {
-          mean: round(mean((r) => r.cloudCoverFraction ?? 0)),
-          maximum: round(
-            Math.max(...rows.map((r) => r.cloudCoverFraction ?? 0)),
-          ),
-        }
-      : null,
+    averageWindSpeedKph: mean(sumWind),
+    averageHeadwindKph: mean(sumHead),
+    averageTailwindKph: mean(sumTail),
+    averageCrosswindKph: mean(sumCross),
+    cloudCoverFraction:
+      maxCloud === null
+        ? null
+        : { mean: mean(sumCloud), maximum: round(maxCloud) },
     distanceKm: round(distance / 1000),
     temperatureC: {
-      minimum: roundTemperature(
-        Math.min(...rows.map((row) => row.temperatureRange.minimum.value)),
-      ),
-      maximum: roundTemperature(
-        Math.max(...rows.map((row) => row.temperatureRange.maximum.value)),
-      ),
+      minimum: roundTemperature(minTemperature),
+      maximum: roundTemperature(maxTemperature),
     },
-    maximumHeadwindKph: round(
-      Math.max(0, ...rows.map((row) => row.headwindKph)),
-    ),
-    maximumCrosswindKph: round(
-      Math.max(...rows.map((row) => row.crosswindKph)),
-    ),
-    maximumGustKph: round(Math.max(...rows.map((row) => row.gustKph))),
+    maximumHeadwindKph: round(maxHead),
+    maximumCrosswindKph: round(maxCross),
+    maximumGustKph: round(maxGust),
     gustExposure: {
       directionBasis: 'prevailing-wind-estimate',
-      maximumAdverseKph: round(
-        Math.max(...rows.map((row) => row.adverseGustKph)),
-      ),
+      maximumAdverseKph: round(maxAdverse),
     },
-    maximumPrecipitationProbability: Math.max(
-      ...rows.map((row) => row.precipitationProbability),
-    ),
-    maximumPrecipitationRateMmH: round(
-      Math.max(...rows.map((row) => row.precipitationRateMmH)),
-    ),
-    maximumPrecipitationAmountMm: roundTemperature(
-      Math.max(...rows.map((row) => row.precipitationAmountMm)),
-    ),
-    precipitationAmountBasis: rows.every(
-      (row) =>
-        row.precipitationAmountBasis === rows[0]?.precipitationAmountBasis,
-    )
-      ? rows[0]?.precipitationAmountBasis
-      : 'mixed',
-    assistedDistanceFraction: round(
-      rows.reduce(
-        (sum, row) =>
-          sum +
-          (-row.headwindKph >= 3 && -row.headwindKph > row.crosswindKph
-            ? row.distanceM
-            : 0),
-        0,
-      ) / distance,
-    ),
+    maximumPrecipitationProbability: maxProbability,
+    maximumPrecipitationRateMmH: round(maxRate),
+    maximumPrecipitationAmountMm: roundTemperature(maxAmount),
+    precipitationAmountBasis: amountBasis,
+    assistedDistanceFraction: mean(assisted),
   });
 };
 
@@ -456,18 +456,14 @@ const assessCandidate = (
       missing.add('forecast-too-far-from-route');
       continue;
     }
-    const values = weather.values;
-    const speedMs = values[0]?.(at);
-    const direction = values[1]?.(at);
-    const gustMs = values[2]?.(at);
-    const precipitationRateMmH = values[3]?.(at);
-    const precipitationProbability = values[4]?.(at);
+    const speedMs = weather.speed(at);
+    const direction = weather.direction(at);
+    const gustMs = weather.gust(at);
+    const precipitationRateMmH = weather.rate(at);
+    const precipitationProbability = weather.probability(at);
     const cloudCoverFraction =
-      weights.clearSkies > 0 ? (values[5]?.(at) ?? null) : null;
-    const sky =
-      weights.sunshine > 0
-        ? values[weights.clearSkies > 0 ? 6 : 5]?.(at)
-        : null;
+      weights.clearSkies > 0 ? weather.cloud(at) : null;
+    const sky = weights.sunshine > 0 ? weather.sky(at) : null;
     const skyCondition = sky != null && skyCodes.has(sky) ? sky : null;
     const temperatureC = weather.temperature.at(at);
     const temperatureRange = weather.temperature.range(
@@ -582,7 +578,7 @@ const assessCandidate = (
       windFromDegrees: direction,
       cloudCoverFraction,
       skyCondition,
-      precipitationType: values.at(-1)?.(at) ?? null,
+      precipitationType: weather.precipitationType(at),
       sunshine,
       clearSkies,
       headwindKph,
@@ -597,11 +593,8 @@ const assessCandidate = (
         amount == null ? 'rate-estimate' : 'hourly-accumulation',
       temperature,
       blendTemperature: thermal.blendComfort,
-      coldPenalty: thermal.coldPenalty,
-      adaptationLoss,
       effectiveMinimumC: thermal.effectiveMinimumC,
       normalMaximumC,
-      wind: exposure.comfort,
       dryness,
       nonWindComfort,
     });
@@ -662,12 +655,13 @@ const assessCandidate = (
         distanceShare * 100 * distanceComfort,
     );
   const score = combinedScore(weatherScore);
-  const recentRides = history.assess(route.id, iso(departure));
+  const departureAt = iso(departure);
+  const recentRides = history.assess(route.id, departureAt);
   const afterHistory = (base: number) =>
     Math.max(0, base - recentRides.penaltyPoints);
   const roadPenalty =
     preferences.preferDryRoads && climbing.status !== 'unknown'
-      ? (roads?.penalty(route.id, iso(departure)) ?? null)
+      ? (roads?.penalty(route.id, departureAt) ?? null)
       : null;
   const afterDeductions = (base: number) => {
     const live = afterHistory(base);
@@ -682,7 +676,7 @@ const assessCandidate = (
   if (!details)
     return {
       status: 'ranked' as const,
-      departureAt: iso(departure),
+      departureAt,
       finishAt: iso(departure + durationMs),
       score: round(finalScore),
       weatherScore: round(weatherScore),
@@ -793,12 +787,16 @@ const assessCandidate = (
           ),
         }
       : null;
+  // Midpoints follow route order. Walk each row just once across all hours.
+  let nextSection = 0;
   const rideHours = Array.from(
     { length: Math.ceil(durationMs / HOUR) },
     (_, index) => {
       const start = departure + index * HOUR;
       const end = Math.min(start + HOUR, departure + durationMs);
-      const section = rows.filter((row) => row.at >= start && row.at < end);
+      const first = nextSection;
+      while ((rows[nextSection]?.at ?? Infinity) < end) nextSection++;
+      const section = rows.slice(first, nextSection);
       return {
         start: iso(start),
         end: iso(end),
@@ -809,17 +807,7 @@ const assessCandidate = (
     },
   );
   const mean = (
-    key:
-      | 'nonWindComfort'
-      | 'assistance'
-      | 'temperature'
-      | 'coldPenalty'
-      | 'adaptationLoss'
-      | 'temperatureC'
-      | 'wind'
-      | 'dryness'
-      | 'clearSkies'
-      | 'sunshine',
+    key: 'temperature' | 'temperatureC' | 'dryness' | 'clearSkies' | 'sunshine',
   ) =>
     rows.reduce((sum, row) => sum + (row[key] ?? 0) * row.distanceM, 0) /
     route.distanceM;
@@ -935,7 +923,7 @@ const assessCandidate = (
     status: 'assessed' as const,
     previous: null as PreviousScore | null,
     date: input.date,
-    departureAt: iso(departure),
+    departureAt,
     finishAt: iso(departure + durationMs),
     baseScore: round(score),
     score: round(finalScore),
@@ -1025,7 +1013,7 @@ const assessCandidate = (
           ? null
           : round(100 * mean('sunshine')),
       temperature: round(Math.min(100 * mean('temperature'), heatCeiling)),
-      wind: round(100 * mean('wind')),
+      wind: round(100 * meanWind),
       dryness: round(100 * mean('dryness')),
       clearSkies:
         conditions.cloudCoverFraction === null
@@ -1117,12 +1105,13 @@ export const recommendRides = (
   const prepared = new Map<string, PreparedWeather>();
   const displayWeather = new Map<string, PreparedWeather['display']>();
   for (const route of routes)
-    for (const site of route.weatherLocations) {
-      const result = forecasts.get(site.id);
-      if (!result || prepared.has(site.id)) continue;
+    for (const { weatherLocationId: id } of route.legs) {
+      if (prepared.has(id)) continue;
+      const result = forecasts.get(id);
+      if (!result) continue;
       const weather = prepare(result);
-      prepared.set(site.id, weather);
-      displayWeather.set(site.id, weather.display);
+      prepared.set(id, weather);
+      displayWeather.set(id, weather.display);
     }
   const floor = resolveMinimumTemperature(input);
   const normalForDate = compileSeasonalNormal(input.date);
@@ -1295,7 +1284,7 @@ export const recommendRides = (
               best,
               forecasts,
               required,
-              cache.parse,
+              cache,
             ),
           }
         : null,
@@ -1308,7 +1297,7 @@ export const recommendRides = (
             candidate,
             forecasts,
             required,
-            cache.parse,
+            cache,
           ),
         })),
       issues: candidates.length
