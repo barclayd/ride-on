@@ -91,7 +91,8 @@ jobs:
         run: |
           mapfile -d '' suites < <(jq -j '.[] | ., "\u0000"' <<< "$FILES")
           test "${#suites[@]}" -gt 0
-          node --test --test-global-setup=./integration/storage.ts \
+          # Start all four files together on the four-core Linux runners.
+          node --test --test-concurrency=4 --test-global-setup=./integration/storage.ts \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=../.github/ci/timings.mjs --test-reporter-destination=stdout \
             "${suites[@]}"
