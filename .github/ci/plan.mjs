@@ -12,8 +12,9 @@ const scenarios = [
   [/^api\/integration\/api-helpers\.ts$/, ['api', 'api-errors']],
   [/^api\/integration\/apple-weather-helpers\.ts$/, ['apple-weather', 'apple-roads', 'apple-temperature']],
   [/^api\/integration\/fixed-departure-helpers\.ts$/, ['fixed-departure', 'fixed-alerts']],
+  [/^api\/integration\/tracking-helpers\.ts$/, ['tracking', 'tracking-races']],
   [/^api\/integration\/monitoring-helpers\.ts$/, [
-    'monitoring', 'monitoring-browser', 'monitoring-devices', 'monitoring-pause', 'monitoring-switches',
+    'monitoring', 'monitoring-browser', 'monitoring-delivery', 'monitoring-devices', 'monitoring-pause', 'monitoring-switches',
   ]],
   [/^api\/src\/agents\//, ['agent-api', 'key-requests', 'mcp']],
   [/^api\/src\/mcp\//, ['mcp', 'agent-api']],
@@ -166,7 +167,7 @@ export function plan(paths, manual = false) {
     safariBundle: extension && !safari,
     safari,
     extensionConfig,
-    e2e: e2e ? ['1/2', '2/2'] : browserPage ? ['notification'] : [],
+    e2e: e2e ? 'full' : browserPage ? 'notification' : false,
     release: workerBuild || database || webBuild || landingBuild || extension || safari,
   };
 }

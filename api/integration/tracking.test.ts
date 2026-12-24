@@ -1,124 +1,23 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { HttpResponse } from 'msw/http';
-import type { Route } from '../src/routes/model.ts';
 import { compareTracking } from '../src/tracking/comparison.ts';
-import type { Candidate, Snapshot } from '../src/tracking/model.ts';
-import type { publicTracking } from '../src/tracking/store.ts';
+import type { Snapshot } from '../src/tracking/model.ts';
 import { first, upload } from './client.ts';
 import { hourlyForecast, metOffice } from './fixtures.ts';
-import { BOB_TOKEN, createHarness, type Harness } from './harness.ts';
+import { BOB_TOKEN } from './harness.ts';
 
-type Ride = ReturnType<typeof publicTracking>;
-type Mutation = {
-  ride: Ride;
-  trackingVersion: number;
-  activeTrackedRideId: string | null;
-  outcome: string;
-  replayed: boolean;
-};
-type Referenced = Candidate & {
-  recommendationRef: string;
-  trackingAvailability: string;
-};
-type Recommendation = {
-  rankings: { routeId: string; best: Referenced; alternatives: Referenced[] }[];
-  days: {
-    date: string;
-    recommendedRouteId: string | null;
-    best: Referenced | null;
-  }[];
-};
-const json = async <T>(response: { json(): Promise<unknown> }) =>
-  (await response.json()) as T;
-const integration = (name: string, run: (h: Harness) => Promise<void>) =>
-  test(name, { timeout: 60_000 }, async () => {
-    const h = await createHarness();
-    try {
-      await run(h);
-    } finally {
-      await h.dispose();
-      assert.deepEqual(h.unexpected, []);
-      assert.deepEqual(h.handlerErrors, []);
-    }
-  });
-const settings = {
-  weather: { mode: 'strict', providerId: 'met-office' },
-  forecast: { representation: 'deterministic', freshnessBasis: 'model-run' },
-};
-const setup = async (h: Harness) => {
-  h.use(metOffice());
-  assert.equal(
-    (
-      await h.send('/users', {
-        body: JSON.stringify({ displayName: 'Test rider', settings }),
-      })
-    ).status,
-    201,
-  );
-  return upload(h);
-};
-const recommend = async (
-  h: Harness,
-  routeIds: string[],
-  extra: Record<string, unknown> = {},
-) => {
-  const response = await h.send('/recommendations', {
-    body: JSON.stringify({ routeIds, date: '2026-10-10', ...extra }),
-  });
-  assert.equal(response.status, 200);
-  return json<Recommendation>(response);
-};
-const track = (
-  h: Harness,
-  ref: string,
-  version = 0,
-  replace: string | null = null,
-  key = crypto.randomUUID(),
-) =>
-  h.send('/tracked-rides', {
-    headers: { 'Idempotency-Key': key },
-    body: JSON.stringify({
-      recommendationRef: ref,
-      expectedTrackingVersion: version,
-      replaceTrackedRideId: replace,
-    }),
-  });
-const clearCache = async (h: Harness) => {
-  const kv = await h.runtime.getKVNamespace('WEATHER_CACHE');
-  for (const key of (await kv.list()).keys) await kv.delete(key.name);
-};
-const editRoute = async (h: Harness, id: string, scale = 1.1) => {
-  const db = await h.runtime.getD1Database('ROUTES_DB');
-  const row = await db
-    .prepare('SELECT route_json FROM routes WHERE owner_id = ? AND id = ?')
-    .bind('alice', id)
-    .first<{ route_json: string }>();
-  assert.ok(row);
-  const route = JSON.parse(row.route_json) as Route;
-  const changed = {
-    ...route,
-    name: 'Edited course',
-    sourceHash: 'a'.repeat(64),
-    geometry: null,
-    distanceM: route.distanceM * scale,
-    legs: route.legs.map((leg) => ({
-      ...leg,
-      fromM: leg.fromM * scale,
-      toM: leg.toM * scale,
-    })),
-    weatherLocations: route.weatherLocations.map((l) => ({
-      ...l,
-      distanceM: l.distanceM * scale,
-    })),
-  };
-  await db
-    .prepare(
-      'UPDATE routes SET route_json = ?,version = version + 1 WHERE owner_id = ? AND id = ?',
-    )
-    .bind(JSON.stringify(changed), 'alice', id)
-    .run();
-};
+import {
+  clearCache,
+  editRoute,
+  integration,
+  json,
+  type Mutation,
+  type Referenced,
+  type Ride,
+  recommend,
+  setup,
+  track,
+} from './tracking-helpers.ts';
 
 integration(
   'tracking preserves the accepted baseline, uses cached weather, survives restart and keeps history after stopping',
@@ -588,112 +487,6 @@ integration(
   },
 );
 
-for (const change of [
-  'stop',
-  'erase',
-  'replace',
-  'preferences',
-  'route',
-] as const)
-  integration(`a delayed refresh cannot publish after ${change}`, async (h) => {
-    const route = await setup(h),
-      other = await upload(h, 'Other', -1.1),
-      rec = await recommend(h, [route.id, other.id]);
-    const saved = await json<Mutation>(
-      await track(
-        h,
-        first(rec.rankings.filter((r) => r.routeId === route.id)).best
-          .recommendationRef,
-      ),
-    );
-    await clearCache(h);
-    let release = () => {},
-      entered = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    h.use(
-      metOffice(async ({ request }) => {
-        entered();
-        await gate;
-        return HttpResponse.json(
-          hourlyForecast(request, { values: () => ({ screenTemperature: 5 }) }),
-        );
-      }),
-    );
-    const pending = h.send(`/tracked-rides/${saved.ride.id}/refresh`, {
-      method: 'POST',
-    });
-    await started;
-    assert.equal(
-      (
-        await h.send(`/tracked-rides/${saved.ride.id}/refresh`, {
-          method: 'POST',
-        })
-      ).status,
-      409,
-    );
-    let replacement: Promise<Awaited<ReturnType<typeof track>>> | null = null;
-    try {
-      if (change === 'stop' || change === 'erase') {
-        await h.send(`/tracked-rides/${saved.ride.id}`, { method: 'DELETE' });
-        if (change === 'erase')
-          await h.send(`/tracked-rides/${saved.ride.id}?permanent=true`, {
-            method: 'DELETE',
-          });
-      } else if (change === 'preferences') {
-        assert.equal(
-          (
-            await h.send('/users/me', {
-              method: 'PATCH',
-              body: JSON.stringify({
-                expectedVersion: 1,
-                settings: { preferences: { temperature: { comfortMinC: 20 } } },
-              }),
-            })
-          ).status,
-          200,
-        );
-      } else if (change === 'route') await editRoute(h, route.id);
-      else {
-        // Replacement commits before its own weather check, which is held by the same gate.
-        replacement = track(
-          h,
-          first(rec.rankings.filter((r) => r.routeId === other.id)).best
-            .recommendationRef,
-          saved.trackingVersion,
-          saved.ride.id,
-        );
-        // Observe the commit through the API while both weather calls are in flight.
-        for (let attempt = 0; attempt < 100; attempt++) {
-          const old = await json<Mutation>(
-            await h.send(`/tracked-rides/${saved.ride.id}`),
-          );
-          if (old.ride.state === 'inactive') break;
-          if (attempt === 99) assert.fail('Replacement did not commit');
-        }
-      }
-    } finally {
-      release();
-    }
-    const response = await pending;
-    if (replacement) assert.equal((await replacement).status, 201);
-    if (change === 'erase') assert.equal(response.status, 404);
-    else {
-      const final = await json<Mutation>(response);
-      assert.deepEqual(
-        final.ride.latestAssessment,
-        saved.ride.latestAssessment,
-      );
-      if (change === 'route' || change === 'preferences')
-        assert.equal(final.ride.refresh.reasonCode, 'inputs_changed');
-      else assert.equal(final.ride.state, 'inactive');
-    }
-  });
-
 integration(
   'snapshot storage failure leaves recommendations usable with explicit unavailable references',
   async (h) => {
@@ -827,109 +620,6 @@ integration(
       await track(h, pick.best.recommendationRef, 0, null, key),
     );
     assert.deepEqual(replay.ride.baseline, firstRide.ride.baseline);
-  },
-);
-
-integration(
-  'a create response cannot return a plan erased during its initial forecast check',
-  async (h) => {
-    const route = await setup(h),
-      rec = await recommend(h, [route.id]);
-    await clearCache(h);
-    let release = () => {},
-      entered = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    h.use(
-      metOffice(async ({ request }) => {
-        entered();
-        await gate;
-        return HttpResponse.json(hourlyForecast(request));
-      }),
-    );
-    const key = crypto.randomUUID(),
-      ref = first(rec.rankings).best.recommendationRef;
-    const pending = track(h, ref, 0, null, key);
-    await started;
-    try {
-      const list = await json<{ rides: { id: string }[] }>(
-        await h.send('/tracked-rides'),
-      );
-      const id = first(list.rides).id;
-      await h.send(`/tracked-rides/${id}`, { method: 'DELETE' });
-      await h.send(`/tracked-rides/${id}?permanent=true`, { method: 'DELETE' });
-    } finally {
-      release();
-    }
-    assert.equal((await pending).status, 404);
-    assert.equal((await track(h, ref, 0, null, key)).status, 409);
-  },
-);
-
-integration(
-  'expired refresh leases expose last-known evidence and older attempts cannot overwrite a newer success',
-  async (h) => {
-    const route = await setup(h),
-      rec = await recommend(h, [route.id]);
-    const saved = await json<Mutation>(
-      await track(h, first(rec.rankings).best.recommendationRef),
-    );
-    await clearCache(h);
-    let release = () => {},
-      entered = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    h.use(
-      metOffice(async ({ request }) => {
-        entered();
-        await gate;
-        return HttpResponse.json(
-          hourlyForecast(request, { values: () => ({ screenTemperature: 5 }) }),
-        );
-      }),
-    );
-    const older = h.send(`/tracked-rides/${saved.ride.id}/refresh`, {
-      method: 'POST',
-    });
-    await started;
-    try {
-      const db = await h.runtime.getD1Database('ROUTES_DB');
-      await db
-        .prepare(
-          'UPDATE tracked_rides SET lease_until = ? WHERE owner_id = ? AND id = ?',
-        )
-        .bind('2026-10-08T00:00:00.000Z', 'alice', saved.ride.id)
-        .run();
-      const interrupted = await json<Mutation>(
-        await h.send(`/tracked-rides/${saved.ride.id}`),
-      );
-      assert.equal(interrupted.ride.refresh.reasonCode, 'refresh_interrupted');
-      assert.equal(interrupted.ride.comparison, null);
-      h.use(metOffice());
-      const newer = await json<Mutation>(
-        await h.send(`/tracked-rides/${saved.ride.id}/refresh`, {
-          method: 'POST',
-        }),
-      );
-      assert.equal(newer.ride.refresh.result, 'assessed');
-      release();
-      const result = await json<Mutation>(await older);
-      assert.deepEqual(
-        result.ride.latestAssessment,
-        newer.ride.latestAssessment,
-      );
-      assert.equal(result.ride.refresh.result, 'assessed');
-    } finally {
-      release();
-    }
   },
 );
 
