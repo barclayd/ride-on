@@ -8,6 +8,14 @@
   "compatibility_date": "2026-10-09",
   // The BFF (SPEC §11.2): /api/* reaches ride-on-api over this binding, never the public internet.
   "services": [{ "binding": "API", "service": "ride-on-api" }],
+  // Browser errors a session may log each minute (SPEC §11.3).
+  "ratelimits": [
+    {
+      "name": "CLIENT_ERRORS",
+      "namespace_id": "1103",
+      "simple": { "limit": 10, "period": 60 }
+    }
+  ],
   // build.ts writes the client bundle, MapLibre and the map style here.
   "assets": { "directory": "./public" },
   "observability": { "enabled": true },
