@@ -476,7 +476,7 @@ signed out. Sign in to pick up where you left off."
 Built: see item 17. `GET /routes/:id/gpx` answers the owner with the file, and the detail's actions have
 the row.
 
-Still to come: `/api/client-errors` and Web Analytics (SPEC §11.3).
+`/api/client-errors` is built too (SPEC §11.3). Still to come: Web Analytics, which Dan switches on in Cloudflare.
 
 ### After v1's screens
 
