@@ -272,6 +272,12 @@ test('no elevation leaves the climb out, and only cycle.travel routes link there
   expect(d.cycleTravel).toBeNull();
 });
 
+test('only a route with a stored line has a GPX file', () => {
+  expect(show(undefined).gpx).toBe(true);
+  const bare = { ...route, geometryStatus: 'unavailable' as const };
+  expect(show(undefined, { route: bare }).gpx).toBe(false);
+});
+
 test('a paused route says so, on the shortlist or not', () => {
   for (const listed of [true, false])
     expect(show(undefined, { listed, recs: null, paused: true }).state).toEqual(
