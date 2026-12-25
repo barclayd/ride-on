@@ -93,18 +93,32 @@ Read it with:
     - The root `package.json` is a Bun workspace of `extension`, `web/app` and `packages/*`, with one
       `bun.lock`. `api`, `landing` and `maps/style` keep their own.
     - The panel now says "Sunny intervals" and "30% chance of rain", in the extension's words.
-    - `client/view.ts` keeps its own API types until PR 6, and `client/library.ts` its own fetch, which
-      goes through the BFF.
+    - `client/library.ts` keeps its own fetch, which goes through the BFF.
     - Any change to `packages/core/src` releases the extension and deploys the web app when it merges.
     - CI's Bun is 1.4.0. If you change the lockfile with a newer one, check that
       `bunx bun@1.4.0 install --frozen-lockfile` still accepts it.
 13. **Heights along a route are in the API** (PR 5, v0.55.0): `GET /routes/:id/elevation`.
-    - The web reaches it at `/api/routes/:id/elevation`. PR 6 draws it.
+    - The web reaches it at `/api/routes/:id/elevation`, and the route detail draws it.
     - `elevation` is null when the route has no stored line. A 503 means Open-Meteo failed, and
       asking again can work.
     - `attribution` has the credit to show in the detail's footer and in About.
     - `ELEVATION_MODE` in `api/wrangler.jsonc` turns it on.
     - The iPhone app still looks the heights up itself.
+14. **The route detail is built** (PR 6), at `/routes/:id`, with every section of SPEC §7.2 except
+    Download GPX.
+    - `detail()` in `client/detail.ts` turns a route and its ranking into everything the panel says, and
+      `DetailView` in `client/detail.tsx` draws it. Look in the first for wording and in the second for
+      markup.
+    - `client/line.ts` measures and cuts the line for the map, `client/profile.ts` does the profile's
+      arithmetic, and `client/calendar.ts` makes the calendar links. None of them touch the DOM.
+    - The profile and the map share one place along the route, `board.scrub`, from 0 to 1. Moving on
+      either one sets it, and both redraw.
+    - Choosing a departure, the wind view and scrubbing are all local. None of them ask the API again.
+    - The heights are kept beside the route lines in IndexedDB, under the same `routeId@version`.
+    - Opening a route or closing it fits the map. Back and Forward put the map back where you left it.
+    - A route off the shortlist shows its facts, its surface and Add to shortlist.
+    - Two parts of the spec have no PR yet: the hover card on the map (SPEC §6.7) and the phone sheet's
+      detents.
 
 ## Decisions since the spec
 
