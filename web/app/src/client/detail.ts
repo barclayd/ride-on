@@ -7,9 +7,10 @@ import {
   clock,
   dayMonth,
   dayOfMonth,
+  degrees,
   localDate,
-  METRIC,
   shortDate,
+  speed,
   weekday,
 } from '@ride-on/core/format';
 import { type Rain, rainPanel } from '@ride-on/core/rain';
@@ -33,14 +34,13 @@ import {
 } from '@ride-on/core/wind';
 import { type CalendarRide, googleUrl } from './calendar.ts';
 import type { LibraryRoute } from './library.ts';
+import { climb, distance, height, type Show, speedIn } from './units.ts';
 import {
   type Best,
   type Chip,
   type Conditions,
-  climb,
   type Factor,
   failureText,
-  km,
   type Ranking,
   type Recommendations,
   rankingOf,
@@ -60,7 +60,13 @@ export type NoteIcon =
   | 'wind'
   | 'rain'
   | 'water';
-export type StateIcon = 'route' | 'waiting' | 'elevation' | 'window' | 'gap';
+export type StateIcon =
+  | 'paused'
+  | 'route'
+  | 'waiting'
+  | 'elevation'
+  | 'window'
+  | 'gap';
 export type SkyShare = {
   kind: keyof typeof SKY_NAMES;
   name: string;
@@ -79,6 +85,8 @@ export type Scored = {
   score: number;
   gold: boolean;
   word: string;
+  /** The wind unit its table reads in. */
+  windUnit: Show['wind'];
   verdict: { text: string; tone: Tone };
   sub: string;
   notes: { icon: NoteIcon; text: string }[];
@@ -103,6 +111,7 @@ export type Scored = {
         /** For the compass; null when there's no one direction to point at. */
         from: number | null;
         speed: number;
+        unit: Show['wind'];
       })
     | null;
   stretches: WindStretch[];
@@ -128,11 +137,13 @@ export type DetailInput = {
   listed: boolean;
   recs: Recommendations | null;
   recsFailed: boolean;
+  paused: boolean;
   /** 0 is the best start, 1–3 its alternatives. */
   departure: number;
   /** The date this route was last ridden, when there's ride history. */
   lastRidden: string | null;
   origin: string;
+  units: Show;
 };
 
 /** Every figure core's panels read; a ride with a gap in its forecast shows without them. */
@@ -155,14 +166,18 @@ const DRAWBACKS: [RegExp, NoteIcon | null][] = [
   [/precipitation/i, 'rain'],
 ];
 
-const notesOf = (best: Best, water: string | null): Scored['notes'] => {
+const notesOf = (
+  best: Best,
+  water: string | null,
+  u: Show,
+): Scored['notes'] => {
   const { failures } = best.standards;
   return [
     ...(failures.length
       ? [
           {
             icon: 'limit' as const,
-            text: `Goes past your limits: ${failures.map(failureText).join(', ')}.`,
+            text: `Goes past your limits: ${failures.map((failure) => failureText(failure, u)).join(', ')}.`,
           },
         ]
       : []),
@@ -176,7 +191,7 @@ const notesOf = (best: Best, water: string | null): Scored['notes'] => {
   ];
 };
 
-const windSentence = (c: Conditions, limit: number | undefined) => {
+const windSentence = (c: Conditions, limit: number | undefined, u: Show) => {
   const parts = Object.entries(c.windDistanceFractions ?? {}).toSorted(
     (a, b) => b[1] - a[1],
   );
@@ -188,10 +203,10 @@ const windSentence = (c: Conditions, limit: number | undefined) => {
       : null,
     gusts === undefined
       ? null
-      : `Gusts peak at ${Math.round(gusts)} km/h${
+      : `Gusts peak at ${speed(gusts, u)}${
           limit === undefined
             ? ''
-            : `, ${gusts > limit ? 'over' : 'within'} your ${Math.round(limit)} km/h limit`
+            : `, ${gusts > limit ? 'over' : 'within'} your ${speed(limit, u)} limit`
         }.`,
   ]
     .filter(Boolean)
@@ -213,6 +228,7 @@ const factorsOf = (
   best: Best,
   ranking: Ranking,
   prefs: Preferences | undefined,
+  u: Show,
 ): Scored['factors'] => {
   const c = best.conditions;
   const ideal = best.temperatureAssessment?.idealRangeC;
@@ -220,10 +236,10 @@ const factorsOf = (
   const cloud = c.cloudCoverFraction;
   const text: Record<Factor, [name: string, text: string | null]> = {
     dryness: ['Rain', rainSentence(c)],
-    wind: ['Wind', windSentence(c, prefs?.minimumStandards.maximumGustKph)],
+    wind: ['Wind', windSentence(c, prefs?.minimumStandards.maximumGustKph, u)],
     temperature: [
       'Temperature',
-      `${temps(c)} along the way.${ideal ? ` Your ideal range is ${ideal.minimum}–${ideal.maximum}°.` : ''}`,
+      `${temps(c, u)} along the way.${ideal ? ` Your ideal range is ${degrees(ideal.minimum, u)}–${degrees(ideal.maximum, u)}°.` : ''}`,
     ],
     clearSkies: [
       'Sky',
@@ -241,9 +257,9 @@ const factorsOf = (
       'Climbing',
       ranking.ascentM === null
         ? null
-        : `${Math.round(ranking.ascentM)} m of climbing over ${km(ranking.distanceM)} km.`,
+        : `${height(ranking.ascentM, u)} of climbing over ${distance(ranking.distanceM, u)}.`,
     ],
-    distance: ['Distance', `${km(ranking.distanceM)} km.`],
+    distance: ['Distance', `${distance(ranking.distanceM, u)}.`],
   };
   return (Object.entries(text) as [Factor, [string, string | null]][])
     .flatMap(([factor, [name, sentence]]) => {
@@ -278,7 +294,7 @@ const skyOf = (c: Conditions): Scored['sky'] => {
   return { headline: sky(c), shares: parts };
 };
 
-const hoursOf = (best: Best, timeZone: string): Hour[] =>
+const hoursOf = (best: Best, timeZone: string, u: Show): Hour[] =>
   (best.rideHours ?? []).map(({ start, conditions: c }, i) => {
     const w = c?.averageWindSpeedKph;
     const from = c?.windFromDegrees;
@@ -286,29 +302,34 @@ const hoursOf = (best: Best, timeZone: string): Hour[] =>
       time: clock(i ? start : best.departureAt, timeZone),
       sky: c && sky(c),
       temperature: c?.temperatureC
-        ? `${Math.round((c.temperatureC.minimum + c.temperatureC.maximum) / 2)}°`
+        ? `${degrees((c.temperatureC.minimum + c.temperatureC.maximum) / 2, u)}°`
         : '–',
       wind:
         w == null
           ? '–'
-          : `${from == null ? '' : `${compass(from)} `}${Math.round(w)}`,
+          : `${from == null ? '' : `${compass(from)} `}${speedIn(w, u)}`,
       gusts:
         c?.maximumGustKph === undefined
           ? '–'
-          : String(Math.round(c.maximumGustKph)),
+          : String(speedIn(c.maximumGustKph, u)),
       rain: c ? `${percent(c.maximumPrecipitationProbability)}%` : '–',
     };
   });
 
-const windOf = (best: Best & Departure, prefs: Preferences | undefined) => {
+const windOf = (
+  best: Best & Departure,
+  prefs: Preferences | undefined,
+  u: Show,
+) => {
   const from = best.conditions.windFromDegrees ?? null;
-  const speed = best.conditions.averageWindSpeedKph;
+  const kph = best.conditions.averageWindSpeedKph;
   return {
-    ...windPanel(best, null, METRIC, prefs),
+    ...windPanel(best, null, u, prefs),
     from,
-    speed: Math.round(speed),
+    speed: speedIn(kph, u),
+    unit: u.wind,
     title:
-      speed < NAMED_WIND_KPH
+      kph < NAMED_WIND_KPH
         ? 'Light wind'
         : from === null
           ? 'Variable wind'
@@ -338,7 +359,7 @@ const NEXT = [
 ];
 
 const scoredOf = (
-  { route, recs, departure, lastRidden, origin }: DetailInput,
+  { route, recs, departure, lastRidden, origin, units }: DetailInput,
   ranking: Ranking,
   chosen: Best,
 ): Scored | null => {
@@ -362,13 +383,14 @@ const scoredOf = (
     name: route.name,
     departureAt: chosen.departureAt,
     finishAt: chosen.finishAt,
-    notes: `Score ${score}, ${scoreWord(chosen.score)}\n${km(ranking.distanceM)} km${climb(ranking.ascentM)}`,
+    notes: `Score ${score}, ${scoreWord(chosen.score)}\n${distance(ranking.distanceM, units)}${climb(ranking.ascentM, units)}`,
     url: `${origin}/routes/${route.id}?day=${chosen.date}`,
   };
   return {
     score,
     gold: isGold(chosen.score),
     word: scoreWord(chosen.score),
+    windUnit: units.wind,
     verdict: verdictLine({
       ...ranking,
       best: chosen,
@@ -388,7 +410,7 @@ const scoredOf = (
         .filter(Boolean)
         .join(' · '),
     ),
-    notes: notesOf(chosen, water),
+    notes: notesOf(chosen, water, units),
     departures: starts.map((b, i) => ({
       day: `${weekday(b.date)} ${dayOfMonth(b.date)}`,
       time: clock(b.departureAt, timeZone),
@@ -403,17 +425,17 @@ const scoredOf = (
     }${NEXT[starts.length - 1] ?? ''}.`,
     start,
     finish,
-    hours: hoursOf(chosen, timeZone),
+    hours: hoursOf(chosen, timeZone, units),
     temperature:
       complete(chosen) && prefs
-        ? temperaturePanel(chosen, timeZone, METRIC, prefs)
+        ? temperaturePanel(chosen, timeZone, units, prefs)
         : null,
     rain,
     roads: roads && { ...roads, attribution: rc?.source?.attribution ?? null },
     sky: skyOf(chosen.conditions),
-    wind: complete(chosen) ? windOf(chosen, prefs) : null,
+    wind: complete(chosen) ? windOf(chosen, prefs, units) : null,
     stretches: chosen.windStretches ?? [],
-    factors: factorsOf(chosen, ranking, prefs),
+    factors: factorsOf(chosen, ranking, prefs, units),
     why: `Each factor is weighted by your preferences.${
       rc && roads && rc.scoringApplied && roadHeadline(rc).water && !rain?.wet
         ? ' Surface water also lowers this score.'
@@ -428,9 +450,15 @@ const scoredOf = (
 };
 
 const stateOf = (
-  { listed, recs, recsFailed }: DetailInput,
+  { listed, recs, recsFailed, paused }: DetailInput,
   ranking: Ranking | undefined,
 ): NonNullable<Detail['state']> => {
+  if (paused)
+    return {
+      icon: 'paused',
+      title: 'Ride On is paused',
+      text: 'Resume to see forecasts and scores again.',
+    };
   if (!listed)
     return {
       icon: 'route',
@@ -469,7 +497,7 @@ const stateOf = (
 };
 
 export const detail = (input: DetailInput): Detail => {
-  const { route, listed, recs, departure } = input;
+  const { route, listed, recs, departure, units } = input;
   const ranking = listed ? rankingOf(recs, route.id) : undefined;
   const chosen = listed ? rideOf(recs, route.id, departure) : undefined;
   const scored = ranking && chosen ? scoredOf(input, ranking, chosen) : null;
@@ -491,7 +519,7 @@ export const detail = (input: DetailInput): Detail => {
       text: `${pick.best ? 'Best pick' : 'Best available'} · ${shortDate(pick.date)}`,
     },
     dep: recs && scored && chosen ? span(chosen, recs) : '',
-    facts: `↔ ${km(route.distanceM)} km${climb(route.ascentM)}${
+    facts: `↔ ${distance(route.distanceM, units)}${climb(route.ascentM, units)}${
       unpaved == null ? '' : ` · ${percent(unpaved)}% unpaved`
     }`,
     metres: route.distanceM,

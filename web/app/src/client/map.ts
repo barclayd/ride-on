@@ -92,6 +92,23 @@ const camera = ({ lines }: Library) => {
   return around((line ? [line] : [...lines.values()]).filter(inGb)) ?? gb;
 };
 
+/** SPEC §5.1: OpenStreetMap's credit. It goes after five seconds, or the first time the rider moves the map. */
+const credit = (map: MapLibreMap) => {
+  const link = document.createElement('a');
+  link.className = 'osm';
+  link.href = 'https://www.openstreetmap.org/copyright';
+  link.target = '_blank';
+  link.rel = 'noreferrer';
+  link.textContent = '© OpenStreetMap';
+  map.once('load', () => map.getContainer().appendChild(link));
+  const leave = ({ originalEvent }: { originalEvent?: unknown }) => {
+    if (!originalEvent) return;
+    link.classList.add('gone');
+    map.off('movestart', leave);
+  };
+  map.on('movestart', leave);
+};
+
 /** `backdrop`: the map behind sign-in. It has no routes, stays still and keeps its camera out of the URL. */
 export async function mount(
   container: HTMLElement,
@@ -128,7 +145,8 @@ export async function mount(
           hash: true,
         }),
     maxBounds: gb,
-    attributionControl: { compact: true },
+    // Signed in, About holds the full credits, so the map shows the one below.
+    attributionControl: backdrop ? { compact: true } : false,
     // Workers assets 307 any path with an @, so the 2x sprite is served without one.
     transformRequest: (url) => ({
       url: url.replace(/\/sprite(@2x)?\.(json|png)$/, '/sprite2x.$2'),
@@ -136,6 +154,7 @@ export async function mount(
   });
   // The sign-in card covers the map's edge as the panel does, so London centres in what's left.
   if (backdrop) map.setPadding(padding());
+  if (!backdrop) credit(map);
   signal.addEventListener('abort', () => map.remove());
   const [loaded] = await Promise.all([library, map.once('load')]);
   if (loaded && !signal.aborted) addRoutes(maplibre, map, loaded, signal);
@@ -335,6 +354,7 @@ function addRoutes(
         library.heights.get(id) ?? null,
         metres,
         stretches(),
+        board.units,
       );
       pin.textContent = height ? `${distance} · ${height}` : distance;
       label.setLngLat(at).addTo(map);

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { RoadConditions } from '@ride-on/core/types';
 import { type DetailInput, detail } from './detail.ts';
 import type { LibraryRoute } from './library.ts';
+import { KM } from './units.ts';
 import type { Best, Ranking, Recommendations } from './view.ts';
 
 const route: LibraryRoute = {
@@ -63,10 +64,12 @@ const show = (ranking?: Ranking, extra: Partial<DetailInput> = {}) =>
     route,
     listed: true,
     recs: recs(ranking),
+    paused: false,
     recsFailed: false,
     departure: 0,
     lastRidden: null,
     origin: 'https://example.com',
+    units: KM,
     ...extra,
   });
 const scored = (best: Best, extra: Partial<DetailInput> = {}) => {
@@ -267,4 +270,15 @@ test('no elevation leaves the climb out, and only cycle.travel routes link there
   const d = show(undefined, { route: plain });
   expect(d.facts).toBe('↔ 23.0 km');
   expect(d.cycleTravel).toBeNull();
+});
+
+test('a paused route says so, on the shortlist or not', () => {
+  for (const listed of [true, false])
+    expect(show(undefined, { listed, recs: null, paused: true }).state).toEqual(
+      {
+        icon: 'paused',
+        title: 'Ride On is paused',
+        text: 'Resume to see forecasts and scores again.',
+      },
+    );
 });

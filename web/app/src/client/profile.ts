@@ -2,6 +2,7 @@
 // boards 2b–2h, 6i and 6j. Positions are in the chart's own 320-wide box. Pure, so it runs in tests.
 
 import type { WindEffect } from '@ride-on/core/types';
+import { distanceIn, heightIn, heightUnit, type Show } from './units.ts';
 
 export const WIDTH = 284; // the plot; the height labels sit in the 36 beside it
 export const BOX = 320;
@@ -39,7 +40,8 @@ const scaleTop = (heights: number[]) =>
 const y = (height: number, top: number) =>
   round(BASE - (Math.max(0, height) / top) * (BASE - TOP));
 
-const hillsOf = (heights: number[]): Hills => {
+/** From heights already in the rider's unit. */
+const hillsOf = (heights: number[], unit: string): Hills => {
   const top = scaleTop(heights);
   const x = (i: number) => round((i / (heights.length - 1)) * WIDTH);
   const line = heights.map((h, i) => `${x(i)} ${y(h, top)}`).join(' L');
@@ -52,11 +54,11 @@ const hillsOf = (heights: number[]): Hills => {
       x: x(peak),
       y: y(highest, top),
       labelX: Math.min(WIDTH - 14, Math.max(14, x(peak))),
-      label: `${Math.round(highest)} m`,
+      label: `${Math.round(highest)} ${unit}`,
     },
     grid: [0, top / 2, top].map((h) => ({
       y: y(h, top),
-      label: h === top ? `${h} m` : String(h),
+      label: h === top ? `${h} ${unit}` : String(h),
     })),
   };
 };
@@ -78,23 +80,26 @@ const windOf = (stretches: Stretch[], metres: number) => {
   });
 };
 
-const ticksOf = (metres: number) => {
-  const km = metres / 1000;
-  const step = STEPS.find((s) => km / s <= 6) ?? 200;
-  const count = Math.floor(km / step);
+const ticksOf = (metres: number, u: Show) => {
+  const length = distanceIn(metres, u);
+  const step = STEPS.find((s) => length / s <= 6) ?? 200;
+  const count = Math.floor(length / step);
   return Array.from({ length: count + 1 }, (_, i) => ({
-    x: round(((i * step) / km) * WIDTH),
-    label: i === count ? `${i * step} km` : String(i * step),
+    x: round(((i * step) / length) * WIDTH),
+    label: i === count ? `${i * step} ${u.distance}` : String(i * step),
   }));
 };
 
 /** Null when there's neither a hill nor a forecast to draw. */
 export const profile = (
-  heights: number[] | null,
+  heightsM: number[] | null,
   metres: number,
   stretches: Stretch[],
+  u: Show,
 ): Profile | null => {
-  const hills = heights && heights.length > 1 ? hillsOf(heights) : null;
+  const heights = heightsM?.map((h) => heightIn(h, u));
+  const hills =
+    heights && heights.length > 1 ? hillsOf(heights, heightUnit(u)) : null;
   const wind = windOf(stretches, stretches.at(-1)?.toM ?? metres);
   if (!hills && !wind.length) return null;
   return {
@@ -103,11 +108,11 @@ export const profile = (
       : `0 0 ${BOX} ${wind.length ? 154 : 138}`,
     label:
       hills && heights
-        ? `Elevation along the route, from ${Math.round(Math.min(...heights))} to ${Math.round(Math.max(...heights))} metres`
+        ? `Elevation along the route, from ${Math.round(Math.min(...heights))} to ${Math.round(Math.max(...heights))} ${heightUnit(u) === 'ft' ? 'feet' : 'metres'}`
         : 'Wind along the route',
     hills,
     wind,
-    ticks: ticksOf(metres),
+    ticks: ticksOf(metres, u),
     tickY: wind.length ? 150 : 134,
   };
 };
@@ -124,22 +129,25 @@ export type Spot = {
 /** What's at a fraction of the way along. */
 export const spot = (
   t: number,
-  heights: number[] | null,
+  heightsM: number[] | null,
   metres: number,
   stretches: Stretch[],
+  u: Show,
 ): Spot => {
+  const heights = heightsM?.map((h) => heightIn(h, u));
   const height = heights?.[Math.round(t * (heights.length - 1))];
   const length = stretches.at(-1)?.toM ?? 0;
   const effect = stretches.find(({ toM }) => t * length <= toM)?.effect;
-  const km = (t * metres) / 1000;
-  const distance = `${metres < 20_000 ? km.toFixed(1) : Math.round(km)} km`;
+  const along = distanceIn(t * metres, u);
+  const distance = `${metres < 20_000 ? along.toFixed(1) : Math.round(along)} ${u.distance}`;
   return {
     y: height === undefined || !heights ? null : y(height, scaleTop(heights)),
     distance,
-    height: height === undefined ? null : `${Math.round(height)} m`,
+    height:
+      height === undefined ? null : `${Math.round(height)} ${heightUnit(u)}`,
     read: [
       distance,
-      height === undefined ? null : `${Math.round(height)} m`,
+      height === undefined ? null : `${Math.round(height)} ${heightUnit(u)}`,
       effect ? EFFECTS[effect] : null,
     ]
       .filter(Boolean)

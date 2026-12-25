@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { LibraryRoute } from './library.ts';
+import { KM } from './units.ts';
 import {
   type Best,
   bestDay,
@@ -10,6 +11,7 @@ import {
   dayToShow,
   libraryFacts,
   panel,
+  pausedRoutes,
   type Ranking,
   type Recommendations,
   rankingOf,
@@ -114,6 +116,7 @@ const input = {
   checking: new Set<string>(),
   recsFailed: false,
   query: '',
+  units: KM,
 };
 
 test('the pill takes its words from the kind of recommendation', () => {
@@ -161,13 +164,16 @@ test('the best pick card', () => {
 
 test('chips show the sky for most of the ride, and the rain in words', () => {
   expect(
-    chips({
-      temperatureC: { minimum: 13.2, maximum: 15.4 },
-      averageWindSpeedKph: null,
-      maximumPrecipitationProbability: 0.4,
-      precipitationSummary: 'light_showers',
-      skyConditionDistanceFractions: { sunnyIntervals: 0.7, cloudy: 0.3 },
-    }),
+    chips(
+      {
+        temperatureC: { minimum: 13.2, maximum: 15.4 },
+        averageWindSpeedKph: null,
+        maximumPrecipitationProbability: 0.4,
+        precipitationSummary: 'light_showers',
+        skyConditionDistanceFractions: { sunnyIntervals: 0.7, cloudy: 0.3 },
+      },
+      KM,
+    ),
   ).toEqual([
     { icon: 'thermometer', text: '13–15°' },
     { icon: 'cloudSun', text: 'Sunny intervals' },
@@ -175,11 +181,14 @@ test('chips show the sky for most of the ride, and the rain in words', () => {
   ]);
   const { conditions } = best('', '', 0);
   const rain = (precipitationSummary: string, chance: number) =>
-    chips({
-      ...conditions,
-      precipitationSummary,
-      maximumPrecipitationProbability: chance,
-    }).at(-1);
+    chips(
+      {
+        ...conditions,
+        precipitationSummary,
+        maximumPrecipitationProbability: chance,
+      },
+      KM,
+    ).at(-1);
   expect(rain('possible', 0.3)).toEqual({
     icon: 'cloudRain',
     text: '30% chance of rain',
@@ -306,7 +315,7 @@ test('the library lists the routes not shortlisted, with where they came from', 
     src: 'cycle.travel',
   });
   expect(view.libraryCount).toBe('3 routes');
-  expect(libraryFacts(richmond)).toBe('15.7 km · 120 m');
+  expect(libraryFacts(richmond, KM)).toBe('15.7 km · 120 m');
   expect(source(richmond)).toBe('GPX upload');
 });
 
@@ -450,7 +459,7 @@ test('a route with no elevation leaves out its climb, and says so when climbing 
     shortlist: ['rp', 'kl', 'bh'],
     recs: { ...recs, unranked: [{ ...unranked, ascentM: null }] },
   });
-  expect(libraryFacts(flat)).toBe('31.5 km');
+  expect(libraryFacts(flat, KM)).toBe('31.5 km');
   expect(view.rows.find((r) => r.id === 'bh')).toMatchObject({
     l1: 'Elevation unavailable',
     l2: '31.5 km',
@@ -472,4 +481,20 @@ test('a ride is the best start or one of its alternatives, and a missing one fal
   expect(rideOf(some, 'bh', 0)).toBeUndefined();
   expect(rankingOf(some, 'bh')?.routeId).toBe('bh');
   expect(rankingOf(null, 'rp')).toBeUndefined();
+});
+
+test('while paused the routes stay to browse, with nothing scored', () => {
+  const sections = pausedRoutes(routes, [windsor.id, boxHill.id], '', KM);
+  expect(sections.map(({ title, count }) => [title, count])).toEqual([
+    ['Shortlist', '2 routes'],
+    ['Library', '2 routes'],
+  ]);
+  expect(sections[0]?.rows.map(({ id }) => id)).toEqual([
+    boxHill.id,
+    windsor.id,
+  ]);
+  const [only, ...rest] = pausedRoutes(routes, [windsor.id], 'WIND', KM);
+  expect(rest).toEqual([]);
+  expect(only).toMatchObject({ title: 'Shortlist', count: '1 route' });
+  expect(pausedRoutes(routes, [], 'nowhere', KM)).toEqual([]);
 });

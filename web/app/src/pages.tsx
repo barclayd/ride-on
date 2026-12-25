@@ -1,6 +1,7 @@
 import type { Handle, RemixNode } from 'remix/component';
 import { CycleMap } from './client/cycle-map.tsx';
 import { DayStrip, Overlays, Panel } from './client/panel.tsx';
+import type { Account } from './client/prefs.tsx';
 import { routes } from './routes.ts';
 
 function Document(handle: Handle<{ title?: string; children?: RemixNode }>) {
@@ -27,14 +28,13 @@ function Document(handle: Handle<{ title?: string; children?: RemixNode }>) {
 type Slots = {
   panel?: RemixNode;
   dayStrip?: RemixNode;
-  controls?: RemixNode;
   overlay?: RemixNode;
 };
 
 /** Every signed-in screen (SPEC §5.3): the map never unmounts; routes only swap the slots. */
 function MapShell(handle: Handle<Slots>) {
   return () => {
-    const { panel, dayStrip, controls, overlay } = handle.props;
+    const { panel, dayStrip, overlay } = handle.props;
     return (
       <main class="shell">
         <CycleMap />
@@ -44,29 +44,19 @@ function MapShell(handle: Handle<Slots>) {
             {dayStrip}
           </fieldset>
         )}
-        {controls && <div class="controls">{controls}</div>}
         {overlay}
       </main>
     );
   };
 }
 
-export function Home() {
+export function Home(handle: Handle<{ account: Account }>) {
   return () => (
     <Document>
       <MapShell
-        panel={<Panel />}
+        panel={<Panel account={handle.props.account} />}
         dayStrip={<DayStrip />}
         overlay={<Overlays />}
-        controls={
-          // ponytail: sign-out moves into Preferences (SPEC §7.4) with the v1 panel.
-          // data-rmx-document: a full page load, so the last rider's board doesn't stay in memory.
-          <form method="post" action={routes.signOut.href()} data-rmx-document>
-            <button class="control glass" type="submit">
-              Sign out
-            </button>
-          </form>
-        }
       />
     </Document>
   );

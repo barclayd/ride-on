@@ -1,21 +1,38 @@
 import { isGold } from '@ride-on/core/score';
 import {
   Check,
+  CirclePause,
   Clock,
   Flag,
   LoaderCircle,
   Plus,
   Route,
   Search,
+  Settings,
   Sparkles,
   TriangleAlert,
   Umbrella,
 } from 'lucide-static';
-import { clientEntry, type Handle, on, ref } from 'remix/component';
+import {
+  clientEntry,
+  type Handle,
+  on,
+  type RemixNode,
+  ref,
+} from 'remix/component';
 import { board } from './board.ts';
 import { DetailView } from './detail.tsx';
 import { colour, ICONS, icon, TONES } from './icons.tsx';
-import { browserToday, panel, strip } from './view.ts';
+import { type Page, pausedText, type User } from './prefs.ts';
+import {
+  type Account,
+  type Left,
+  PreferencesView,
+  Resume,
+  TemperatureView,
+  WindView,
+} from './prefs.tsx';
+import { browserToday, panel, pausedRoutes, strip } from './view.ts';
 
 /** Pointing at a row lifts its line on the map, and pointing at a line lights its row. */
 const hover = (id: string) => [
@@ -24,12 +41,15 @@ const hover = (id: string) => [
 ];
 const hovered = (id: string) => (board.hovered === id ? ' hover' : '');
 
+/** What opened the preferences, for coming back to it. */
+const PREFERENCES = 'preferences';
+
 /** The route's name, whose link covers its whole row: a click opens the detail here, ⌘-click a tab. */
 const open = (id: string, name: string) => (
   <a
     class="open"
     href={`/routes/${id}`}
-    data-route={id}
+    data-open={id}
     mix={on('click', (event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
         return;
@@ -44,12 +64,16 @@ const open = (id: string, name: string) => (
 /** The panel's header and list (SPEC §6.1): best pick, shortlist, routes that don't fit, library. */
 export const Panel = clientEntry(
   '/assets/panel.js#Panel',
-  function Panel(handle: Handle) {
+  function Panel(handle: Handle<{ account: Account }>) {
     let query = '';
     // The list as it was left, for coming back to it: its scroll, and the route that was opened.
     let shown = false;
     let top = 0;
     let last: string | null = null;
+    let left: Left = { top: 0, open: null };
+    // How deep the panel was, so going in slides one way and coming back the other.
+    let depth: number | null = null;
+    let slide = '';
     // Browser only: the board is a module singleton, so it must never load or subscribe on the server.
     handle.queueTask(() => {
       board.addEventListener('change', () => handle.update(), {
@@ -58,9 +82,34 @@ export const Panel = clientEntry(
       board.load();
     });
 
+    /** Every view the panel shows slides in as it opens, but not as the page loads. */
+    const view = (key: string, level: number, body: RemixNode) => {
+      if (depth !== null && depth !== level)
+        slide = level > depth ? ' v-push' : ' v-pop';
+      depth = level;
+      return (
+        <div key={key} class={`view${slide}`}>
+          {body}
+        </div>
+      );
+    };
+
+    const pages: Record<Page, (user: User) => RemixNode> = {
+      home: (user) => (
+        <PreferencesView
+          user={user}
+          account={handle.props.account}
+          left={left}
+          focus={shown}
+        />
+      ),
+      temperature: (user) => <TemperatureView user={user} focus={shown} />,
+      wind: (user) => <WindView user={user} focus={shown} />,
+    };
+
     return () => {
-      const { library } = board;
-      const view =
+      const { library, user, page } = board;
+      const list =
         library &&
         panel({
           routes: library.routes,
@@ -69,20 +118,35 @@ export const Panel = clientEntry(
           checking: board.checking,
           recsFailed: board.recsFailed,
           query,
+          units: board.units,
         });
       if (board.selected && library) {
         last = board.selected;
-        return (
+        return view(
+          board.selected,
+          1,
           <DetailView
-            key={board.selected}
             id={board.selected}
             focus={shown}
-            footer={view?.footer ?? null}
-          />
+            footer={list?.footer ?? null}
+          />,
         );
       }
-      shown = !!view;
-      return (
+      if (page && user) {
+        last = PREFERENCES;
+        const shownPage = view(
+          page,
+          page === 'home' ? 1 : 2,
+          pages[page](user),
+        );
+        shown = true;
+        return shownPage;
+      }
+      left = { top: 0, open: null };
+      shown = !!list;
+      return view(
+        'list',
+        0,
         <>
           <div class="panel-h">
             <label class="search">
@@ -98,6 +162,17 @@ export const Panel = clientEntry(
                 })}
               />
             </label>
+            {user && (
+              <button
+                class="icon-btn"
+                type="button"
+                aria-label="Preferences"
+                data-open={PREFERENCES}
+                mix={on('click', () => board.openPage('home'))}
+              >
+                {icon(Settings)}
+              </button>
+            )}
           </div>
           <div
             class={board.stale ? 'panel-s stale' : 'panel-s'}
@@ -107,74 +182,119 @@ export const Panel = clientEntry(
               }),
               ref((node) => {
                 (node as HTMLElement).scrollTop = top;
-                node
-                  .querySelector<HTMLElement>(`[data-route="${last}"]`)
+                node.parentElement
+                  ?.querySelector<HTMLElement>(`[data-open="${last}"]`)
                   ?.focus();
                 last = null;
               }),
             ]}
           >
-            {!view ? (
+            {!list ? (
               // ponytail: the designed loading and error states are 2.6 (SPEC §7.8).
               <p class="hint">
                 {board.failed
                   ? "Couldn't load your routes."
                   : 'Loading your routes…'}
               </p>
+            ) : board.paused && user && library ? (
+              <>
+                <div class="card">
+                  <div class="pc">
+                    {icon(CirclePause)}
+                    <div>
+                      <div class="pc-t">
+                        {pausedText(user.pause?.until ?? null).title}
+                      </div>
+                      <div class="sub">
+                        {pausedText(user.pause?.until ?? null).text}
+                      </div>
+                    </div>
+                  </div>
+                  <Resume />
+                </div>
+                {pausedRoutes(
+                  library.routes,
+                  board.shortlist,
+                  query,
+                  board.units,
+                ).map(({ title, count, rows }) => (
+                  <div key={title}>
+                    <div class="section-h">
+                      <h3>{title}</h3>
+                      <span>{count}</span>
+                    </div>
+                    <div class="list">
+                      {rows.map((row) => (
+                        <div
+                          key={row.id}
+                          class={`row lib${hovered(row.id)}`}
+                          mix={hover(row.id)}
+                        >
+                          <div class="thumb">{icon(Route)}</div>
+                          <div class="f1 minw0">
+                            <div class="name">{open(row.id, row.name)}</div>
+                            <div class="sub">{row.facts}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </>
             ) : (
               <>
-                {view.best && (
+                {list.best && (
                   <div
-                    class={`card${hovered(view.best.id)}`}
-                    mix={hover(view.best.id)}
+                    class={`card${hovered(list.best.id)}`}
+                    mix={hover(list.best.id)}
                   >
                     <span
                       class={
-                        view.best.pick === 'Best pick' ? 'pill' : 'pill plain'
+                        list.best.pick === 'Best pick' ? 'pill' : 'pill plain'
                       }
                     >
-                      {icon(view.best.pick === 'Best pick' ? Sparkles : Flag)}
-                      {view.best.pick} · {view.best.day}
+                      {icon(list.best.pick === 'Best pick' ? Sparkles : Flag)}
+                      {list.best.pick} · {list.best.day}
                     </span>
                     <div class="hero">
                       <div class="f1 minw0">
-                        <h2>{open(view.best.id, view.best.name)}</h2>
-                        <div class="dep">{view.best.dep}</div>
-                        <div class="facts">{view.best.facts}</div>
+                        <h2>{open(list.best.id, list.best.name)}</h2>
+                        <div class="dep">{list.best.dep}</div>
+                        <div class="facts">{list.best.facts}</div>
                       </div>
                       <div class="hero-score">
-                        <b class={view.best.gold ? 'gold live' : undefined}>
-                          {view.best.score}
+                        <b class={list.best.gold ? 'gold live' : undefined}>
+                          {list.best.score}
                         </b>
                         <span
                           class="bar rline"
-                          style={{ background: colour(view.best.id) }}
+                          style={{ background: colour(list.best.id) }}
                         />
-                        <span>{view.best.word}</span>
+                        <span>{list.best.word}</span>
                       </div>
                     </div>
                     <div class="chips">
-                      {view.best.chips.map((chip) => (
+                      {list.best.chips.map((chip) => (
                         <span key={chip.icon} class="chip">
                           {icon(ICONS[chip.icon])}
                           {chip.text}
                         </span>
                       ))}
                     </div>
-                    <div class={`verdict ${view.best.verdict.tone}`}>
-                      {icon(TONES[view.best.verdict.tone])}
-                      {view.best.verdict.text}
+                    <div class={`verdict ${list.best.verdict.tone}`}>
+                      {icon(TONES[list.best.verdict.tone])}
+                      {list.best.verdict.text}
                     </div>
                   </div>
                 )}
                 <div>
                   <div class="section-h">
                     <h3>Shortlist</h3>
-                    <span>{view.count}</span>
+                    <span>{list.count}</span>
                   </div>
-                  {view.rows.length ? (
+                  {list.rows.length ? (
                     <div class="list">
-                      {view.rows.map((row) => (
+                      {list.rows.map((row) => (
                         <div
                           key={row.id}
                           class={`row${hovered(row.id)}`}
@@ -214,13 +334,13 @@ export const Panel = clientEntry(
                     )
                   )}
                 </div>
-                {view.doesntFit.length > 0 && (
+                {list.doesntFit.length > 0 && (
                   <div>
                     <div class="section-h">
                       <h3>Doesn't Fit Your Window</h3>
                     </div>
                     <div class="list">
-                      {view.doesntFit.map((row) => (
+                      {list.doesntFit.map((row) => (
                         <div
                           key={row.id}
                           class={`row${hovered(row.id)}`}
@@ -243,14 +363,14 @@ export const Panel = clientEntry(
                     </div>
                   </div>
                 )}
-                {view.library.length > 0 && (
+                {list.library.length > 0 && (
                   <div>
                     <div class="section-h">
                       <h3>Library</h3>
-                      <span>{view.libraryCount}</span>
+                      <span>{list.libraryCount}</span>
                     </div>
                     <div class="list">
-                      {view.library.map((row) => (
+                      {list.library.map((row) => (
                         <div
                           key={row.id}
                           class={`row lib${hovered(row.id)}`}
@@ -278,10 +398,10 @@ export const Panel = clientEntry(
                     </div>
                   </div>
                 )}
-                {view.footer && (
+                {list.footer && (
                   <div class="footer">
-                    {view.footer.updated}
-                    {view.footer.attribution.map(({ text, url }) => (
+                    {list.footer.updated}
+                    {list.footer.attribution.map(({ text, url }) => (
                       <>
                         <br />
                         <a href={url} target="_blank" rel="noreferrer">
@@ -294,7 +414,7 @@ export const Panel = clientEntry(
               </>
             )}
           </div>
-        </>
+        </>,
       );
     };
   },
