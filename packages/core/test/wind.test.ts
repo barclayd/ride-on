@@ -7,7 +7,7 @@ import type {
   Preferences,
   WindStretch,
 } from '../src/types';
-import { compass, SKETCH, windPanel, windSketch } from '../src/wind';
+import { compass, heading, SKETCH, windPanel, windSketch } from '../src/wind';
 
 const C = (more: Partial<Conditions> = {}): Conditions => ({
   temperatureC: { minimum: 10, maximum: 14 },
@@ -356,4 +356,16 @@ test('a one-way ride gets a finish, labels clear of the wind key, and the wind t
   expect(light?.sentence).toBe(
     'Heads north-east in light wind. Light wind from the south-west.',
   );
+});
+
+test('headings name the nearest of eight directions, past a full turn too', () => {
+  expect([0, 22, 23, 180, 338, 360, -90].map(heading)).toEqual([
+    'north',
+    'north',
+    'north-east',
+    'south',
+    'north',
+    'north',
+    'west',
+  ]);
 });

@@ -35,6 +35,7 @@ const HEADINGS = [
 const sector = (degrees: number) =>
   Math.round((((degrees % 360) + 360) % 360) / 45) % 8;
 export const compass = (degrees: number) => item(POINTS, sector(degrees));
+export const heading = (degrees: number) => item(HEADINGS, sector(degrees));
 
 // A part of the ride in ride order: a wind stretch, or a ride hour when the API sends none.
 type Span = {

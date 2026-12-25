@@ -254,6 +254,8 @@ export type RoadConditions = {
   stretches?: { fromM: number; toM: number; condition: RoadCondition }[];
   meanRainLast24hMm: number | null;
   scoringApplied: boolean;
+  // Apple Weather's rain history, whichever provider the forecast comes from.
+  source?: { providerId: string; attribution: Attribution };
 };
 export type ScoreChange = {
   by: number; // to - from, never zero
