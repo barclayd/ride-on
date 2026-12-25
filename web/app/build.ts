@@ -23,6 +23,10 @@ const result = await Bun.build({
   format: 'esm',
   splitting: true, // one shared remix/component runtime for the entry and every client entry
   minify: true,
+  // Which build an error came from (SPEC §11.3).
+  define: {
+    'process.env.RELEASE': JSON.stringify(process.env.GITHUB_SHA ?? 'dev'),
+  },
   naming: { entry: '[name].[ext]', chunk: 'chunk-[hash].[ext]' },
 });
 if (!result.success) {
