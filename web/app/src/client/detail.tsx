@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronLeft,
   CircleMinus,
+  CirclePause,
   Clock,
   Cloud,
   CloudOff,
@@ -33,6 +34,7 @@ import {
   type StateIcon,
 } from './detail.ts';
 import { colour, ICONS, icon, TONES } from './icons.tsx';
+import { Resume } from './prefs.tsx';
 import { BOX, EFFECTS, profile, spot, WIDTH } from './profile.ts';
 
 const NOTES: Record<NoteIcon, string> = {
@@ -45,6 +47,7 @@ const NOTES: Record<NoteIcon, string> = {
   water: Waves,
 };
 const STATES: Record<StateIcon, string> = {
+  paused: CirclePause,
   route: Route,
   waiting: LoaderCircle,
   elevation: Mountain,
@@ -129,7 +132,7 @@ const crossed = (at: number, from: number) => {
   const turn = Math.abs(at - from) % 180;
   return Math.min(turn, 180 - turn) < 20;
 };
-const compass = ({ from, speed }: NonNullable<Scored['wind']>) => (
+const compass = ({ from, speed, unit }: NonNullable<Scored['wind']>) => (
   <div class="cwrap">
     <svg class="compass" viewBox="0 0 104 104" aria-hidden="true">
       <circle
@@ -168,16 +171,16 @@ const compass = ({ from, speed }: NonNullable<Scored['wind']>) => (
     </svg>
     <div class="cspd">
       <b>{speed}</b>
-      <small>km/h</small>
+      <small>{unit}</small>
     </div>
   </div>
 );
 
-const forecast = ({ hours }: Scored) => {
+const forecast = ({ hours, windUnit }: Scored) => {
   const rows = [
     ['Temperature', hours.map((hour) => hour.temperature)],
-    ['Wind, km/h', hours.map((hour) => hour.wind)],
-    ['Gusts, km/h', hours.map((hour) => hour.gusts)],
+    [`Wind, ${windUnit}`, hours.map((hour) => hour.wind)],
+    [`Gusts, ${windUnit}`, hours.map((hour) => hour.gusts)],
     ['Rain', hours.map((hour) => hour.rain)],
   ] as const;
   return (
@@ -424,7 +427,9 @@ const windCard = ({ wind, start, finish }: Scored) =>
         {compass(wind)}
         <div class="minw0">
           <div class="wn-h">{wind.title}</div>
-          <div class="sub">{wind.speed} km/h on average</div>
+          <div class="sub">
+            {wind.speed} {wind.unit} on average
+          </div>
           {wind.gusts && (
             <div class={wind.gusts.warn ? 'sub warn' : 'sub'}>
               {wind.gusts.title}
@@ -498,11 +503,12 @@ function Along(
   return () => {
     const { id, metres, stretches } = handle.props;
     const heights = board.library?.heights.get(id);
-    const chart = profile(heights ?? null, metres, stretches);
+    const chart = profile(heights ?? null, metres, stretches, board.units);
     const waiting = heights === undefined;
     if (!waiting && !chart) return null;
     const { scrub } = board;
-    const at = scrub && spot(scrub.t, heights ?? null, metres, stretches);
+    const at =
+      scrub && spot(scrub.t, heights ?? null, metres, stretches, board.units);
     const x = scrub ? scrub.t * WIDTH : 0;
     const hint = waiting
       ? ''
@@ -796,9 +802,11 @@ export function DetailView(
         listed: board.shortlist.includes(id),
         recs: board.recs,
         recsFailed: board.recsFailed,
+        paused: board.paused,
         departure: board.departure,
         lastRidden: board.lastRidden.get(id) ?? null,
         origin: location.origin,
+        units: board.units,
       });
     return (
       <>
@@ -857,13 +865,23 @@ export function DetailView(
                       <div class="sub">{d.state.text}</div>
                     </div>
                   </div>
-                  {!d.listed && (
+                  {d.state.icon === 'paused' && <Resume />}
+                  {d.state.icon === 'route' && (
                     <button
                       class="btn tint"
                       type="button"
                       mix={on('click', () => board.add(id))}
                     >
                       Add to Shortlist
+                    </button>
+                  )}
+                  {d.state.icon === 'elevation' && (
+                    <button
+                      class="btn"
+                      type="button"
+                      mix={on('click', () => board.openPage('home'))}
+                    >
+                      Change Climbing Preference
                     </button>
                   )}
                 </div>

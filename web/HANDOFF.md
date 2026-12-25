@@ -85,8 +85,7 @@ Read it with:
     - If a day's request fails, the strip goes back to the day the list still shows.
     - A rain-out is a day whose best ride fails the rain chance limit, as suggested below. It reads
       right on Apple Weather, but a low limit can put the umbrella on a day the best pick calls dry.
-    - The map's three credits moved up, clear of the strip and the phone's sheet. SPEC §5.1's single
-      fading credit waits for About to hold the others (PR 7).
+    - The map's credits sit clear of the strip and the phone's sheet.
 12. **`packages/core` is built** (PR 4), and the extension and the web app both use it.
     - It holds `wind`, `temperature`, `rain`, `roads`, `conditions`, `score`, `format`, `types` and `api`.
       Import one at a time, such as `@ride-on/core/wind`. There's no build step.
@@ -119,6 +118,21 @@ Read it with:
     - A route off the shortlist shows its facts, its surface and Add to shortlist.
     - Two parts of the spec have no PR yet: the hover card on the map (SPEC §6.7) and the phone sheet's
       detents.
+15. **Preferences and Pause are built** (PR 7), at `/preferences`, `/preferences/temperature` and
+    `/preferences/wind`. Any other section shows the list. Passkeys are still to come.
+    - `client/prefs.ts` holds the rules: the steps, limits, months and wording. `client/prefs.tsx` draws
+      the three pages.
+    - `board` makes the changes. It shows one straight away, sends it with `expectedVersion` once the
+      rider stops, dims the scores and asks for new rankings. If something else has changed the profile
+      (a 409), it fetches the profile again and puts the rider's change on top.
+    - The API has gained `settings.units`, so °C/°F and km/h/mph are saved there too. Until a rider picks
+      one, `client/units.ts` goes by the browser's region.
+    - A weather setting that matches none of a menu's choices reads "Custom", and stays until the rider
+      picks another.
+    - While Ride On is paused, the list and the detail keep their facts, the lines go grey and there are no
+      scores. Resume brings them back.
+    - About holds every map and weather credit, so the map shows SPEC §5.1's single "© OpenStreetMap",
+      which fades. The map behind sign-in keeps them all, as nobody can reach About from there.
 
 ## Decisions since the spec
 
@@ -385,8 +399,8 @@ The order of the sections is in SPEC §7.2, and boards 2b to 2i show each one.
     month's.
 - **Recently Ridden:** the prototype says 28 days, the API's default. Keep a rider's own
   `lookbackDays` if they have one, and show that number.
-- **Units:** the profile stores km or miles only. Keep °C/°F and km/h/mph on the device, as the
-  extension does.
+- **Units:** `settings.display.unit` holds km or miles, and `settings.units` holds °C/°F and
+  km/h/mph.
 - **Pause:** `PUT` and `DELETE /users/me/pause`.
 - The settings button beside the search arrives with this PR. Sign-out moves in here, so remove the
   `ponytail:` sign-out chip in `app/src/pages.tsx`.

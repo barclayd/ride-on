@@ -19,6 +19,13 @@ export type Selection = Pick<
   components['schemas']['SelectionResponse']['selection'],
   'version' | 'routeIds'
 >;
+/** From `GET /weather-providers`, which the API's contract doesn't list. */
+export type Provider = {
+  id: string;
+  name: string;
+  configured: boolean;
+  attribution: { text: string; url: string }[];
+};
 export type Library = {
   routes: LibraryRoute[];
   /** Shortlisted route ids, in the rider's order. */
@@ -49,6 +56,9 @@ export const get = async <T>(path: string, signal?: AbortSignal) => {
   if (!response.ok) throw new Error(`${path} answered ${response.status}`);
   return (await response.json()) as T;
 };
+
+export const loadProviders = async () =>
+  (await get<{ providers: Provider[] }>('/api/weather-providers')).providers;
 
 const allRoutes = async (signal?: AbortSignal) => {
   const routes: LibraryRoute[] = [];

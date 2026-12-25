@@ -37,6 +37,12 @@ router.map(routes, {
       // The same page as home: the client opens the route from the URL.
       return showMap(context.request, context.url, context.render);
     },
+    async preferences(context) {
+      return showMap(context.request, context.url, context.render);
+    },
+    async preferencesSection(context) {
+      return showMap(context.request, context.url, context.render);
+    },
     signIn(context) {
       return context.render(
         <SignIn next={safeNext(context.url.searchParams.get('next'))} />,
@@ -180,7 +186,15 @@ async function showMap(request: Request, url: URL, render: RenderFunction) {
   const headers = new Headers();
   for (const cookie of me.headers.getSetCookie())
     headers.append('Set-Cookie', cookie);
-  return render(<Home />, { headers });
+  const { user } = (await me.json()) as {
+    user: { email?: string | null; providers?: string[] };
+  };
+  return render(
+    <Home
+      account={{ email: user.email ?? null, providers: user.providers ?? [] }}
+    />,
+    { headers },
+  );
 }
 
 export default { fetch: (request: Request) => router.fetch(request) };

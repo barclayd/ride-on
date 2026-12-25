@@ -3,6 +3,9 @@ import { get, post, route } from 'remix/routes';
 export const routes = route({
   home: get('/'),
   route: get('/routes/:routeId'),
+  // The same page as home: the preferences push inside its panel (SPEC §4).
+  preferences: get('/preferences'),
+  preferencesSection: get('/preferences/:section'),
   signIn: get('/sign-in'),
   startSignIn: post('/sign-in'),
   callback: get('/auth/callback'),

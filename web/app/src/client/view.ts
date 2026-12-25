@@ -5,13 +5,16 @@ import { NO_FORECAST, SKY_NAMES, wetText } from '@ride-on/core/conditions';
 import {
   addDays,
   clock,
+  degrees,
   localDate,
   longWeekday,
+  speed,
   weekday,
 } from '@ride-on/core/format';
 import { isGold, scoreWord } from '@ride-on/core/score';
 import type * as Core from '@ride-on/core/types';
 import type { LibraryRoute } from './library.ts';
+import { climb, distance, height, type Show } from './units.ts';
 
 /** Core's conditions; a ride whose forecast has gaps comes with nulls. */
 export type Conditions = Partial<
@@ -157,12 +160,6 @@ export const verdictLine = ({
       : { text: 'Not one for today', tone: 'low' };
 };
 
-export const km = (m: number) => (m / 1000).toFixed(1);
-
-/** ` · 420 m climb`, or nothing for a route without elevation. */
-export const climb = (ascentM: number | null) =>
-  ascentM === null ? '' : ` · ${Math.round(ascentM)} m climb`;
-
 /** Today where the browser is, before any forecast says which time zone counts. */
 export const browserToday = () =>
   localDate(new Date(), new Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -178,14 +175,14 @@ export const dayName = (date: string, recs: Recommendations) => {
 export const span = (best: Best, recs: Recommendations) =>
   `${clock(best.departureAt, recs.timeZone)} → ~${clock(best.finishAt, recs.timeZone)}`;
 
-export const temps = ({ temperatureC: t }: Conditions) => {
+export const temps = ({ temperatureC: t }: Conditions, u: Show) => {
   if (!t) return null;
-  const [lo, hi] = [Math.round(t.minimum), Math.round(t.maximum)];
+  const [lo, hi] = [degrees(t.minimum, u), degrees(t.maximum, u)];
   return lo === hi ? `${lo}°` : `${lo}–${hi}°`;
 };
 
-const wind = ({ averageWindSpeedKph: w }: Conditions) =>
-  w === null ? null : `${Math.round(w)} km/h`;
+const wind = ({ averageWindSpeedKph: w }: Conditions, u: Show) =>
+  w === null ? null : speed(w, u);
 
 const SKY: Record<string, Chip | null> = {
   sunny: { icon: 'sun', text: SKY_NAMES.sunny },
@@ -213,8 +210,8 @@ const RAIN_ICON: Record<string, IconName> = {
   thunder: 'cloudLightning',
 };
 
-export const chips = (c: Conditions): Chip[] => {
-  const [t, w, wet] = [temps(c), wind(c), wetText(c)];
+export const chips = (c: Conditions, u: Show): Chip[] => {
+  const [t, w, wet] = [temps(c, u), wind(c, u), wetText(c)];
   const list: (Chip | null)[] = [
     t ? { icon: 'thermometer', text: t } : null,
     w ? { icon: 'wind', text: w } : null,
@@ -229,18 +226,19 @@ export const chips = (c: Conditions): Chip[] => {
   return list.filter((chip): chip is Chip => !!chip);
 };
 
-const conditionsLine = (c: Conditions) =>
-  [temps(c), wind(c), (wetText(c) ?? 'Dry').toLowerCase()].filter(Boolean);
+const conditionsLine = (c: Conditions, u: Show) =>
+  [temps(c, u), wind(c, u), (wetText(c) ?? 'Dry').toLowerCase()].filter(
+    Boolean,
+  );
 
-export const failureText = ({ standard, actual }: Failure) => {
-  const n = Math.round(actual);
+export const failureText = ({ standard, actual }: Failure, u: Show) => {
   switch (standard) {
     case 'maximumGustKph':
-      return `gusts ${n} km/h`;
+      return `gusts ${speed(actual, u)}`;
     case 'minimumTemperatureC':
-      return `low of ${n}°`;
+      return `low of ${degrees(actual, u)}°`;
     case 'maximumTemperatureC':
-      return `high of ${n}°`;
+      return `high of ${degrees(actual, u)}°`;
     case 'maximumPrecipitationRateMmH':
       return `rain ${actual.toFixed(1)} mm/h`;
     case 'maximumPrecipitationProbability':
@@ -298,13 +296,41 @@ export const source = (route: LibraryRoute) =>
     ? (SOURCES[route.source.providerId] ?? route.source.providerId)
     : 'GPX upload';
 
-export const libraryFacts = (route: LibraryRoute) => {
+export const libraryFacts = (route: LibraryRoute, u: Show) => {
   const unpaved = route.surfaceSummary?.unpavedFraction;
   return [
-    `${km(route.distanceM)} km`,
-    ...(route.ascentM === null ? [] : [`${Math.round(route.ascentM)} m`]),
+    distance(route.distanceM, u),
+    ...(route.ascentM === null ? [] : [height(route.ascentM, u)]),
     ...(unpaved == null ? [] : [`${Math.round(unpaved * 100)}% unpaved`]),
   ].join(' · ');
+};
+
+/** The routes while Ride On is paused (SPEC §7.5): still there to browse, with nothing scored. */
+export const pausedRoutes = (
+  routes: LibraryRoute[],
+  shortlist: string[],
+  query: string,
+  u: Show,
+) => {
+  const q = query.trim().toLowerCase();
+  const found = routes
+    .filter((route) => route.name.toLowerCase().includes(q))
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .map((route) => ({
+      id: route.id,
+      name: route.name,
+      facts: libraryFacts(route, u),
+    }));
+  const listed = (row: { id: string }) => shortlist.includes(row.id);
+  return [
+    { title: 'Shortlist', rows: found.filter(listed) },
+    { title: 'Library', rows: found.filter((row) => !listed(row)) },
+  ]
+    .filter(({ rows }) => rows.length)
+    .map((section) => ({
+      ...section,
+      count: `${section.rows.length} route${section.rows.length === 1 ? '' : 's'}`,
+    }));
 };
 
 export type PanelInput = {
@@ -316,6 +342,7 @@ export type PanelInput = {
   /** The forecast for `checking` failed. */
   recsFailed: boolean;
   query: string;
+  units: Show;
 };
 
 export type Panel = {
@@ -339,6 +366,7 @@ export const panel = ({
   checking,
   recsFailed,
   query,
+  units,
 }: PanelInput): Panel => {
   const byId = new Map(routes.map((route) => [route.id, route]));
   const name = (id: string, fallback = '') => byId.get(id)?.name ?? fallback;
@@ -364,11 +392,11 @@ export const panel = ({
           day: dayName(top.best.date, recs),
           name: name(top.routeId, top.routeName),
           dep: span(top.best, recs),
-          facts: `↔ ${km(top.distanceM)} km${climb(top.ascentM)}`,
+          facts: `↔ ${distance(top.distanceM, units)}${climb(top.ascentM, units)}`,
           score: Math.round(top.best.score),
           gold: isGold(top.best.score),
           word: scoreWord(top.best.score),
-          chips: chips(top.best.conditions),
+          chips: chips(top.best.conditions, units),
           verdict: verdictLine(top),
         }
       : null;
@@ -387,12 +415,13 @@ export const panel = ({
       gold: isGold(r.best.score),
       delta: by > 0 ? `▲ ${by}` : by < 0 ? `▼ ${-by}` : '',
       l1: `${scoreWord(r.best.score)} · ${span(r.best, recs)}`,
-      l2: [`${km(r.distanceM)} km`, ...conditionsLine(r.best.conditions)].join(
-        ' · ',
-      ),
+      l2: [
+        distance(r.distanceM, units),
+        ...conditionsLine(r.best.conditions, units),
+      ].join(' · '),
       below:
         r.verdict.status === 'below_minimums'
-          ? `Below your minimums: ${r.best.standards.failures.map(failureText).join(', ')}`
+          ? `Below your minimums: ${r.best.standards.failures.map((failure) => failureText(failure, units)).join(', ')}`
           : '',
     });
   }
@@ -405,7 +434,7 @@ export const panel = ({
       doesntFit.push({
         id: r.routeId,
         name: name(r.routeId, r.routeName),
-        facts: `${km(r.distanceM)} km${climb(r.ascentM)}`,
+        facts: `${distance(r.distanceM, units)}${climb(r.ascentM, units)}`,
         reason: r.verdict.reason,
       });
     else
@@ -419,7 +448,7 @@ export const panel = ({
           r.verdict.code === 'missing_elevation'
             ? 'Elevation unavailable'
             : r.verdict.reason,
-        l2: `${km(r.distanceM)} km`,
+        l2: distance(r.distanceM, units),
         below: '',
       });
   }
@@ -435,7 +464,7 @@ export const panel = ({
       gold: false,
       delta: '',
       l1: recsFailed ? "Couldn't check the forecast" : 'Checking the forecast…',
-      l2: `${km(route.distanceM)} km`,
+      l2: distance(route.distanceM, units),
       below: '',
     });
   }
@@ -445,7 +474,7 @@ export const panel = ({
     .map((route) => ({
       id: route.id,
       name: route.name,
-      facts: libraryFacts(route),
+      facts: libraryFacts(route, units),
       src: source(route),
     }));
   const rest = routes.length - shortlist.length;
