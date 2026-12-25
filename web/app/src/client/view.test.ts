@@ -12,6 +12,8 @@ import {
   panel,
   type Ranking,
   type Recommendations,
+  rankingOf,
+  rideOf,
   shownDay,
   source,
   strip,
@@ -433,4 +435,41 @@ test('the strip holds seven blank days until the forecast is in', () => {
     true,
   );
   expect(summary).toBe('');
+});
+
+test('a route with no elevation leaves out its climb, and says so when climbing decides', () => {
+  const flat = { ...boxHill, ascentM: null };
+  const unranked = ranking(flat, null, {
+    status: 'incomplete',
+    code: 'missing_elevation',
+    reason: 'No elevation.',
+  });
+  const view = panel({
+    ...input,
+    routes: [richmond, kingston, windsor, flat],
+    shortlist: ['rp', 'kl', 'bh'],
+    recs: { ...recs, unranked: [{ ...unranked, ascentM: null }] },
+  });
+  expect(libraryFacts(flat)).toBe('31.5 km');
+  expect(view.rows.find((r) => r.id === 'bh')).toMatchObject({
+    l1: 'Elevation unavailable',
+    l2: '31.5 km',
+  });
+});
+
+test('a ride is the best start or one of its alternatives, and a missing one falls back to the best', () => {
+  const later = best('2026-10-31T14:30:00.000Z', '2026-10-31T15:17:05Z', 90);
+  const [first, second] = recs.rankings;
+  if (!first || !second) throw new Error('no rankings');
+  const some = {
+    ...recs,
+    rankings: [{ ...first, alternatives: [later] }],
+    unranked: [ranking(boxHill, null)],
+  };
+  expect(rideOf(some, 'rp', 0)).toBe(first.best ?? undefined);
+  expect(rideOf(some, 'rp', 1)).toBe(later);
+  expect(rideOf(some, 'rp', 3)).toBe(first.best ?? undefined);
+  expect(rideOf(some, 'bh', 0)).toBeUndefined();
+  expect(rankingOf(some, 'bh')?.routeId).toBe('bh');
+  expect(rankingOf(null, 'rp')).toBeUndefined();
 });

@@ -4,10 +4,12 @@ import {
   api,
   get,
   type Library,
+  loadHeights,
+  loadLastRidden,
   loadLibrary,
   type Selection,
 } from './library.ts';
-import { handOver, routeSlots } from './slots.ts';
+import { handOver, keepSlot, routeSlots } from './slots.ts';
 import {
   bestDay,
   browserToday,
@@ -16,22 +18,21 @@ import {
   dayToShow,
   MAX,
   type Recommendations,
+  rideOf,
   shownDay,
 } from './view.ts';
 
 type Swap = { add: string; out: string };
+type EventName = 'change' | 'shortlist' | 'hover' | 'select' | 'fit' | 'scrub';
 const json = { 'Content-Type': 'application/json' };
 
 /**
  * The signed-in screen's state: the library, the shortlist and its scores. The panel, its overlays and
  * the map all use this one instance (Bun puts it in a chunk they share). Events: `change` for any
- * change, `shortlist` when the map has to recolour, `hover` when a route is pointed at.
+ * change, `shortlist` when the map has to recolour, `hover` when a route is pointed at, `select` when a
+ * route's detail opens or closes, `fit` when the map should move to it, and `scrub` for a place on it.
  */
-class Board extends TypedEventTarget<{
-  change: Event;
-  shortlist: Event;
-  hover: Event;
-}> {
+class Board extends TypedEventTarget<Record<EventName, Event>> {
   library: Library | null = null;
   failed = false;
   /** Shortlisted route ids, in the rider's order. */
@@ -49,18 +50,27 @@ class Board extends TypedEventTarget<{
   checking = new Set<string>();
   recsFailed = false;
   hovered: string | null = null;
+  /** The route whose detail is open: `/routes/:id`. */
+  selected: string | null = null;
+  /** The start its detail shows: 0 is the best, 1–3 the next ones. */
+  departure = 0;
+  /** The selected route's line shows its wind. */
+  wind = false;
+  /** A place on the selected route, as a fraction of its length, and where the rider is pointing at it. */
+  scrub: { t: number; from: 'profile' | 'map' } | null = null;
+  /** When each route was last ridden, once its detail has been open. */
+  lastRidden = new Map<string, string | null>();
   /** The full-shortlist sheet: the route going in and the one picked to make way. */
   pop: Swap | null = null;
-  toast: { text: string; undo: boolean } | null = null;
+  toast: { text: string; undo: (() => void) | null } | null = null;
   #version = 0;
   #loading: Promise<Library | null> | null = null;
   #writes = Promise.resolve();
   #queued = 0;
   #asked = 0;
-  #undo: (Swap & { recs: Recommendations | null }) | null = null;
   #toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-  #emit(...types: ('change' | 'shortlist' | 'hover')[]) {
+  #emit(...types: EventName[]) {
     for (const type of types) this.dispatchEvent(new Event(type));
   }
 
@@ -73,15 +83,29 @@ class Board extends TypedEventTarget<{
     return this.asking && !!this.recs && shownDay(this.recs) !== this.day;
   }
 
+  /** The selected route's ride at the start on show. */
+  get ride() {
+    return this.selected
+      ? rideOf(this.recs, this.selected, this.departure)
+      : undefined;
+  }
+
   /** Loads the library once, then scores the shortlist. */
   load() {
-    if (!this.#loading) this.day = dayParam(location.search);
+    if (!this.#loading) {
+      this.day = dayParam(location.search);
+      addEventListener('popstate', () => this.#restore());
+    }
     this.#loading ??= loadLibrary().then(
       (library) => {
         this.library = library;
         this.#version = library.version;
         this.#setShortlist(library.shortlist);
-        this.#emit('change');
+        const linked = this.#linked();
+        // A link to a route that isn't here shows the list, so the URL says so too.
+        if (!linked && location.pathname !== '/')
+          history.replaceState(null, '', `/${location.search}${location.hash}`);
+        this.#open(linked);
         this.#recommend();
         return library;
       },
@@ -93,6 +117,104 @@ class Board extends TypedEventTarget<{
       },
     );
     return this.#loading;
+  }
+
+  /** The route in the URL, if it's in the library. */
+  #linked() {
+    const id = location.pathname.match(/^\/routes\/([^/]+)/)?.[1];
+    return this.library?.routes.some((route) => route.id === id)
+      ? (id ?? null)
+      : null;
+  }
+
+  /** Back and Forward (SPEC §4): the entry's own route and day. Its hash holds its camera. */
+  #restore() {
+    if (!this.library) return;
+    this.#open(this.#linked());
+    if (location.hash.length < 2) this.#emit('fit');
+    const day = dayParam(location.search) ?? bestDay(this.days) ?? null;
+    if (day === this.day) return;
+    this.day = day;
+    this.#recommend();
+  }
+
+  /** A new entry in the browser's history, on the same day and with the same camera. */
+  #go(path: string) {
+    // Remix's runtime marks the page it loaded, and would load it again on the way back. Replacing the
+    // entry with itself drops the mark.
+    history.replaceState(history.state, '', location.href);
+    history.pushState(null, '', `${path}${location.search}${location.hash}`);
+  }
+
+  #open(id: string | null) {
+    this.selected = id;
+    this.departure = 0;
+    this.wind = false;
+    this.scrub = null;
+    this.pop = null;
+    this.hovered = null;
+    this.#emit('hover', 'select', 'change');
+    const route = this.library?.routes.find((r) => r.id === id);
+    if (!route || !this.library) return;
+    const { heights } = this.library;
+    // Asked for again after a route had none, as it may have some by now.
+    if (!heights.get(route.id))
+      loadHeights(route)
+        .catch((error) => {
+          console.warn('Ride On: no elevation', error);
+          return null;
+        })
+        .then((found) => {
+          heights.set(route.id, found);
+          this.#emit('change');
+        });
+    if (!this.lastRidden.has(route.id))
+      loadLastRidden(route.id).then(
+        (date) => {
+          this.lastRidden.set(route.id, date);
+          this.#emit('change');
+        },
+        (error) => console.warn('Ride On: no ride history', error),
+      );
+  }
+
+  /** Opens a route's detail. */
+  select(id: string) {
+    if (id === this.selected) return;
+    this.#go(`/routes/${id}`);
+    this.#open(id);
+    this.#emit('fit');
+  }
+
+  /** Back to the list. */
+  close() {
+    if (!this.selected) return;
+    this.#go('/');
+    this.#open(null);
+    this.#emit('fit');
+  }
+
+  depart(departure: number) {
+    this.departure = departure;
+    this.#emit('change');
+  }
+
+  showWind(wind: boolean) {
+    this.wind = wind;
+    this.#emit('change');
+  }
+
+  /** Points at a place on the selected route, from its profile or its line on the map. */
+  scrubTo(t: number, from: 'profile' | 'map') {
+    this.scrub = { t, from };
+    this.#emit('scrub');
+  }
+
+  /** Each only clears its own, so leaving one never wipes the other's. */
+  scrubEnd(from: 'profile' | 'map') {
+    if (this.scrub?.from !== from) return;
+    this.scrub = null;
+    this.#emit('scrub');
   }
 
   #setShortlist(ids: string[]) {
@@ -135,7 +257,7 @@ class Board extends TypedEventTarget<{
         async (error) => {
           this.#queued--;
           console.warn('Ride On: shortlist not saved', error);
-          this.#showToast("Couldn't save your shortlist", false);
+          this.#showToast("Couldn't save your shortlist");
           const { selection } = await get<{ selection: Selection }>(
             '/api/route-selection',
           ).catch(() => ({ selection: null }));
@@ -222,6 +344,7 @@ class Board extends TypedEventTarget<{
       }
       this.days = recs.days;
       this.recs = recs;
+      this.departure = 0;
       this.checking.clear();
     } catch (error) {
       if (asked !== this.#asked) return;
@@ -231,7 +354,7 @@ class Board extends TypedEventTarget<{
       const last = shownDay(this.recs);
       if (last && last !== this.day) {
         this.#show(last, last !== bestDay(this.days));
-        this.#showToast("Couldn't check the forecast", false);
+        this.#showToast("Couldn't check the forecast");
       }
     }
     this.asking = false;
@@ -293,38 +416,54 @@ class Board extends TypedEventTarget<{
   swap() {
     if (!this.pop) return;
     const { add, out } = this.pop;
+    const { recs } = this;
     this.pop = null;
-    this.#undo = { add, out, recs: this.recs };
     handOver(out, add);
     this.#commit((ids) =>
       ids.includes(add) ? ids : ids.map((id) => (id === out ? add : id)),
     );
-    this.#showToast(`${this.name(out)} moved to your library`, true);
+    this.#showToast(`${this.name(out)} moved to your library`, () => {
+      handOver(add, out);
+      this.#commit(
+        (ids) =>
+          ids.includes(out) ? ids : ids.map((id) => (id === add ? out : id)),
+        recs,
+      );
+    });
+  }
+
+  /** Takes a route off the shortlist and goes back to the list. Undo puts it where it was. */
+  remove(id: string) {
+    const at = this.shortlist.indexOf(id);
+    if (at < 0) return;
+    const { recs } = this;
+    const slot = this.slots.get(id);
+    this.close();
+    this.#commit((ids) => ids.filter((other) => other !== id));
+    this.#showToast(`Removed ${this.name(id)}`, () => {
+      keepSlot(id, slot);
+      this.#commit(
+        (ids) =>
+          ids.includes(id) || ids.length >= MAX
+            ? ids
+            : ids.toSpliced(at, 0, id),
+        recs,
+      );
+    });
   }
 
   undo() {
-    const undo = this.#undo;
-    if (!undo) return;
-    this.#undo = null;
+    const undo = this.toast?.undo;
     this.toast = null;
-    handOver(undo.add, undo.out);
-    this.#commit(
-      (ids) =>
-        ids.includes(undo.out)
-          ? ids
-          : ids.map((id) => (id === undo.add ? undo.out : id)),
-      undo.recs,
-    );
+    undo?.();
   }
 
-  #showToast(text: string, undo: boolean) {
+  #showToast(text: string, undo: (() => void) | null = null) {
     clearTimeout(this.#toastTimer);
     this.toast = { text, undo };
-    if (!undo) this.#undo = null;
     this.#emit('change');
     this.#toastTimer = setTimeout(() => {
       this.toast = null;
-      this.#undo = null;
       this.#emit('change');
     }, 5000);
   }

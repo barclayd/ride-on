@@ -70,6 +70,13 @@ export const handOver = (from: string, to: string) => {
   } catch {}
 };
 
+/** A route that comes back takes the slot it had. Call it before `routeSlots`. */
+export const keepSlot = (id: string, slot: number | undefined) => {
+  try {
+    localStorage.setItem(key, JSON.stringify({ ...stored(), [id]: slot }));
+  } catch {}
+};
+
 /** The shortlist's slots, reconciled with the ones this browser last showed. */
 export const routeSlots = (shortlist: readonly string[]) => {
   const slots = assignSlots(shortlist, stored());

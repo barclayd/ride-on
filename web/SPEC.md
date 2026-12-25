@@ -660,8 +660,8 @@ The first two are on iPhone already. The app does them on the phone, so the API 
 6. **v1 screens**, in this order:
    1. the library on the map (done)
    2. the shortlist and scores (done)
-   3. the day strip
-   4. the detail
+   3. the day strip (done)
+   4. the detail (done, without Download GPX)
    5. Preferences and Pause
    6. the remaining states
 7. **The API gaps** (§12.5), when the matching UI is next.

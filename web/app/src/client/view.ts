@@ -10,36 +10,69 @@ import {
   weekday,
 } from '@ride-on/core/format';
 import { isGold, scoreWord } from '@ride-on/core/score';
+import type * as Core from '@ride-on/core/types';
 import type { LibraryRoute } from './library.ts';
 
-export type Conditions = {
+/** Core's conditions; a ride whose forecast has gaps comes with nulls. */
+export type Conditions = Partial<
+  Omit<
+    Core.Conditions,
+    | 'temperatureC'
+    | 'averageWindSpeedKph'
+    | 'precipitationSummary'
+    | 'skyConditionDistanceFractions'
+  >
+> & {
   temperatureC: { minimum: number; maximum: number } | null;
   averageWindSpeedKph: number | null;
   maximumPrecipitationProbability: number;
   precipitationSummary: string | null;
   skyConditionDistanceFractions: Record<string, number> | null;
+  cloudCoverFraction?: { mean: number } | null;
 };
-type Failure = { standard: string; limit: number; actual: number };
-export type Best = {
-  date: string;
-  departureAt: string;
-  finishAt: string;
-  score: number;
+type Failure = Pick<Core.Failure, 'limit' | 'actual'> & {
+  standard: string;
+  sections?: Core.Failure['sections'];
+};
+/** What the score is made of, each 0–100; null where the rider has no preference. */
+export type Factor =
+  | 'distance'
+  | 'climbing'
+  | 'sunshine'
+  | 'temperature'
+  | 'wind'
+  | 'dryness'
+  | 'clearSkies';
+/** One start time, scored: the best one, or one of up to three alternatives. */
+export type Best = Omit<
+  Core.Departure,
+  'conditions' | 'standards' | 'scoreChange' | 'rideHours'
+> & {
   standards: {
     status: 'meets' | 'below' | 'unknown' | 'not_configured';
     failures: Failure[];
   };
-  scoreChange: { by: number } | null;
+  scoreChange: { by: number; changedAt?: string } | null;
   conditions: Conditions;
+  rideHours?: { start: string; end: string; conditions: Conditions | null }[];
+  factors?: Partial<Record<Factor, number | null>>;
+  drawbacks?: string[];
+  temperatureAssessment?: {
+    idealRangeC: { minimum: number; maximum: number };
+  } | null;
 };
 export type Ranking = {
   routeId: string;
   routeName: string;
   distanceM: number;
-  ascentM: number;
+  /** Null until the route has elevation. */
+  ascentM: number | null;
+  effectiveWindow?: { start: string; end: string } | null;
   best: Best | null;
+  alternatives?: Best[];
   verdict: {
     status: 'meets' | 'below_minimums' | 'doesnt_fit' | 'incomplete';
+    code?: string;
     reason: string;
   };
 };
@@ -67,9 +100,26 @@ export type Recommendations = {
     retrieval: { latestAt: string | null } | null;
     attribution: { text: string; url: string }[];
   } | null;
+  resolvedPreferences?: Core.Preferences;
+  preferenceLevels?: Core.Levels;
 };
 
-/** Icon names; panel.tsx maps them to lucide SVGs. */
+export const rankingOf = (recs: Recommendations | null, id: string) =>
+  [...(recs?.rankings ?? []), ...(recs?.unranked ?? [])].find(
+    ({ routeId }) => routeId === id,
+  );
+
+/** A route's best ride, or one of the next three. */
+export const rideOf = (
+  recs: Recommendations | null,
+  id: string,
+  departure: number,
+) => {
+  const ranking = rankingOf(recs, id);
+  return ranking?.alternatives?.[departure - 1] ?? ranking?.best ?? undefined;
+};
+
+/** Icon names; icons.tsx maps them to lucide SVGs. */
 export type IconName =
   | 'thermometer'
   | 'wind'
@@ -109,6 +159,10 @@ export const verdictLine = ({
 
 export const km = (m: number) => (m / 1000).toFixed(1);
 
+/** ` · 420 m climb`, or nothing for a route without elevation. */
+export const climb = (ascentM: number | null) =>
+  ascentM === null ? '' : ` · ${Math.round(ascentM)} m climb`;
+
 /** Today where the browser is, before any forecast says which time zone counts. */
 export const browserToday = () =>
   localDate(new Date(), new Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -121,7 +175,7 @@ export const dayName = (date: string, recs: Recommendations) => {
   return longWeekday(date);
 };
 
-const span = (best: Best, recs: Recommendations) =>
+export const span = (best: Best, recs: Recommendations) =>
   `${clock(best.departureAt, recs.timeZone)} → ~${clock(best.finishAt, recs.timeZone)}`;
 
 export const temps = ({ temperatureC: t }: Conditions) => {
@@ -146,7 +200,7 @@ const SKY: Record<string, Chip | null> = {
 };
 
 /** The sky for most of the ride, when the provider reports one. */
-const sky = ({ skyConditionDistanceFractions: f }: Conditions) => {
+export const sky = ({ skyConditionDistanceFractions: f }: Conditions) => {
   const [top] = Object.entries(f ?? {}).sort(([, a], [, b]) => b - a);
   return (top && SKY[top[0]]) ?? null;
 };
@@ -178,7 +232,7 @@ export const chips = (c: Conditions): Chip[] => {
 const conditionsLine = (c: Conditions) =>
   [temps(c), wind(c), (wetText(c) ?? 'Dry').toLowerCase()].filter(Boolean);
 
-const failureText = ({ standard, actual }: Failure) => {
+export const failureText = ({ standard, actual }: Failure) => {
   const n = Math.round(actual);
   switch (standard) {
     case 'maximumGustKph':
@@ -248,7 +302,7 @@ export const libraryFacts = (route: LibraryRoute) => {
   const unpaved = route.surfaceSummary?.unpavedFraction;
   return [
     `${km(route.distanceM)} km`,
-    `${Math.round(route.ascentM)} m`,
+    ...(route.ascentM === null ? [] : [`${Math.round(route.ascentM)} m`]),
     ...(unpaved == null ? [] : [`${Math.round(unpaved * 100)}% unpaved`]),
   ].join(' · ');
 };
@@ -310,7 +364,7 @@ export const panel = ({
           day: dayName(top.best.date, recs),
           name: name(top.routeId, top.routeName),
           dep: span(top.best, recs),
-          facts: `↔ ${km(top.distanceM)} km · ${Math.round(top.ascentM)} m climb`,
+          facts: `↔ ${km(top.distanceM)} km${climb(top.ascentM)}`,
           score: Math.round(top.best.score),
           gold: isGold(top.best.score),
           word: scoreWord(top.best.score),
@@ -351,7 +405,7 @@ export const panel = ({
       doesntFit.push({
         id: r.routeId,
         name: name(r.routeId, r.routeName),
-        facts: `${km(r.distanceM)} km · ${Math.round(r.ascentM)} m climb`,
+        facts: `${km(r.distanceM)} km${climb(r.ascentM)}`,
         reason: r.verdict.reason,
       });
     else
@@ -361,7 +415,10 @@ export const panel = ({
         score: '–',
         gold: false,
         delta: '',
-        l1: r.verdict.reason,
+        l1:
+          r.verdict.code === 'missing_elevation'
+            ? 'Elevation unavailable'
+            : r.verdict.reason,
         l2: `${km(r.distanceM)} km`,
         below: '',
       });
