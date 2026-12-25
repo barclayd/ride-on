@@ -309,7 +309,7 @@ more sections follow as you scroll, mirroring iOS Ride detail (DESIGN-SYSTEM.md 
       **Apple / Outlook (.ics)**, an `.ics` file generated on the client. Both carry the route
       name, departure → estimated finish, the score in the notes and a link back to
       `/routes/:id?day=`.
-    - **Download GPX** (API gap, §12.5).
+    - **Download GPX**, if the route has a stored line (§12.5).
     - **Add to shortlist** or **Remove from shortlist**.
 11. The weather attribution, with Apple Weather's mark and legal link when `roadConditions` is shown.
 
@@ -590,9 +590,8 @@ The first two are on iPhone already. The app does them on the phone, so the API 
   - They come from Open-Meteo, as they do in the iPhone app, and are cached for good.
   - They're for drawing only. `ascentM` still comes from the imported file.
   - Open-Meteo and Copernicus are credited in the detail's footer and in About.
-- **Download GPX** (last): `GET /routes/:id/gpx`, for the owner.
-  - `get_route_file` already builds the file for agents, from the stored line, without heights. Share
-    that code.
+- **Download GPX** (done): `GET /routes/:id/gpx`, for the owner.
+  - It's the file `get_route_file` gives agents: the stored line, without heights.
   - The iPhone app's version is "Send to a Bike Computer".
 - **Temperature and wind units** (done): the API has gained `settings.units`, so the web saves °C/°F
   and km/h/mph there. Until a rider picks one, it goes by the browser's region.
@@ -661,7 +660,7 @@ The first two are on iPhone already. The app does them on the phone, so the API 
    1. the library on the map (done)
    2. the shortlist and scores (done)
    3. the day strip (done)
-   4. the detail (done, without Download GPX)
+   4. the detail (done)
    5. Preferences and Pause (done, without passkeys)
    6. the remaining states (done, with Chrome only in the empty library)
 7. **The API gaps** (§12.5), when the matching UI is next.
