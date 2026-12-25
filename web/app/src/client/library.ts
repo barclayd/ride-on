@@ -41,12 +41,12 @@ export type Library = {
 // Each geometry request stays well under the BFF's 100-route cap and a sensible URL length.
 const chunk = 50;
 
-/** A BFF call. SPEC §7.8: an expired session goes back to sign-in, then here. */
+/** A BFF call. SPEC §7.8: an expired session goes back to sign-in, which says so, then here. */
 export const api = async (path: string, init: RequestInit = {}) => {
   const response = await fetch(path, init);
   if (response.status === 401)
     location.assign(
-      `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`,
+      `/sign-in?expired=1&next=${encodeURIComponent(location.pathname + location.search)}`,
     );
   return response;
 };
@@ -75,7 +75,7 @@ const allRoutes = async (signal?: AbortSignal) => {
   return routes;
 };
 
-const keyOf = ({ id, version }: LibraryRoute) => `${id}@${version}`;
+export const keyOf = ({ id, version }: LibraryRoute) => `${id}@${version}`;
 const byId = <T>(entries: Iterable<[string, T]>) =>
   new Map(
     [...entries].map(([key, value]) => [
@@ -84,26 +84,43 @@ const byId = <T>(entries: Iterable<[string, T]>) =>
     ]),
   );
 
+/** A library with only the lines and heights that are already in the browser. */
+export const cachedLibrary = async (
+  routes: LibraryRoute[],
+  selection: Selection,
+  sweep = false,
+): Promise<Library> => {
+  const saved = await cached(routes.map(keyOf), sweep).catch(() => ({
+    lines: new Map<string, Line>(),
+    heights: new Map<string, number[]>(),
+  }));
+  const ids = new Set(routes.map((route) => route.id));
+  return {
+    routes,
+    shortlist: selection.routeIds.filter((id) => ids.has(id)),
+    version: selection.version,
+    lines: byId(saved.lines),
+    heights: byId(saved.heights),
+  };
+};
+
 /** The rider's library, shortlist and lines: cached lines first, the rest from the BFF. */
 export const loadLibrary = async (signal?: AbortSignal): Promise<Library> => {
   const [routes, { selection }] = await Promise.all([
     allRoutes(signal),
     get<{ selection: Selection }>('/api/route-selection', signal),
   ]);
-  const keys = new Map(
-    routes
-      .filter((route) => route.geometryStatus === 'available')
-      .map((route) => [route.id, keyOf(route)]),
+  const library = await cachedLibrary(routes, selection, true);
+  const missing = routes.filter(
+    (route) =>
+      route.geometryStatus === 'available' && !library.lines.has(route.id),
   );
-  const saved = await cached([...keys.values()]).catch(() => ({
-    lines: new Map<string, Line>(),
-    heights: new Map<string, number[]>(),
-  }));
-  const missing = [...keys].filter(([, key]) => !saved.lines.has(key));
   const fetched = new Map<string, Line>();
   await Promise.all(
     Array.from({ length: Math.ceil(missing.length / chunk) }, async (_, i) => {
-      const ids = missing.slice(i * chunk, (i + 1) * chunk).map(([id]) => id);
+      const ids = missing
+        .slice(i * chunk, (i + 1) * chunk)
+        .map((route) => route.id);
       const { features }: LibraryGeometry = await get(
         `/api/library-geometry?ids=${ids.join(',')}`,
         signal,
@@ -113,13 +130,9 @@ export const loadLibrary = async (signal?: AbortSignal): Promise<Library> => {
     }),
   );
   if (fetched.size) await saveLines(fetched).catch(() => {});
-  const ids = new Set(routes.map((route) => route.id));
   return {
-    routes,
-    shortlist: selection.routeIds.filter((id) => ids.has(id)),
-    version: selection.version,
-    lines: byId([...saved.lines, ...fetched]),
-    heights: byId(saved.heights),
+    ...library,
+    lines: new Map([...library.lines, ...byId(fetched)]),
   };
 };
 

@@ -133,6 +133,21 @@ Read it with:
       scores. Resume brings them back.
     - About holds every map and weather credit, so the map shows SPEC §5.1's single "© OpenStreetMap",
       which fades. The map behind sign-in keeps them all, as nobody can reach About from there.
+16. **The remaining states are built** (PR 8): the first load, the banners, no ride fits, a failed forecast,
+    a failed library, the empty library and signed out.
+    - `client/states.tsx` draws them. `client/view.ts` picks the banner and holds the wording.
+    - `client/saved.ts` keeps the last visit in IndexedDB: the routes, the shortlist and each day's
+      answer. `scoringKey` in `client/prefs.ts` says which rider, settings and lines an answer is for, so
+      a stale one is never shown as current. The panel says "Updated 2h ago" until fresh scores land.
+    - `client/rerank.ts` moves the rows to their new places when the scores change the order.
+    - A window from "no ride fits" lasts for the visit. It isn't saved to the profile, nor are its answers.
+    - Try Again on a failed library reloads the page only when the page itself couldn't be served
+      (`Down` in `pages.tsx`, still a 502).
+    - `maxBounds` stops the map zooming out far enough to show all of `gb` clear of the panel, so the first
+      load rests on Scotland and northern England.
+    - A map behind a card keeps its credits at the top on a phone, where the card doesn't cover them.
+    - The empty library offers **Add to Chrome** only. Add Safari's button once the App Store has a
+      public listing.
 
 ## Decisions since the spec
 

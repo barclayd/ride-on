@@ -663,5 +663,5 @@ The first two are on iPhone already. The app does them on the phone, so the API 
    3. the day strip (done)
    4. the detail (done, without Download GPX)
    5. Preferences and Pause (done, without passkeys)
-   6. the remaining states
+   6. the remaining states (done, with Chrome only in the empty library)
 7. **The API gaps** (§12.5), when the matching UI is next.

@@ -21,7 +21,7 @@ const gb: Bounds = [
   [3.9, 61.9],
 ];
 // Signed out, the map rests on London's cycle network.
-const london: [number, number] = [-0.12, 51.5];
+const london = { center: [-0.12, 51.5] as [number, number], zoom: 11 };
 // Route lines go under the minor road labels, as in the prototype (design/up/map/live.js).
 const before = 'roads_labels_minor';
 // The panel and day strip cover the map's edges (PAD in design/gen/proto-logic.js).
@@ -29,6 +29,8 @@ const padding = () =>
   matchMedia('(max-width: 767px)').matches
     ? { top: 112, right: 28, bottom: 596, left: 28 }
     : { top: 72, right: 40, bottom: 140, left: 416 };
+
+const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
 
 // Paint comes from feature state, never a data rewrite: c is the route's identity colour and on says
 // it has one (it's shortlisted).
@@ -86,7 +88,8 @@ const inGb = (line: Line) =>
  * SPEC §4: a bare URL fits the selected route, or else the library. Routes outside GB are left out, as
  * the map can't reach them. With no routes left it rests on GB (§7.6).
  */
-const camera = ({ lines }: Library) => {
+const camera = (library: Library | null) => {
+  const lines = library?.lines ?? new Map<string, Line>();
   const selected = location.pathname.match(/^\/routes\/([^/]+)/)?.[1];
   const line = selected && lines.get(selected);
   return around((line ? [line] : [...lines.values()]).filter(inGb)) ?? gb;
@@ -109,18 +112,16 @@ const credit = (map: MapLibreMap) => {
   map.on('movestart', leave);
 };
 
-/** `backdrop`: the map behind sign-in. It has no routes, stays still and keeps its camera out of the URL. */
+/** `backdrop`: a map behind a card, such as sign-in's. It has no routes, stays still and keeps its camera out of the URL. */
 export async function mount(
   container: HTMLElement,
   signal: AbortSignal,
-  backdrop = false,
+  backdrop?: 'london' | 'gb',
 ) {
   const { origin } = location;
-  // A camera in the hash wins; a bare URL waits for the library so the first frame already fits it.
+  // A camera in the hash wins. A bare URL waits for the last visit, so the first frame already fits it.
   const bare = location.hash.length < 2;
-  // ponytail: the designed error states are v1 (SPEC §7.8); until then a failed load shows no routes.
-  const library = backdrop ? Promise.resolve(null) : board.load();
-  const [maplibre, style, ready] = await Promise.all([
+  const [maplibre, style] = await Promise.all([
     import(`${origin}/vendor/maplibre-gl/maplibre-gl.mjs`) as Promise<
       typeof import('maplibre-gl')
     >,
@@ -128,22 +129,25 @@ export async function mount(
     fetch('/map/style.json', { signal }).then(
       (r) => r.json() as Promise<StyleSpecification>,
     ),
-    bare ? library : null,
+    backdrop ? null : board.load(),
   ]);
   if (signal.aborted) return;
   maplibre.addProtocol('pmtiles', new Protocol().tile);
   style.sprite = `${origin}/map/sprite`;
   style.glyphs = `${origin}/map/glyphs/{fontstack}/{range}.pbf`;
+  const hadLines = !!board.library?.lines.size;
+  const fit = { padding: padding(), maxZoom: 14 };
   const map = new maplibre.Map({
     container,
     style,
     ...(backdrop
-      ? { center: london, zoom: 11, interactive: false }
-      : {
-          bounds: ready ? camera(ready) : gb,
-          fitBoundsOptions: { padding: padding(), maxZoom: 14 },
-          hash: true,
-        }),
+      ? {
+          ...(backdrop === 'gb'
+            ? { bounds: gb, fitBoundsOptions: fit }
+            : london),
+          interactive: false,
+        }
+      : { bounds: camera(board.library), fitBoundsOptions: fit, hash: true }),
     maxBounds: gb,
     // Signed in, About holds the full credits, so the map shows the one below.
     attributionControl: backdrop ? { compact: true } : false,
@@ -152,13 +156,54 @@ export async function mount(
       url: url.replace(/\/sprite(@2x)?\.(json|png)$/, '/sprite2x.$2'),
     }),
   });
-  // The sign-in card covers the map's edge as the panel does, so London centres in what's left.
-  if (backdrop) map.setPadding(padding());
+  // The card or the panel covers the map's edge, so London or GB centres in what's left.
+  if (backdrop || (bare && !hadLines)) map.setPadding(padding());
   if (!backdrop) credit(map);
   signal.addEventListener('abort', () => map.remove());
-  const [loaded] = await Promise.all([library, map.once('load')]);
-  if (loaded && !signal.aborted) addRoutes(maplibre, map, loaded, signal);
+  await map.once('load');
+  if (backdrop || signal.aborted) return;
+  addRoutes(maplibre, map, signal);
+  if (!bare || hadLines) return;
+  // The first routes to arrive bring the camera to them, unless the rider has moved it already.
+  let moved = false;
+  map.on('movestart', ({ originalEvent }: { originalEvent?: unknown }) => {
+    if (originalEvent) moved = true;
+  });
+  // Resting on GB isn't a camera to come back to: a reload should fit the routes saved since.
+  const rest = () => {
+    if (!moved)
+      history.replaceState(
+        history.state,
+        '',
+        location.pathname + location.search,
+      );
+  };
+  map.on('idle', rest);
+  const arrive = () => {
+    if (!board.library?.lines.size) return;
+    board.removeEventListener('library', arrive);
+    map.off('idle', rest);
+    if (!moved) fly(map);
+  };
+  board.addEventListener('library', arrive, { signal });
+  arrive();
 }
+
+const fly = (map: MapLibreMap) => {
+  const from = {
+    center: map.getCenter(),
+    zoom: map.getZoom(),
+    padding: map.getPadding(),
+  };
+  // Resting on GB pads the map itself, which MapLibre would add to the fit's own padding.
+  map.setPadding(NONE);
+  const to = map.cameraForBounds(camera(board.library), {
+    padding: padding(),
+    maxZoom: 14,
+  });
+  map.jumpTo(from);
+  map.flyTo({ ...to, padding: NONE, duration: 700 });
+};
 
 /** Every route as one feature, shortlisted ones last so they draw over the grey ones and win a hover. */
 const collection = (
@@ -189,14 +234,14 @@ const dot = (
 function addRoutes(
   maplibre: typeof import('maplibre-gl'),
   map: MapLibreMap,
-  library: Library,
   signal: AbortSignal,
 ) {
-  const { lines } = library;
+  // Read afresh each time: the API's library takes the place of the last visit's.
+  const lines = () => board.library?.lines ?? new Map<string, Line>();
   map.addSource('routes', {
     type: 'geojson',
     promoteId: 'id',
-    data: collection(lines, board.slots),
+    data: collection(lines(), board.slots),
   });
   const line = { type: 'line', source: 'routes', layout: round } as const;
   // routes-hit is 22px and invisible, so thin lines are easy to hover.
@@ -317,7 +362,7 @@ function addRoutes(
         { source: 'routes', id },
         { c: HUES[slot], on: true },
       );
-    for (const id of lines.keys())
+    for (const id of lines().keys())
       map.setFeatureState(
         { source: 'routes', id },
         { sel: id === opened?.id, dim: !!opened && id !== opened.id },
@@ -346,12 +391,12 @@ function addRoutes(
           }),
         ]
       : [];
-    const metres = library.routes.find((r) => r.id === id)?.distanceM;
+    const metres = board.library?.routes.find((r) => r.id === id)?.distanceM;
     const at = board.scrub && pointAt(line, along, board.scrub.t);
     if (at && board.scrub && metres) {
       const { distance, height } = spot(
         board.scrub.t,
-        library.heights.get(id) ?? null,
+        board.library?.heights.get(id) ?? null,
         metres,
         stretches(),
         board.units,
@@ -382,7 +427,7 @@ function addRoutes(
     mark();
   };
   const select = () => {
-    const line = board.selected && lines.get(board.selected);
+    const line = board.selected && lines().get(board.selected);
     opened =
       board.selected && line && line.length > 1
         ? { id: board.selected, line, along: measure(line) }
@@ -396,26 +441,22 @@ function addRoutes(
   board.addEventListener('select', select, { signal });
   board.addEventListener('change', wind, { signal });
   board.addEventListener('scrub', mark, { signal });
-  board.addEventListener(
-    'fit',
-    () =>
-      map.fitBounds(camera(library), {
-        padding: padding(),
-        maxZoom: 14,
-        duration: 700,
-      }),
-    { signal },
-  );
+  board.addEventListener('fit', () => fly(map), { signal });
   // A shortlist change re-sorts the lines and repaints them from scratch, so a route that left drops its colour.
+  const redraw = () => {
+    map.removeFeatureState({ source: 'routes' });
+    map
+      .getSource<GeoJSONSource>('routes')
+      ?.setData(collection(lines(), board.slots));
+    paint();
+    mark();
+  };
+  board.addEventListener('shortlist', redraw, { signal });
   board.addEventListener(
-    'shortlist',
+    'library',
     () => {
-      map.removeFeatureState({ source: 'routes' });
-      map
-        .getSource<GeoJSONSource>('routes')
-        ?.setData(collection(lines, board.slots));
-      paint();
-      mark();
+      redraw();
+      select();
     },
     { signal },
   );

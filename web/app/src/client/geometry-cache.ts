@@ -1,15 +1,15 @@
 import type { Line } from '../geometry.ts';
 
 // Library geometry in IndexedDB by `routeId@version` (SPEC §12.4), which never changes for a version:
-// each route's line, and its heights once its detail has been open. Callers treat any failure (a private
-// window, blocked storage) as a cache miss.
+// each route's line, and its heights once its detail has been open. `saved` is for saved.ts. Callers treat
+// any failure (a private window, blocked storage) as a cache miss.
 
-const STORES = ['lines', 'heights'] as const;
+const STORES = ['lines', 'heights', 'saved'] as const;
 type Store = (typeof STORES)[number];
 
 const open = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('ride-on', 2);
+    const request = indexedDB.open('ride-on', 3);
     request.onupgradeneeded = () => {
       for (const store of STORES)
         if (!request.result.objectStoreNames.contains(store))
@@ -23,7 +23,7 @@ const open = () =>
     request.onerror = () => reject(request.error);
   });
 
-const write = async (
+export const write = async (
   fill: (store: (name: Store) => IDBObjectStore) => void,
 ) => {
   const db = await open();
@@ -41,10 +41,10 @@ const write = async (
 };
 
 /**
- * The cached lines and heights for `keys`. Every other key goes, so old versions and deleted routes
- * don't pile up.
+ * The cached lines and heights for `keys`. With `sweep`, every other key goes, so old versions and
+ * deleted routes don't pile up.
  */
-export const cached = async (keys: readonly string[]) => {
+export const cached = async (keys: readonly string[], sweep: boolean) => {
   const wanted = new Set(keys);
   const lines = new Map<string, Line>();
   const heights = new Map<string, number[]>();
@@ -56,7 +56,7 @@ export const cached = async (keys: readonly string[]) => {
         if (!cursor) return;
         if (typeof cursor.key === 'string' && wanted.has(cursor.key))
           into.set(cursor.key, cursor.value);
-        else cursor.delete();
+        else if (sweep) cursor.delete();
         cursor.continue();
       };
     };

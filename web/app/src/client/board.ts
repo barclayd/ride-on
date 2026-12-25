@@ -1,8 +1,11 @@
 import { addDays } from '@ride-on/core/format';
+import type { NextWindow, NextWindows } from '@ride-on/core/types';
 import { TypedEventTarget } from 'remix/component';
 import {
   api,
+  cachedLibrary,
   get,
+  keyOf,
   type Library,
   loadHeights,
   loadLastRidden,
@@ -20,8 +23,10 @@ import {
   pageOf,
   pathOf,
   rescores,
+  scoringKey,
   type User,
 } from './prefs.ts';
+import { readSaved, saveAnswer, saveVisit } from './saved.ts';
 import { handOver, keepSlot, routeSlots } from './slots.ts';
 import { showOf } from './units.ts';
 import {
@@ -30,21 +35,31 @@ import {
   type DaySummary,
   dayParam,
   dayToShow,
+  isDue,
   MAX,
+  nothingFits,
+  type PlanningWindow,
   type Recommendations,
   rideOf,
   shownDay,
 } from './view.ts';
 
 type Swap = { add: string; out: string };
-type EventName = 'change' | 'shortlist' | 'hover' | 'select' | 'fit' | 'scrub';
+type EventName =
+  | 'change'
+  | 'library'
+  | 'shortlist'
+  | 'hover'
+  | 'select'
+  | 'fit'
+  | 'scrub';
 const json = { 'Content-Type': 'application/json' };
 const loadUser = () => get<{ user: User }>('/api/users/me');
 
 /**
  * The signed-in screen's state: the library, the shortlist and its scores. The panel, its overlays and
  * the map all use this one instance (Bun puts it in a chunk they share). Events: `change` for any
- * change, `shortlist` when the map has to recolour, `hover` when a route is pointed at, `select` when a
+ * change, `library` when there are other routes, `shortlist` when the map has to recolour, `hover` when a route is pointed at, `select` when a
  * route's detail opens or closes, `fit` when the map should move to it, and `scrub` for a place on it.
  */
 class Board extends TypedEventTarget<Record<EventName, Event>> {
@@ -57,6 +72,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   pausing = false;
   /** Forecast providers, once Preferences has been open. */
   providers: Provider[] = [];
+  /** The library couldn't load, and there's nothing saved to show instead. */
   failed = false;
   /** Shortlisted route ids, in the rider's order. */
   shortlist: string[] = [];
@@ -69,6 +85,12 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   days: DaySummary[] = [];
   /** A recommendations request is in flight. */
   asking = false;
+  /** That request only brings the scores on show up to date, so nothing says so. */
+  quiet = false;
+  /** The scores on show are from the last visit. */
+  saved = false;
+  /** Other times to ride, when nothing on the shortlist fits. */
+  next: NextWindows | null = null;
   /** Shortlisted since the last answer, so they read "Checking the forecast…". */
   checking = new Set<string>();
   recsFailed = false;
@@ -89,7 +111,17 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   pop: Swap | null = null;
   toast: { text: string; undo: (() => void) | null } | null = null;
   #version = 0;
-  #loading: Promise<Library | null> | null = null;
+  #loading: Promise<void> | null = null;
+  /** The library and the rider are from the API, not from the last visit. */
+  #fresh = false;
+  /** The shortlist has changed on this page, so the list the page loaded with is out of date. */
+  #edited = false;
+  /** Riding times picked for this visit, instead of the ones in the rider's preferences. */
+  #window: PlanningWindow | null = null;
+  /** The day that couldn't be scored, for trying it again. */
+  #missed: string | null = null;
+  /** What the scores on show were for (`scoringKey`). */
+  #scoredFor: string | null = null;
   #writes = Promise.resolve();
   #queued = 0;
   #asked = 0;
@@ -133,7 +165,10 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       : undefined;
   }
 
-  /** Loads the library once, then scores the shortlist. */
+  /**
+   * Loads the library once, then scores the shortlist. The last visit shows until the API answers, and
+   * this resolves once it does, or once there's no last visit to show.
+   */
   load() {
     if (!this.#loading) {
       this.day = dayParam(location.search);
@@ -141,33 +176,165 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       // Leaving the page doesn't lose the last change, and a pause can end while it's in the background.
       addEventListener('pagehide', () => this.#sendEdits());
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) this.#checkPause();
+        if (!document.hidden) this.#return();
       });
+      const answer = this.#fetch();
+      this.#loading = this.#recall().then(() => this.#settle(answer));
     }
-    this.#loading ??= Promise.all([loadLibrary(), loadUser()]).then(
-      ([library, { user }]) => {
-        this.library = library;
-        this.#version = library.version;
-        this.user = user;
-        this.#saved = user.version;
-        this.paused = isPaused(user, new Date());
-        this.#setShortlist(library.shortlist);
-        const { id, page } = this.#linked();
-        // A link to a route that isn't here shows the list, so the URL says so too.
-        if (!id && !page && location.pathname !== '/')
-          history.replaceState(null, '', `/${location.search}${location.hash}`);
-        this.#open(id, page);
-        this.#recommend();
-        return library;
-      },
-      (error) => {
-        console.warn('Ride On: no library', error);
-        this.failed = true;
-        this.#emit('change');
-        return null;
-      },
-    );
     return this.#loading;
+  }
+
+  /** The API's library and rider, or null. */
+  #fetch(): Promise<[Library, { user: User }] | null> {
+    return Promise.all([loadLibrary(), loadUser()]).catch((error) => {
+      console.warn('Ride On: no library', error);
+      return null;
+    });
+  }
+
+  /** Shows the last visit, if it was this rider's. */
+  async #recall() {
+    const userId =
+      document.querySelector<HTMLElement>('[data-user]')?.dataset.user;
+    if (!userId) return;
+    const kept = await readSaved(userId, browserToday(), this.day).catch(
+      () => null,
+    );
+    if (!kept) return;
+    const { visit, answer } = kept;
+    const library = await cachedLibrary(visit.routes, {
+      version: visit.version,
+      routeIds: visit.shortlist,
+    });
+    this.day ??= kept.day;
+    this.days = visit.days;
+    this.#setLibrary(library);
+    this.#setRider(visit.user);
+    if (answer && !this.paused && answer.key === this.#key()) {
+      this.recs = answer.recs;
+      this.saved = true;
+      this.#scoredFor = answer.key;
+    } else this.asking = !this.paused && this.shortlist.length > 0;
+    this.#openLinked();
+  }
+
+  /** Puts the API's library in place of the last visit's. Not awaited by `load`, so the map can start. */
+  #settle(answer: Promise<[Library, { user: User }] | null>) {
+    answer.then((found) => {
+      if (!found) {
+        this.asking = false;
+        this.failed = !this.library;
+        this.recsFailed = !!this.library;
+        this.#emit('change');
+        return;
+      }
+      const [library, { user }] = found;
+      const first = !this.library;
+      this.#fresh = true;
+      this.failed = false;
+      this.#setLibrary(
+        this.#edited ? { ...library, shortlist: this.shortlist } : library,
+      );
+      if (user.version >= this.#saved) this.#setRider(user);
+      // A route saved since the last visit is only in the API's library.
+      if (first || (!this.selected && !this.page && location.pathname !== '/'))
+        this.#openLinked();
+      else if (this.selected && !this.name(this.selected)) this.close();
+      this.#refresh();
+      this.#keep();
+    });
+  }
+
+  #setLibrary(library: Library) {
+    const before = this.shortlist.join();
+    // Heights that arrived while the library was loading stay.
+    if (this.library)
+      for (const [id, heights] of this.library.heights)
+        if (!library.heights.has(id)) library.heights.set(id, heights);
+    this.library = library;
+    if (!this.#edited) this.#version = library.version;
+    this.#emit('library');
+    if (before !== library.shortlist.join())
+      this.#setShortlist(library.shortlist);
+  }
+
+  #setRider(user: User) {
+    this.#saved = user.version;
+    this.user = this.#edits ? applyPatch(user, this.#edits) : user;
+    const paused = isPaused(this.user, new Date());
+    if (paused === this.paused) return;
+    this.paused = paused;
+    this.#setShortlist(this.shortlist);
+  }
+
+  /** Opens what the URL links to. A route that isn't in the API's library shows the list, so the URL says so too. */
+  #openLinked() {
+    const { id, page } = this.#linked();
+    if (this.#fresh && !id && !page && location.pathname !== '/')
+      history.replaceState(null, '', `/${location.search}${location.hash}`);
+    this.#open(id, page);
+  }
+
+  /** What new scores would be for. */
+  #key() {
+    const routes = new Map(
+      this.library?.routes.map((route) => [route.id, keyOf(route)]),
+    );
+    return this.user
+      ? scoringKey(
+          this.user,
+          this.shortlist.map((id) => routes.get(id) ?? id),
+        )
+      : null;
+  }
+
+  /** Asks for new scores when the ones on show are for something else, or the forecast has moved on. */
+  #refresh() {
+    const same = !!this.recs && this.#scoredFor === this.#key();
+    if (!this.recs || !same || isDue(this.recs, new Date()))
+      this.#recommend(same);
+    else this.#emit('change');
+  }
+
+  /** Back to this tab: a pause may have ended, routes may have been saved, or the forecast moved on. */
+  #return() {
+    if (!this.#fresh) return;
+    if (!this.library?.routes.length) {
+      this.#settle(this.#fetch());
+      return;
+    }
+    const { paused } = this;
+    this.#checkPause();
+    const idle = !this.asking && this.#changes.made === this.#changes.scored;
+    if (paused === this.paused && !paused && idle && this.recs) this.#refresh();
+  }
+
+  /** Try Again: the library if that's what failed, or else the day that did. */
+  retry() {
+    if (this.asking) return;
+    if (!this.#fresh) {
+      this.failed = false;
+      this.asking = !!this.library;
+      this.#emit('change');
+      this.#settle(this.#fetch());
+      return;
+    }
+    if (this.#missed)
+      this.#show(this.#missed, this.#missed !== bestDay(this.days));
+    this.#recommend();
+  }
+
+  /** Keeps this visit for the next one. */
+  #keep() {
+    const { library, user, shortlist, days } = this;
+    if (!library || !user || !this.#fresh) return;
+    saveVisit({
+      user,
+      routes: library.routes,
+      shortlist,
+      version: this.#version,
+      days,
+    }).catch(() => {});
   }
 
   /** What the URL opens: a route, if it's in the library, or a preferences page. */
@@ -272,6 +439,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     if (!this.user) return;
     this.user = applyPatch(this.user, patch);
     this.#edits = this.#edits ? joinPatches(this.#edits, patch) : patch;
+    if (patch.planning) this.#window = null;
     if (rescores(patch)) {
       this.#changes.made++;
       this.#undoRecs = null;
@@ -325,6 +493,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.#saved = user.version;
     this.user = this.#edits ? applyPatch(user, this.#edits) : user;
     this.#emit('change');
+    this.#keep();
   }
 
   /** Pauses until a date, or until the rider resumes. */
@@ -410,6 +579,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
    */
   #commit(edit: (ids: string[]) => string[], recs?: Recommendations | null) {
     const before = new Set(this.shortlist);
+    this.#edited = true;
     this.#setShortlist(edit(this.shortlist));
     if (!recs || shownDay(recs) !== this.day) {
       for (const id of this.shortlist)
@@ -418,9 +588,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     } else {
       this.#asked++;
       this.asking = false;
-      this.recs = recs;
-      this.days = recs.days;
-      this.checking.clear();
+      this.#take(recs, this.#key());
       this.#emit('change');
     }
     this.#queued++;
@@ -429,7 +597,8 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       .then(
         (saved) => {
           // A newer list from the server (another device) wins once nothing else is queued.
-          if (--this.#queued || saved.join() === this.shortlist.join()) return;
+          if (--this.#queued) return;
+          if (saved.join() === this.shortlist.join()) return this.#keep();
           const ids = new Set(this.library?.routes.map((route) => route.id));
           this.#setShortlist(saved.filter((id) => ids.has(id)));
           this.#recommend();
@@ -471,36 +640,57 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     return selection.routeIds;
   }
 
-  /** The shortlist's rides from `start` to `end`, and the strip's seven days. */
-  async #ask(routeIds: string[], start: string, end: string) {
-    const response = await api('/api/recommendations', {
+  async #post<T>(path: string, body: unknown) {
+    const response = await api(path, {
       method: 'POST',
       headers: json,
-      body: JSON.stringify({
-        routeIds,
-        days: { kind: 'range', start, end },
-        previewDays: 7,
-      }),
+      body: JSON.stringify(body),
     });
-    if (!response.ok)
-      throw new Error(`recommendations answered ${response.status}`);
-    return (await response.json()) as Recommendations;
+    if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+    return (await response.json()) as T;
+  }
+
+  /** The shortlist's rides from `start` to `end`, and the strip's seven days. */
+  #ask(routeIds: string[], start: string, end: string) {
+    return this.#post<Recommendations>('/api/recommendations', {
+      routeIds,
+      days: { kind: 'range', start, end },
+      previewDays: 7,
+      ...(this.#window && { riding: { window: this.#window } }),
+    });
+  }
+
+  /** Other times that would work, when no ride fits. The page says nothing fits either way. */
+  async #askNext(routeIds: string[], date: string) {
+    const window = this.#window ?? this.user?.settings.planning.window;
+    if (!window) return null;
+    return this.#post<NextWindows>('/api/recommendations/next-windows', {
+      routeIds,
+      after: { date, window },
+    }).catch((error) => {
+      console.warn('Ride On: no other times', error);
+      return null;
+    });
   }
 
   /**
    * Scores the current shortlist on the day on show. Only the latest answer counts. Without a day, the
    * first answer only finds the best one: a week's answer ranks each route once, on its own best day, so
-   * the list needs a second.
+   * the list needs a second. A `quiet` one moves to the new best day, unless the rider chose this one or
+   * has a route open.
    */
-  async #recommend() {
+  async #recommend(quiet = false) {
     const asked = ++this.#asked;
     const routeIds = [...this.shortlist];
-    this.recsFailed = false;
-    const { saved } = this.#changes;
+    const { made, saved } = this.#changes;
+    const key = made === saved ? this.#key() : null;
+    this.quiet = quiet;
     if (!routeIds.length || this.paused) {
       this.#changes.scored = saved;
       this.asking = false;
       this.recs = null;
+      this.recsFailed = false;
+      this.next = null;
       this.days = [];
       this.checking.clear();
       this.#emit('change');
@@ -516,7 +706,8 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         this.day && this.day >= today && this.day <= last ? this.day : null;
       let recs = await this.#ask(routeIds, day ?? today, day ?? last);
       if (asked !== this.#asked) return;
-      const show = dayToShow(recs.days, day);
+      const move = quiet && !this.selected && !dayParam(location.search);
+      const show = dayToShow(recs.days, move ? null : day);
       if (show && show !== day) {
         this.days = recs.days;
         this.#show(show, false);
@@ -524,30 +715,51 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         recs = await this.#ask(routeIds, show, show);
         if (asked !== this.#asked) return;
       }
-      this.days = recs.days;
-      this.recs = recs;
+      const next = nothingFits(recs, routeIds)
+        ? await this.#askNext(routeIds, today)
+        : null;
+      if (asked !== this.#asked) return;
+      this.#take(recs, key, next);
       this.#changes.scored = saved;
-      this.departure = 0;
-      this.checking.clear();
+      this.#keep();
+      const shown = shownDay(recs);
+      if (key && shown && !this.#window)
+        saveAnswer(shown, { key, recs }, today).catch(() => {});
     } catch (error) {
       if (asked !== this.#asked) return;
       console.warn('Ride On: no recommendations', error);
       this.recsFailed = true;
+      this.#missed = this.day;
       // The list still shows the last day's rides, so the strip goes back to it.
       const last = shownDay(this.recs);
-      const rescoring = this.#changes.scored < saved;
       this.#changes.scored = saved;
       if (last && last !== this.day)
         this.#show(last, last !== bestDay(this.days));
-      else if (!last || !rescoring) return this.#answered();
-      this.#showToast("Couldn't check the forecast");
+      // The list says so itself, with a way to try again.
+      if (this.selected || this.page)
+        this.#showToast("Couldn't check the forecast");
     }
-    this.#answered();
-  }
-
-  #answered() {
     this.asking = false;
     this.#emit('change');
+  }
+
+  /** Puts new scores on show. */
+  #take(
+    recs: Recommendations,
+    key: string | null,
+    next: NextWindows | null = null,
+  ) {
+    // An open route keeps the start on show while its ride is still the same one.
+    const start = this.ride?.departureAt;
+    this.recs = recs;
+    this.days = recs.days;
+    this.next = next;
+    this.saved = false;
+    this.recsFailed = false;
+    this.#missed = null;
+    this.#scoredFor = key;
+    this.checking.clear();
+    if (this.ride?.departureAt !== start) this.departure = 0;
   }
 
   /** A chosen day goes in the URL (SPEC §4). The best day doesn't: `/` always means the best day. */
@@ -562,8 +774,17 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
 
   /** Choosing the same day again only asks again after a failure. */
   chooseDay(day: string) {
-    if (day === this.day && !this.recsFailed) return;
+    if (day === this.day && (!this.recsFailed || this.asking)) return;
     this.#show(day, true);
+    this.#recommend();
+  }
+
+  /** Scores another day and other riding times for this visit. The rider's preferences stay as they are. */
+  chooseWindow(kind: NextWindow['kind']) {
+    const found = this.next?.windows.find((w) => w.kind === kind);
+    if (!found || this.asking) return;
+    this.#window = found.window;
+    this.#show(found.date, true);
     this.#recommend();
   }
 

@@ -53,6 +53,7 @@ const STATES: Record<StateIcon, string> = {
   elevation: Mountain,
   window: Clock,
   gap: CloudOff,
+  failed: CloudOff,
 };
 const WIND: Record<WindEffect, string> = {
   tailwind: 'var(--band-great)',
@@ -801,7 +802,7 @@ export function DetailView(
         route,
         listed: board.shortlist.includes(id),
         recs: board.recs,
-        recsFailed: board.recsFailed,
+        recsFailed: board.recsFailed && !board.asking,
         paused: board.paused,
         departure: board.departure,
         lastRidden: board.lastRidden.get(id) ?? null,
@@ -831,6 +832,7 @@ export function DetailView(
         </div>
         <div
           class={board.stale ? 'panel-s stale' : 'panel-s'}
+          tabindex={-1}
           mix={on('scroll', (event) => {
             const past = event.currentTarget.scrollTop > 40;
             if (past === scrolled) return;
@@ -866,6 +868,15 @@ export function DetailView(
                     </div>
                   </div>
                   {d.state.icon === 'paused' && <Resume />}
+                  {d.state.icon === 'failed' && (
+                    <button
+                      class="btn tint"
+                      type="button"
+                      mix={on('click', () => board.retry())}
+                    >
+                      Try Again
+                    </button>
+                  )}
                   {d.state.icon === 'route' && (
                     <button
                       class="btn tint"

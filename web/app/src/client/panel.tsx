@@ -1,3 +1,4 @@
+import { localDate } from '@ride-on/core/format';
 import { isGold } from '@ride-on/core/score';
 import {
   Check,
@@ -32,6 +33,16 @@ import {
   TemperatureView,
   WindView,
 } from './prefs.tsx';
+import { rerank } from './rerank.ts';
+import {
+  bannerCard,
+  cardShape,
+  emptyCard,
+  failedCard,
+  otherTimes,
+  placeholders,
+  staleLine,
+} from './states.tsx';
 import { browserToday, panel, pausedRoutes, strip } from './view.ts';
 
 /** Pointing at a row lifts its line on the map, and pointing at a line lights its row. */
@@ -74,11 +85,27 @@ export const Panel = clientEntry(
     // How deep the panel was, so going in slides one way and coming back the other.
     let depth: number | null = null;
     let slide = '';
+    // The list on show, and the scores in it.
+    let pane: HTMLElement | null = null;
+    let scores = board.recs;
+    const update = async () => {
+      const held =
+        document.activeElement?.closest('.panel') &&
+        (document.activeElement as HTMLElement);
+      const settle = pane && scores !== board.recs ? rerank(pane) : null;
+      scores = board.recs;
+      await handle.update();
+      settle?.();
+      // A row that moves, and a button that goes once it's done its job, both drop the focus.
+      if (held && document.activeElement === document.body)
+        (held.isConnected
+          ? held
+          : document.querySelector<HTMLElement>('.panel .panel-s')
+        )?.focus({ preventScroll: true });
+    };
     // Browser only: the board is a module singleton, so it must never load or subscribe on the server.
     handle.queueTask(() => {
-      board.addEventListener('change', () => handle.update(), {
-        signal: handle.signal,
-      });
+      board.addEventListener('change', update, { signal: handle.signal });
       board.load();
     });
 
@@ -117,6 +144,10 @@ export const Panel = clientEntry(
           recs: board.recs,
           checking: board.checking,
           recsFailed: board.recsFailed,
+          asking: board.asking,
+          saved: board.saved,
+          next: board.next,
+          now: new Date(),
           query,
           units: board.units,
         });
@@ -144,24 +175,31 @@ export const Panel = clientEntry(
       }
       left = { top: 0, open: null };
       shown = !!list;
+      const empty = library?.routes.length === 0;
+      // The first load: the routes are in and their scores aren't.
+      const waiting = board.asking && !board.recs;
       return view(
         'list',
         0,
         <>
           <div class="panel-h">
-            <label class="search">
-              {icon(Search)}
-              <input
-                type="search"
-                placeholder="Search routes"
-                aria-label="Search routes"
-                value={query}
-                mix={on('input', (event) => {
-                  query = event.currentTarget.value;
-                  handle.update();
-                })}
-              />
-            </label>
+            {empty || board.failed ? (
+              <span class="ph-name">Ride On</span>
+            ) : (
+              <label class="search">
+                {icon(Search)}
+                <input
+                  type="search"
+                  placeholder="Search routes"
+                  aria-label="Search routes"
+                  value={query}
+                  mix={on('input', (event) => {
+                    query = event.currentTarget.value;
+                    handle.update();
+                  })}
+                />
+              </label>
+            )}
             {user && (
               <button
                 class="icon-btn"
@@ -176,12 +214,15 @@ export const Panel = clientEntry(
           </div>
           <div
             class={board.stale ? 'panel-s stale' : 'panel-s'}
+            tabindex={-1}
+            aria-busy={(!list && !board.failed) || waiting ? 'true' : undefined}
             mix={[
               on('scroll', (event) => {
                 top = event.currentTarget.scrollTop;
               }),
               ref((node) => {
-                (node as HTMLElement).scrollTop = top;
+                pane = node as HTMLElement;
+                pane.scrollTop = top;
                 node.parentElement
                   ?.querySelector<HTMLElement>(`[data-open="${last}"]`)
                   ?.focus();
@@ -189,13 +230,12 @@ export const Panel = clientEntry(
               }),
             ]}
           >
-            {!list ? (
-              // ponytail: the designed loading and error states are 2.6 (SPEC §7.8).
-              <p class="hint">
-                {board.failed
-                  ? "Couldn't load your routes."
-                  : 'Loading your routes…'}
-              </p>
+            {board.failed ? (
+              failedCard(() => board.retry())
+            ) : !list ? (
+              placeholders()
+            ) : empty ? (
+              emptyCard()
             ) : board.paused && user && library ? (
               <>
                 <div class="card">
@@ -243,8 +283,13 @@ export const Panel = clientEntry(
               </>
             ) : (
               <>
+                {list.failed && staleLine(list.failed)}
+                {list.banner && bannerCard(list.banner)}
+                {list.noFit && otherTimes(list.noFit.text, list.noFit.windows)}
+                {waiting && board.shortlist.length > 0 && !query && cardShape()}
                 {list.best && (
                   <div
+                    data-ride="best"
                     class={`card${hovered(list.best.id)}`}
                     mix={hover(list.best.id)}
                   >
@@ -297,13 +342,18 @@ export const Panel = clientEntry(
                       {list.rows.map((row) => (
                         <div
                           key={row.id}
+                          data-ride={row.id}
                           class={`row${hovered(row.id)}`}
                           mix={hover(row.id)}
                         >
                           <div class="score">
-                            <b class={row.gold ? 'gold' : undefined}>
-                              {row.score}
-                            </b>
+                            {row.waiting ? (
+                              <span class="sk s" aria-hidden="true" />
+                            ) : (
+                              <b class={row.gold ? 'gold' : undefined}>
+                                {row.score}
+                              </b>
+                            )}
                             <span
                               class="bar rline"
                               style={{ background: colour(row.id) }}
@@ -314,7 +364,15 @@ export const Panel = clientEntry(
                               <span class="name">{open(row.id, row.name)}</span>
                               <span class="delta">{row.delta}</span>
                             </div>
-                            <div class="sub">{row.l1}</div>
+                            {row.waiting ? (
+                              <span
+                                class="sk l"
+                                style={{ width: '118px' }}
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <div class="sub">{row.l1}</div>
+                            )}
                             <div class="sub">{row.l2}</div>
                             {row.below && (
                               <div class="sub warn">
@@ -343,6 +401,7 @@ export const Panel = clientEntry(
                       {list.doesntFit.map((row) => (
                         <div
                           key={row.id}
+                          data-ride={row.id}
                           class={`row${hovered(row.id)}`}
                           mix={hover(row.id)}
                         >
@@ -420,23 +479,41 @@ export const Panel = clientEntry(
   },
 );
 
+/** The page when the API can't be reached at all. There's no rider to load the panel for. */
+export const Unreachable = clientEntry(
+  '/assets/panel.js#Unreachable',
+  function Unreachable() {
+    return () => (
+      <>
+        <div class="panel-h">
+          <span class="ph-name">Ride On</span>
+        </div>
+        <div class="panel-s">{failedCard(() => location.reload())}</div>
+      </>
+    );
+  },
+);
+
 /** The next seven days (SPEC §8), each with its top ride's score. Choosing one re-ranks the shortlist. */
 export const DayStrip = clientEntry(
   '/assets/panel.js#DayStrip',
   function DayStrip(handle: Handle) {
     // The server doesn't know the rider's date, so the strip starts in the browser.
-    let today: string | null = null;
+    let started = false;
     handle.queueTask(() => {
       board.addEventListener('change', () => handle.update(), {
         signal: handle.signal,
       });
-      today = browserToday();
+      started = true;
       handle.update();
     });
 
     return () => {
       const waiting = !board.failed && (!board.library || board.asking);
-      if (!today || (!board.days.length && !waiting)) return null;
+      if (!started || (!board.days.length && !waiting)) return null;
+      const today = board.recs
+        ? localDate(new Date(), board.recs.timeZone)
+        : browserToday();
       const { tiles, summary } = strip(board.days, board.day, today);
       return (
         <>
@@ -480,15 +557,22 @@ export const Overlays = clientEntry(
     });
 
     return () => {
-      const { pop, toast, recs } = board;
+      const { library, pop, toast, recs } = board;
+      const pill = !library
+        ? !board.failed && 'Loading your routes…'
+        : board.asking && !board.quiet && 'Checking the forecast…';
       const ranking = (id: string) =>
         recs?.rankings.find((r) => r.routeId === id) ??
         recs?.unranked.find((r) => r.routeId === id);
       return (
         <>
-          {board.asking && (
-            <div class="checkpill glass" role="status">
-              {icon(LoaderCircle, 'spin')}Checking the forecast…
+          {pill && (
+            <div
+              class={library ? 'checkpill glass' : 'checkpill glass late'}
+              role="status"
+            >
+              {icon(LoaderCircle, 'spin')}
+              {pill}
             </div>
           )}
           {pop && (

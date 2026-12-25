@@ -60,8 +60,18 @@ export const applyPatch = (user: User, patch: Patch): User => {
 };
 
 /** Units only change how figures read, so they never need new scores. */
-export const rescores = (patch: Patch) =>
-  Object.keys(patch).some((key) => key !== 'display' && key !== 'units');
+const scoring = (key: string) => key !== 'display' && key !== 'units';
+export const rescores = (patch: Patch) => Object.keys(patch).some(scoring);
+
+/** What an answer's scores depend on: the rider, their settings and the shortlist's lines. */
+export const scoringKey = (user: User, routeKeys: string[]) =>
+  JSON.stringify([
+    user.id,
+    user.weatherProviderId,
+    user.preferenceLevels,
+    Object.entries(user.settings).filter(([key]) => scoring(key)),
+    routeKeys.toSorted(),
+  ]);
 
 /** `resumesAt` is the API's: the browser compares against it and never works it out (SPEC §7.5). */
 export const isPaused = (user: Pick<User, 'pause'> | null, now: Date) =>

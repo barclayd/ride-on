@@ -26,6 +26,7 @@ import {
   rainValue,
   rampColour,
   rescores,
+  scoringKey,
   stepLimit,
   stepSpeed,
   temperatureFits,
@@ -356,4 +357,26 @@ describe('units', () => {
     expect(showOf({ display: { unit: 'km' } }, 'en-US').temperature).toBe('°F');
     expect(showOf(undefined, 'fr-FR')).toEqual(KM);
   });
+});
+
+test('saved scores are only reused for the same rider, scoring settings and lines', () => {
+  const key = scoringKey(user, ['a:1', 'b:2']);
+  expect(scoringKey(user, ['b:2', 'a:1'])).toBe(key);
+  expect(
+    scoringKey(applyPatch(user, { display: { unit: 'mi' } } as never), [
+      'a:1',
+      'b:2',
+    ]),
+  ).toBe(key);
+  expect(scoringKey(user, ['a:2', 'b:2'])).not.toBe(key);
+  expect(scoringKey({ ...user, id: 'another' }, ['a:1', 'b:2'])).not.toBe(key);
+  expect(
+    scoringKey({ ...user, weatherProviderId: 'apple' }, ['a:1', 'b:2']),
+  ).not.toBe(key);
+  expect(
+    scoringKey(
+      applyPatch(user, { planning: { window: 'daylight' } } as never),
+      ['a:1', 'b:2'],
+    ),
+  ).not.toBe(key);
 });

@@ -5,9 +5,12 @@ import { NO_FORECAST, SKY_NAMES, wetText } from '@ride-on/core/conditions';
 import {
   addDays,
   clock,
+  span as datesBetween,
+  datesLabel,
   degrees,
   localDate,
   longWeekday,
+  shortDate,
   speed,
   weekday,
 } from '@ride-on/core/format';
@@ -70,6 +73,11 @@ export type Ranking = {
   distanceM: number;
   /** Null until the route has elevation. */
   ascentM: number | null;
+  /** Null without a preferred distance. */
+  distanceFit?: {
+    status: 'within_range' | 'below_range' | 'above_range';
+  } | null;
+  estimatedDurationMinutes?: number;
   effectiveWindow?: { start: string; end: string } | null;
   best: Best | null;
   alternatives?: Best[];
@@ -89,9 +97,16 @@ export type DaySummary = {
   best: Pick<Best, 'standards'> | null;
   selected: boolean;
 };
+export type PlanningWindow = Core.Window | 'daylight';
 export type Recommendations = {
   generatedAt: string;
   timeZone: string;
+  minimumStandardsStatus?:
+    | 'not_configured'
+    | 'match_found'
+    | 'unknown'
+    | 'none_meet'
+    | 'no_feasible_departure';
   days: DaySummary[];
   recommendation: {
     routeId: string;
@@ -102,7 +117,12 @@ export type Recommendations = {
   weather: {
     retrieval: { latestAt: string | null } | null;
     attribution: { text: string; url: string }[];
+    selectedProvider?: { id: string; name: string } | null;
+    /** Asking before this gets the same forecast. */
+    refreshAt?: string | null;
   } | null;
+  /** The part of the day the answer is for. */
+  riding?: { window: PlanningWindow };
   resolvedPreferences?: Core.Preferences;
   preferenceLevels?: Core.Levels;
 };
@@ -144,12 +164,20 @@ export type Tone = 'meets' | 'close' | 'low';
 
 export const MAX = 12;
 
-export const verdictLine = ({
-  verdict,
-  best,
-}: Ranking): { text: string; tone: Tone } => {
+const belowText = (best: Best | null, u: Show) =>
+  [
+    'Below your minimums',
+    best?.standards.failures.map((f) => failureText(f, u)).join(', '),
+  ]
+    .filter(Boolean)
+    .join(': ');
+
+export const verdictLine = (
+  { verdict, best }: Ranking,
+  u: Show,
+): { text: string; tone: Tone } => {
   if (verdict.status === 'below_minimums')
-    return { text: 'Below your minimums', tone: 'low' };
+    return { text: belowText(best, u), tone: 'low' };
   if (best?.standards.status === 'unknown')
     return { text: "Couldn't check your minimums", tone: 'close' };
   const s = Math.round(best?.score ?? 0);
@@ -164,9 +192,8 @@ export const verdictLine = ({
 export const browserToday = () =>
   localDate(new Date(), new Intl.DateTimeFormat().resolvedOptions().timeZone);
 
-/** Today, Tomorrow, or the weekday, against when the recommendations were made. */
-export const dayName = (date: string, recs: Recommendations) => {
-  const today = localDate(recs.generatedAt, recs.timeZone);
+/** Today, Tomorrow, or the weekday. A saved answer can be from an earlier day, so it counts from now. */
+export const dayName = (date: string, today: string) => {
   if (date === today) return 'Today';
   if (date === addDays(today, 1)) return 'Tomorrow';
   return longWeekday(date);
@@ -175,7 +202,10 @@ export const dayName = (date: string, recs: Recommendations) => {
 export const span = (best: Best, recs: Recommendations) =>
   `${clock(best.departureAt, recs.timeZone)} → ~${clock(best.finishAt, recs.timeZone)}`;
 
-export const temps = ({ temperatureC: t }: Conditions, u: Show) => {
+export const temps = (
+  { temperatureC: t }: Pick<Conditions, 'temperatureC'>,
+  u: Show,
+) => {
   if (!t) return null;
   const [lo, hi] = [degrees(t.minimum, u), degrees(t.maximum, u)];
   return lo === hi ? `${lo}°` : `${lo}–${hi}°`;
@@ -210,8 +240,18 @@ const RAIN_ICON: Record<string, IconName> = {
   thunder: 'cloudLightning',
 };
 
-export const chips = (c: Conditions, u: Show): Chip[] => {
-  const [t, w, wet] = [temps(c, u), wind(c, u), wetText(c)];
+/** `failures`: a gust limit the ride goes past shows in place of the average wind. */
+export const chips = (
+  c: Conditions,
+  u: Show,
+  failures: Failure[] = [],
+): Chip[] => {
+  const gust = failures.find(({ standard }) => standard === 'maximumGustKph');
+  const [t, w, wet] = [
+    temps(c, u),
+    gust ? failureText(gust, u) : wind(c, u),
+    wetText(c),
+  ];
   const list: (Chip | null)[] = [
     t ? { icon: 'thermometer', text: t } : null,
     w ? { icon: 'wind', text: w } : null,
@@ -271,6 +311,8 @@ export type Row = {
   l1: string;
   l2: string;
   below: string;
+  /** On the first load `l1` is a placeholder: the pill says what's happening. */
+  waiting?: boolean;
 };
 export type DoesntFit = {
   id: string;
@@ -339,13 +381,40 @@ export type PanelInput = {
   recs: Recommendations | null;
   /** Shortlisted routes waiting on their first forecast. */
   checking: ReadonlySet<string>;
-  /** The forecast for `checking` failed. */
+  /** The last ask failed. */
   recsFailed: boolean;
+  /** An ask is on its way. */
+  asking: boolean;
+  /** `recs` came from the browser's storage and hasn't been refreshed yet. */
+  saved: boolean;
+  /** Other times to ride, when nothing fits the rider's own. */
+  next: Core.NextWindows | null;
+  now: Date;
   query: string;
   units: Show;
 };
 
+export type Banner = {
+  icon: 'cloudOff' | 'alert';
+  text: string;
+  /** Opens Preferences. */
+  action: string | null;
+};
+export type WindowCard = {
+  kind: Core.NextWindow['kind'];
+  name: string;
+  score: number;
+  when: string;
+  ride: string;
+  /** The one the API recommends, which isn't always the highest score. */
+  first: boolean;
+};
+
 export type Panel = {
+  /** What the last ask couldn't do, above everything else. */
+  failed: string;
+  banner: Banner | null;
+  noFit: { text: string; windows: WindowCard[] } | null;
   best: BestCard | null;
   rows: Row[];
   doesntFit: DoesntFit[];
@@ -358,6 +427,141 @@ export type Panel = {
   } | null;
 };
 
+const ago = (at: string, now: Date) => {
+  const minutes = Math.floor((now.getTime() - Date.parse(at)) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  return minutes < 1440
+    ? `${Math.floor(minutes / 60)}h ago`
+    : `${Math.floor(minutes / 1440)}d ago`;
+};
+
+/** Couldn't refresh (board 4d), or nothing to show in its place yet. */
+export const failedText = (recs: Recommendations | null, now: Date) => {
+  if (!recs) return 'Forecast unavailable.';
+  const { generatedAt: at, timeZone } = recs;
+  const day = localDate(at, timeZone);
+  const from = day === localDate(now, timeZone) ? '' : `${weekday(day)} `;
+  return `Forecast unavailable. Showing results from ${from}${clock(at, timeZone)}.`;
+};
+
+/** The one thing to say about the whole shortlist (boards 4a and 4b, and the two that aren't drawn). */
+export const banner = (
+  recs: Recommendations | null,
+  shortlist: string[],
+): Banner | null => {
+  if (!recs) return null;
+  const day = recs.days.find(({ selected }) => selected);
+  if (day?.availabilityReason === 'provider_unavailable')
+    return {
+      icon: 'cloudOff',
+      text: `${recs.weather?.selectedProvider?.name ?? 'Your provider'} has no forecast for these days.`,
+      action: 'Change forecast provider',
+    };
+  if (recs.minimumStandardsStatus === 'none_meet')
+    return {
+      icon: 'alert',
+      text: 'Each of these rides goes past one of your limits. Here are the best available options.',
+      action: 'Change Your Limits',
+    };
+  if (recs.minimumStandardsStatus === 'unknown')
+    return {
+      icon: 'cloudOff',
+      text: "We couldn't confirm a ride within your limits because some forecasts are unavailable.",
+      action: null,
+    };
+  const ranked = recs.rankings.filter(
+    (r) => r.best && shortlist.includes(r.routeId),
+  );
+  return ranked.length &&
+    ranked.every(({ distanceFit: fit }) => fit && fit.status !== 'within_range')
+    ? {
+        icon: 'alert',
+        text: 'None of your selected rides is within your preferred distance range. These are the best options at other distances.',
+        action: null,
+      }
+    : null;
+};
+
+/** Every shortlisted route needs longer than the rider's window, on each of the seven days (board 4c). */
+export const nothingFits = (
+  recs: Recommendations | null,
+  shortlist: string[],
+) => {
+  const listed = [...(recs?.rankings ?? []), ...(recs?.unranked ?? [])].filter(
+    ({ routeId }) => shortlist.includes(routeId),
+  );
+  return (
+    listed.length > 0 &&
+    listed.every(({ verdict }) => verdict.status === 'doesnt_fit')
+  );
+};
+
+const partOf = ({ start, end }: Core.Window) => {
+  if (end <= '12:00') return ' morning';
+  if (start >= '17:00') return ' evening';
+  return start >= '12:00' && end <= '17:00' ? ' afternoon' : '';
+};
+
+const windowName = ({ kind, window, date }: Core.NextWindow) => {
+  if (kind === 'best_next_days') return 'Best in the next 6 days';
+  const part = window === 'daylight' ? '' : partOf(window);
+  return kind === 'tomorrow'
+    ? `Tomorrow${part}`
+    : `Next ${longWeekday(date)}${part}`;
+};
+
+const windowWhen = (
+  { kind, date, window, effectiveWindow: fits }: Core.NextWindow,
+  today: string,
+  timeZone: string,
+) => {
+  if (kind === 'best_next_days')
+    return `Any daylight, ${datesLabel(datesBetween(addDays(today, 1), addDays(today, 6)))}`;
+  const times =
+    window !== 'daylight'
+      ? `${window.start}–${window.end}`
+      : fits
+        ? `${clock(fits.start, timeZone)}–${clock(fits.end, timeZone)}`
+        : 'Daylight hours';
+  return `${shortDate(date)} · ${times}${kind === 'same_weekday' ? ' · same as today' : ''}`;
+};
+
+/** The extension's `windowName`, `windowWhen` and `windowBest`, in the rider's units. */
+export const windowCards = (
+  { windows, recommendedKind, timeZone }: Core.NextWindows,
+  u: Show,
+  now: Date,
+): WindowCard[] =>
+  windows.map((w) => {
+    const { score, routeName, departureAt, conditions } = w.best;
+    const at = clock(departureAt, timeZone);
+    return {
+      kind: w.kind,
+      name: windowName(w),
+      score: Math.round(score),
+      when: windowWhen(w, localDate(now, timeZone), timeZone),
+      ride: `${routeName}, ${w.kind === 'best_next_days' ? `${shortDate(w.date)} ${at}` : `leave ${at}`} · ${[temps(conditions, u), (wetText(conditions) ?? 'Dry').toLowerCase()].filter(Boolean).join(' ')}`,
+      first: w.kind === recommendedKind,
+    };
+  });
+
+const noFitText = (window: PlanningWindow | undefined, offers: number) => {
+  const times =
+    window && window !== 'daylight'
+      ? `${window.start}–${window.end} in daylight`
+      : 'daylight hours';
+  const offer = offers ? ` ${offers === 1 ? 'This' : 'These'} would work:` : '';
+  return `Nothing on your shortlist fits ${times} in the next 7 days.${offer}`;
+};
+
+/** To the nearest five minutes, as it's an estimate. */
+const needs = (minutes: number) => {
+  const total = Math.max(5, Math.round(minutes / 5) * 5);
+  const [h, m] = [Math.floor(total / 60), total % 60];
+  return `Needs about ${[h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ')}`;
+};
+
 /** Everything the panel shows, in the prototype's order: best pick, shortlist, doesn't fit, library. */
 export const panel = ({
   routes,
@@ -365,9 +569,14 @@ export const panel = ({
   recs,
   checking,
   recsFailed,
+  asking,
+  saved,
+  next,
+  now,
   query,
   units,
 }: PanelInput): Panel => {
+  const none = nothingFits(recs, shortlist);
   const byId = new Map(routes.map((route) => [route.id, route]));
   const name = (id: string, fallback = '') => byId.get(id)?.name ?? fallback;
   const q = query.trim().toLowerCase();
@@ -389,15 +598,15 @@ export const panel = ({
             top.verdict.status === 'below_minimums'
               ? 'Best available'
               : 'Best pick',
-          day: dayName(top.best.date, recs),
+          day: dayName(top.best.date, localDate(now, recs.timeZone)),
           name: name(top.routeId, top.routeName),
           dep: span(top.best, recs),
           facts: `↔ ${distance(top.distanceM, units)}${climb(top.ascentM, units)}`,
           score: Math.round(top.best.score),
           gold: isGold(top.best.score),
           word: scoreWord(top.best.score),
-          chips: chips(top.best.conditions, units),
-          verdict: verdictLine(top),
+          chips: chips(top.best.conditions, units, top.best.standards.failures),
+          verdict: verdictLine(top, units),
         }
       : null;
 
@@ -420,9 +629,7 @@ export const panel = ({
         ...conditionsLine(r.best.conditions, units),
       ].join(' · '),
       below:
-        r.verdict.status === 'below_minimums'
-          ? `Below your minimums: ${r.best.standards.failures.map((failure) => failureText(failure, units)).join(', ')}`
-          : '',
+        r.verdict.status === 'below_minimums' ? belowText(r.best, units) : '',
     });
   }
   const doesntFit: DoesntFit[] = [];
@@ -430,12 +637,26 @@ export const panel = ({
     if (!listed.has(r.routeId)) continue;
     seen.add(r.routeId);
     if (!match(r.routeId, r.routeName)) continue;
-    if (r.verdict.status === 'doesnt_fit')
+    const facts = `${distance(r.distanceM, units)}${climb(r.ascentM, units)}`;
+    if (r.verdict.status === 'doesnt_fit' && !none)
       doesntFit.push({
         id: r.routeId,
         name: name(r.routeId, r.routeName),
-        facts: `${distance(r.distanceM, units)}${climb(r.ascentM, units)}`,
+        facts,
         reason: r.verdict.reason,
+      });
+    else if (none)
+      rows.push({
+        id: r.routeId,
+        name: name(r.routeId, r.routeName),
+        score: '–',
+        gold: false,
+        delta: '',
+        l1: r.estimatedDurationMinutes
+          ? needs(r.estimatedDurationMinutes)
+          : r.verdict.reason,
+        l2: facts,
+        below: '',
       });
     else
       rows.push({
@@ -452,7 +673,7 @@ export const panel = ({
         below: '',
       });
   }
-  // Shortlisted but not in the answer yet: just added, or the forecast failed.
+  // Shortlisted but not in the answer yet: the first load, just added, or the forecast failed.
   for (const id of shortlist) {
     const route = byId.get(id);
     if (seen.has(id) || !route || !match(id)) continue;
@@ -463,9 +684,13 @@ export const panel = ({
       score: '–',
       gold: false,
       delta: '',
-      l1: recsFailed ? "Couldn't check the forecast" : 'Checking the forecast…',
-      l2: distance(route.distanceM, units),
+      l1:
+        recsFailed && !asking
+          ? "Couldn't check the forecast"
+          : 'Checking the forecast…',
+      l2: `${distance(route.distanceM, units)}${recs ? '' : climb(route.ascentM, units)}`,
       below: '',
+      ...(!recs && asking && { waiting: true }),
     });
   }
 
@@ -479,7 +704,13 @@ export const panel = ({
     }));
   const rest = routes.length - shortlist.length;
   const retrieved = recs?.weather?.retrieval?.latestAt;
+  const windows = none && next ? windowCards(next, units, now) : [];
   return {
+    failed: recsFailed ? failedText(recs, now) : '',
+    banner: none ? null : banner(recs, shortlist),
+    noFit: none
+      ? { text: noFitText(recs?.riding?.window, windows.length), windows }
+      : null,
     best,
     rows,
     doesntFit,
@@ -487,7 +718,7 @@ export const panel = ({
     count: `${shortlist.length} of ${MAX}`,
     libraryCount: `${rest} route${rest === 1 ? '' : 's'}`,
     footer: recs && {
-      updated: `Updated ${clock(recs.generatedAt, recs.timeZone)}${retrieved ? ` · forecast retrieved ${clock(retrieved, recs.timeZone)}` : ''}`,
+      updated: `Updated ${saved ? ago(recs.generatedAt, now) : clock(recs.generatedAt, recs.timeZone)}${retrieved ? ` · forecast retrieved ${clock(retrieved, recs.timeZone)}` : ''}`,
       attribution: recs.weather?.attribution ?? [],
     },
   };
@@ -509,6 +740,15 @@ export const bestDay = (days: DaySummary[]) => {
 /** `asked` if it's one of the days and can be chosen, or else the best day. */
 export const dayToShow = (days: DaySummary[], asked: string | null) =>
   days.find((day) => day.date === asked && canRide(day))?.date ?? bestDay(days);
+
+/** The forecast has moved on since these scores, or the ride they picked has already left. */
+export const isDue = (recs: Recommendations, now: Date) => {
+  const [first] = recs.rankings;
+  const next = [recs.weather?.refreshAt, first?.best?.departureAt].flatMap(
+    (at) => (at ? [Date.parse(at)] : []),
+  );
+  return Math.min(...next) <= now.getTime();
+};
 
 /** The one day these scores are for. */
 export const shownDay = (recs: Recommendations | null) =>
@@ -582,19 +822,22 @@ const dayTile = (
   };
 };
 
-/** The seven days from today (SPEC §8), blank until the forecast is in, and one sentence that sums them up. */
+/** The seven days from today (SPEC §8), blank until their forecast is in, and one sentence that sums them up. */
 export const strip = (
   days: DaySummary[],
   selected: string | null,
   today: string,
 ): { tiles: DayTile[]; summary: string } => {
-  const dates = days.length
-    ? days.map((day) => day.date)
-    : Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const best = days.find((day) => day.date === bestDay(days));
   const showing = selected && days.length ? longWeekday(selected) : null;
   return {
-    tiles: dates.map((date, i) => dayTile(date, days[i], selected)),
+    tiles: datesBetween(today, addDays(today, 6)).map((date) =>
+      dayTile(
+        date,
+        days.find((day) => day.date === date),
+        selected,
+      ),
+    ),
     summary: [
       best?.quality != null &&
         `Best day: ${longWeekday(best.date)}, ${Math.round(best.quality)}.`,
