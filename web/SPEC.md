@@ -527,6 +527,10 @@ real reports.
   rejections.
   - It records the message, stack, path, release and UA, and logs them to Workers Logs.
   - It sends no route names, coordinates or tokens, and is rate-limited per session.
+  - The Worker takes out long decimals, quoted text (a parse error quotes the response) and
+    any URL's query or hash before it logs.
+  - A session, or an address when signed out, may log ten a minute. A page sends each error
+    once, and five at most.
 - **No third-party services.**
 
 ## 12. Data

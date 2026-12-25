@@ -3,6 +3,7 @@ import { cop } from 'remix/middleware/cop';
 import { type RenderFunction, render } from 'remix/middleware/render';
 import { redirect } from 'remix/response/redirect';
 import { createRouter } from 'remix/router';
+import { clientError } from './client-errors.ts';
 import { libraryGeometry } from './geometry.ts';
 import { Down, Home, SignIn } from './pages.tsx';
 import { routes } from './routes.ts';
@@ -162,6 +163,13 @@ router.map(routes, {
         context.request,
         await readToken(context.request, env.DEV_SESSION_TOKEN),
         ids ? ids.split(',') : [],
+      );
+    },
+    async clientErrors(context) {
+      return clientError(
+        context.request,
+        await readToken(context.request, env.DEV_SESSION_TOKEN),
+        env.CLIENT_ERRORS,
       );
     },
     async api(context) {
