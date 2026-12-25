@@ -14,8 +14,8 @@ import {
   type ComparisonContext,
   evaluateComparisons,
 } from '../recommendations/service.ts';
-import { decodeGeometry } from '../rides/geometry.ts';
 import { importRouteFile, routeFileSchema } from '../routes/file.ts';
+import { routeGpx } from '../routes/gpx-file.ts';
 import type { Route } from '../routes/model.ts';
 import {
   createD1RouteStore,
@@ -24,28 +24,6 @@ import {
 } from '../routes/store.ts';
 import type { Env } from '../types.ts';
 import { createD1UserStore, type UserStore } from '../users/model.ts';
-import type { Coordinate } from '../weather/contracts.ts';
-
-const xml = (text: string) =>
-  text.replace(
-    /[<>&'"]/g,
-    (c) =>
-      ({
-        '<': '&lt;',
-        '>': '&gt;',
-        '&': '&amp;',
-        "'": '&apos;',
-        '"': '&quot;',
-      })[c] ?? c,
-  );
-const routeGpx = (name: string, points: readonly Coordinate[]) =>
-  `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Ride On" xmlns="http://www.topografix.com/GPX/1/1">
-<trk><name>${xml(name)}</name><trkseg>
-${points.map((p) => `<trkpt lat="${p.latitude}" lon="${p.longitude}"/>`).join('\n')}
-</trkseg></trk>
-</gpx>
-`;
 
 const planning = {
   date: z.iso
@@ -156,19 +134,9 @@ export const createAgentOperations = (
           'ROUTE_NOT_FOUND',
           'The route was not found in your library.',
         );
-      const { geometry } = record.route;
-      if (!geometry)
-        throw new AppError(
-          404,
-          'GEOMETRY_UNAVAILABLE',
-          'This route has no stored track to export.',
-        );
       return {
         route: storedRouteSummary(record),
-        file: {
-          format: 'gpx',
-          content: routeGpx(record.route.name, decodeGeometry(geometry)),
-        },
+        file: { format: 'gpx', content: routeGpx(record.route) },
       };
     },
   );
