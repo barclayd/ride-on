@@ -79,6 +79,7 @@ jobs:
         with:
           sparse-checkout: |
             .github/actions/setup
+            .github/ci
             api
             evaluation
       - uses: ./.github/actions/setup
@@ -90,7 +91,11 @@ jobs:
         run: |
           mapfile -d '' suites < <(jq -j '.[] | ., "\u0000"' <<< "$FILES")
           test "${#suites[@]}" -gt 0
-          node --test "${suites[@]}"
+          # Start all four files together on the four-core Linux runners.
+          node --test --test-concurrency=4 --test-global-setup=./integration/storage.ts \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=../.github/ci/timings.mjs --test-reporter-destination=stdout \
+            "${suites[@]}"
 
   core:
     needs: changes
@@ -188,15 +193,11 @@ jobs:
       - if: fromJSON(needs.changes.outputs.plan).extensionConfig
         run: STORE_BUILD=1 bun run zip
 
-  # The mock API uses a fixed port. Give each half its own runner and one worker.
   chromium:
     needs: changes
-    if: fromJSON(needs.changes.outputs.plan).e2e[0]
+    if: fromJSON(needs.changes.outputs.plan).e2e
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.plan).e2e }}
     defaults:
       run:
         working-directory: extension
@@ -206,22 +207,22 @@ jobs:
         with:
           directory: extension
       - run: bunx playwright install --with-deps --no-shell chromium
-      - if: matrix.shard == 'notification'
+      - if: fromJSON(needs.changes.outputs.plan).e2e == 'notification'
         run: bun run test:e2e --grep 'notification browser view'
-      - if: matrix.shard != 'notification'
-        run: bun run test:e2e --fully-parallel --shard="${{ matrix.shard }}"
+      - if: fromJSON(needs.changes.outputs.plan).e2e == 'full'
+        run: bun run test:e2e
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: extension-e2e-${{ strategy.job-index }}
+          name: extension-e2e
           path: extension/test-results
           if-no-files-found: ignore
 
   safari:
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).safari
-    # Standard Intel runners avoid the arm64 queue. Retry on the other pool.
-    runs-on: ${{ github.run_attempt == 1 && 'macos-26-intel' || 'macos-26' }}
+    # Prefer Apple Silicon for ARM builds. Retry on Intel if the ARM pool is full.
+    runs-on: ${{ github.run_attempt == 1 && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

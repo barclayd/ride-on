@@ -110,19 +110,20 @@ Chrome 121+ subscribes to Web Push. `notifications` is a required permission the
 ```sh
 bun run check        # Biome, tsc, unit tests (bun test unit)
 (cd ../packages/core && bun run check)   # the wind, temperature, rain, road and format rules
-bun run test:e2e     # e2e build against a mock API on 127.0.0.1:8787 + Playwright
+bun run test:e2e     # Playwright with two independent mock APIs
 ```
 
-E2E never touches the real API or cycle.travel: `e2e/extension.spec.ts` runs a mock API and
-serves a minimal Journeys page fixture. Screenshots land in `test-results/`.
+Each Playwright worker starts a mock API on a free loopback port. Chromium maps
+the test build’s `127.0.0.1:8787` to that port, leaving local development servers
+alone. A fixture serves the Journeys page. Screenshots land in `test-results/`.
 
 ## Release
 
 Chrome and Safari share the version from the `extension-v*` tags.
 
-On PRs, `ci.yml` checks the affected units and splits Chrome E2E across two runners.
+On PRs, `ci.yml` checks the affected units and runs Chrome E2E with four parallel workers on one runner.
 Shared extension changes build the Safari bundle on Linux. Native inputs, dependencies
-and build configuration also exercise Xcode. On `main`, `extension.yml` builds and checks
+and build configuration also exercise Xcode on Apple Silicon. Reruns use Intel. On `main`, `extension.yml` builds and checks
 both Chrome zips, uploading the `extension-zip` artifact. If source changed since the
 last `extension-v*` tag (tests and docs don't count), it tags the next
 patch version and publishes a GitHub Release with the zips. For a minor or major bump, raise

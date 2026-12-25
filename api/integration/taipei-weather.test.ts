@@ -72,9 +72,8 @@ const integration = (
   run: (h: Harness, ids: string[]) => Promise<void>,
 ) =>
   test(name, { timeout: 30_000 }, async () => {
-    const h = await createHarness();
+    const h = await createHarness({ APPLE_WEATHER_CONFIG_JSON: config });
     try {
-      await h.restart({ APPLE_WEATHER_CONFIG_JSON: config });
       await run(h, await uploadRoutes(h));
     } finally {
       await h.dispose();

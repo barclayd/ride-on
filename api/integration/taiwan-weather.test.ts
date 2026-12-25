@@ -139,12 +139,11 @@ const integration = (
   run: (h: Harness, ids: string[]) => Promise<void>,
 ) =>
   test(name, { timeout: 30000 }, async () => {
-    const h = await createHarness();
+    const h = await createHarness({
+      APPLE_WEATHER_CONFIG_JSON: config,
+      CWA_API_KEY: 'synthetic-cwa-key',
+    });
     try {
-      await h.restart({
-        APPLE_WEATHER_CONFIG_JSON: config,
-        CWA_API_KEY: 'synthetic-cwa-key',
-      });
       const ids: string[] = [];
       for (const route of taipeiRoutes) {
         const r = await h.send('/routes', {

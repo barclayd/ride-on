@@ -36,12 +36,11 @@ const json = async <T>(r: { json(): Promise<unknown> }): Promise<T> =>
 const dbFor = (h: Harness) => h.runtime.getD1Database('ROUTES_DB');
 const scenario = (name: string, fn: (h: Harness) => Promise<void>) =>
   test(name, { timeout: 30_000 }, async () => {
-    const h = await createHarness();
+    const h = await createHarness({
+      STRAVA_ENABLED: 'true',
+      STRAVA_IMPORT_ENABLED: 'true',
+    });
     try {
-      await h.restart({
-        STRAVA_ENABLED: 'true',
-        STRAVA_IMPORT_ENABLED: 'true',
-      });
       await fn(h);
     } finally {
       await h.dispose();

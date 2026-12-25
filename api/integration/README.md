@@ -6,7 +6,10 @@ includes this suite after the Bun unit tests. CI pins Node 24 and Bun 1.4.0.
 The tests exercise the public API in an actual `workerd` isolate via Miniflare,
 with a fresh D1 database and KV namespace per test. SQL comes from the real
 migration files, split with Wrangler's SQL parser and applied as D1 statements.
-Worker restarts retain those bindings, testing storage independently of JS memory.
+CI applies migrations once per shard with Node's global setup. Direct test
+runs prepare the same schema once per process. Each case copies the closed
+Miniflare storage into a private directory before seeding users. OAuth cases
+start empty. Restarts keep the case's D1 and KV, and teardown removes the copy.
 
 The test entry point calls the production application factory, overriding only
 the clock and request logging. The real session authentication, GPX parser, route store,
