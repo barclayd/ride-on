@@ -1,6 +1,6 @@
 import type { Handle, RemixNode } from 'remix/component';
 import { CycleMap } from './client/cycle-map.tsx';
-import { DayStrip, Overlays, Panel } from './client/panel.tsx';
+import { DayStrip, Overlays, Panel, Unreachable } from './client/panel.tsx';
 import type { Account } from './client/prefs.tsx';
 import { routes } from './routes.ts';
 
@@ -26,6 +26,9 @@ function Document(handle: Handle<{ title?: string; children?: RemixNode }>) {
 }
 
 type Slots = {
+  map?: RemixNode;
+  /** Whose saved results the browser may show (client/saved.ts). */
+  user?: string;
   panel?: RemixNode;
   dayStrip?: RemixNode;
   overlay?: RemixNode;
@@ -34,10 +37,10 @@ type Slots = {
 /** Every signed-in screen (SPEC §5.3): the map never unmounts; routes only swap the slots. */
 function MapShell(handle: Handle<Slots>) {
   return () => {
-    const { panel, dayStrip, overlay } = handle.props;
+    const { map, user, panel, dayStrip, overlay } = handle.props;
     return (
-      <main class="shell">
-        <CycleMap />
+      <main class="shell" data-user={user}>
+        {map ?? <CycleMap />}
         {panel && <aside class="panel glass">{panel}</aside>}
         {dayStrip && (
           <fieldset class="day-strip glass" aria-label="Day">
@@ -50,14 +53,24 @@ function MapShell(handle: Handle<Slots>) {
   };
 }
 
-export function Home(handle: Handle<{ account: Account }>) {
+export function Home(handle: Handle<{ user: string; account: Account }>) {
   return () => (
     <Document>
       <MapShell
+        user={handle.props.user}
         panel={<Panel account={handle.props.account} />}
         dayStrip={<DayStrip />}
         overlay={<Overlays />}
       />
+    </Document>
+  );
+}
+
+/** The API didn't answer, so there's no telling who this is (board 6c). */
+export function Down() {
+  return () => (
+    <Document>
+      <MapShell map={<CycleMap backdrop="gb" />} panel={<Unreachable />} />
     </Document>
   );
 }
@@ -94,11 +107,13 @@ const GoogleLogo = () => () => (
 );
 
 /** Sign-in sits where the panel will be once you're in, over the cycle map. */
-export function SignIn(handle: Handle<{ next: string; error?: string }>) {
+export function SignIn(
+  handle: Handle<{ next: string; expired?: boolean; error?: string }>,
+) {
   return () => (
     <Document title="Sign in · Ride On">
       <main class="shell">
-        <CycleMap backdrop />
+        <CycleMap backdrop="london" />
         {/* data-rmx-document: Remix would fetch the post, and a fetch can't follow the redirect to Apple or Google. */}
         <form
           class="sign-in glass"
@@ -108,7 +123,11 @@ export function SignIn(handle: Handle<{ next: string; error?: string }>) {
         >
           <img class="app-icon" src="/icon.png" alt="" width="64" height="64" />
           <h1>Ride On</h1>
-          <p>Sign in to see which of your routes to ride, and when.</p>
+          <p>
+            {handle.props.expired
+              ? "You've been signed out. Sign in to pick up where you left off."
+              : 'Sign in to see which of your routes to ride, and when.'}
+          </p>
           <input type="hidden" name="next" value={handle.props.next} />
           <button class="sso apple" type="submit" name="provider" value="apple">
             <AppleLogo />

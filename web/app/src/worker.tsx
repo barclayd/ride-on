@@ -4,7 +4,7 @@ import { type RenderFunction, render } from 'remix/middleware/render';
 import { redirect } from 'remix/response/redirect';
 import { createRouter } from 'remix/router';
 import { libraryGeometry } from './geometry.ts';
-import { Home, SignIn } from './pages.tsx';
+import { Down, Home, SignIn } from './pages.tsx';
 import { routes } from './routes.ts';
 import {
   callApi,
@@ -23,10 +23,15 @@ import {
 // cop(): SameSite=Lax still lets other ride-on.cc subdomains post here; Sec-Fetch-Site doesn't.
 const router = createRouter({ middleware: [cop(), render()] });
 
-const signInFor = (url: URL) =>
-  url.pathname === '/'
-    ? routes.signIn.href()
-    : `${routes.signIn.href()}?next=${encodeURIComponent(url.pathname + url.search)}`;
+/** `expired`: a session was refused, so the card says why the rider is there. */
+const signInFor = (url: URL, expired = false) => {
+  const next = url.pathname + url.search;
+  const query = new URLSearchParams({
+    ...(expired && { expired: '1' }),
+    ...(next !== '/' && { next }),
+  });
+  return `${routes.signIn.href()}${query.size ? `?${query}` : ''}`;
+};
 
 router.map(routes, {
   actions: {
@@ -45,7 +50,10 @@ router.map(routes, {
     },
     signIn(context) {
       return context.render(
-        <SignIn next={safeNext(context.url.searchParams.get('next'))} />,
+        <SignIn
+          next={safeNext(context.url.searchParams.get('next'))}
+          expired={context.url.searchParams.has('expired')}
+        />,
       );
     },
     async startSignIn(context) {
@@ -170,27 +178,31 @@ router.map(routes, {
 async function showMap(request: Request, url: URL, render: RenderFunction) {
   const token = await readToken(request, env.DEV_SESSION_TOKEN);
   if (!token) return redirect(signInFor(url), 303);
-  const me = await callApi(env.API, request, '/auth/me', token);
-  if (me.status === 401)
-    return redirect(signInFor(url), {
+  const me = await callApi(env.API, request, '/auth/me', token).catch(
+    (error: unknown) => {
+      console.error('Ride On: no API', error);
+      return null;
+    },
+  );
+  if (me?.status === 401)
+    return redirect(signInFor(url, true), {
       status: 303,
       headers: {
         'Set-Cookie': await sessionCookie.serialize('', { maxAge: 0 }),
       },
     });
-  // ponytail: a plain 502; the designed error states are v1 (SPEC §7.8).
-  if (!me.ok)
-    return new Response("Ride On can't reach its server right now.", {
-      status: 502,
-    });
+  if (!me?.ok) return render(<Down />, { status: 502 });
   const headers = new Headers();
   for (const cookie of me.headers.getSetCookie())
     headers.append('Set-Cookie', cookie);
-  const { user } = (await me.json()) as {
+  // `ownerId` is the id `/users/me` has; the session's own is another. Null until a new rider's first call.
+  const { ownerId, user } = (await me.json()) as {
+    ownerId: string | null;
     user: { email?: string | null; providers?: string[] };
   };
   return render(
     <Home
+      user={ownerId ?? ''}
       account={{ email: user.email ?? null, providers: user.providers ?? [] }}
     />,
     { headers },
