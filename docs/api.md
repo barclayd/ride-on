@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API v0.56.0 adds [`GET /routes/<id>/gpx`](#download-a-route-as-gpx), which downloads a saved route's track as a GPX file. `get_route_file` returns the same file to agents.
+
 API v0.55.0 adds [route elevation](#route-elevation): 100 heights along a saved route, for drawing its profile. Scores and `ascentM` don't use them.
 
 API v0.54.0 adds a [calibrated ERA5 fallback](global-sunshine.md) for seasonal sunshine scoring. `comfort-v0.24` preserves the existing WMO reference wherever a station is available.
@@ -575,6 +577,21 @@ the line, so routes with the same line share them. Coordinates are never logged.
 can succeed. `ELEVATION_MODE=non-commercial` enables the endpoint; any other value returns
 `503 ELEVATION_DISABLED`. Open-Meteo's free service is for non-commercial use, under
 10,000 calls a day.
+
+## Download a route as GPX
+
+`GET /routes/<id>/gpx` answers with the file itself, for the route's owner (v0.56.0):
+
+```
+Content-Type: application/gpx+xml; charset=utf-8
+Content-Disposition: attachment; filename="route.gpx"; filename*=UTF-8''Dales%20Loop.gpx
+```
+
+- It's built from the simplified stored line, not the uploaded file, so it has no heights or
+  timestamps. `get_route_file` gives agents the same content.
+- Importing it again gives the same name and line.
+- `404 GEOMETRY_UNAVAILABLE` means the route has no stored line. Its `geometryStatus` in
+  `GET /routes` says so in advance.
 
 ## Saved shortlist
 
