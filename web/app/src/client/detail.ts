@@ -66,7 +66,8 @@ export type StateIcon =
   | 'waiting'
   | 'elevation'
   | 'window'
-  | 'gap';
+  | 'gap'
+  | 'failed';
 export type SkyShare = {
   kind: keyof typeof SKY_NAMES;
   name: string;
@@ -391,20 +392,23 @@ const scoredOf = (
     gold: isGold(chosen.score),
     word: scoreWord(chosen.score),
     windUnit: units.wind,
-    verdict: verdictLine({
-      ...ranking,
-      best: chosen,
-      verdict:
-        chosen === ranking.best
-          ? ranking.verdict
-          : {
-              status:
-                chosen.standards.status === 'below'
-                  ? 'below_minimums'
-                  : 'meets',
-              reason: '',
-            },
-    }),
+    verdict: verdictLine(
+      {
+        ...ranking,
+        best: chosen,
+        verdict:
+          chosen === ranking.best
+            ? ranking.verdict
+            : {
+                status:
+                  chosen.standards.status === 'below'
+                    ? 'below_minimums'
+                    : 'meets',
+                reason: '',
+              },
+      },
+      units,
+    ),
     sub: sentenceCase(
       [chosen.scoreChange && since(chosen.scoreChange, recs), ridden]
         .filter(Boolean)
@@ -467,9 +471,9 @@ const stateOf = (
     };
   if (recsFailed && !ranking)
     return {
-      icon: 'gap',
+      icon: 'failed',
       title: "Couldn't check the forecast",
-      text: 'Reload the page to try again.',
+      text: 'Check your connection and try again.',
     };
   if (!recs || !ranking)
     return {

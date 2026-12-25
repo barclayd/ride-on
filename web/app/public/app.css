@@ -27,6 +27,8 @@ fieldset { border: 0; }
   .shell:has(.pop) .day-strip { display: none; }
   .osm { left: 16px; bottom: calc(var(--panel-medium-detent) + 14px); }
   .shell:has(.day) .osm { bottom: calc(var(--panel-medium-detent) + 122px); }
+  /* A backdrop has MapLibre's own credits: at the top, as the card covers the foot of the map. */
+  .maplibregl-ctrl-bottom-right { top: env(safe-area-inset-top); bottom: auto; }
 }
 
 /* Lucide icons, inline: 1em square in the text colour. */
@@ -469,8 +471,73 @@ label.pblock { font-size: var(--text-body); gap: 8px; }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .checkpill, .toast, .pop { animation: none; }
+  .checkpill:not(.late), .toast, .pop { animation: none; }
   .spin { animation-duration: 3s; }
+}
+
+/* States (SPEC §7.6 to §7.8) */
+.ph-name { flex: 1; font-size: var(--text-title3); font-weight: 700; padding-left: 6px; line-height: 44px; }
+.panel-s { outline: none; }
+/* One card is all there is, so the panel is only as tall as that. */
+.panel:has(.empty) { bottom: auto; }
+.panel:has(.empty) .panel-s { -webkit-mask-image: none; mask-image: none; padding-bottom: 14px; }
+@media (max-width: 767px) { .panel:has(.empty) { bottom: 0; height: auto; } }
+.empty { text-align: center; align-items: center; padding: 28px 22px 22px; }
+.e-icon { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; font-size: 28px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.e-icon.quiet { color: var(--label-secondary); background: var(--fill-tertiary); }
+.empty h2 { margin: 4px 0 0; font-size: var(--text-title3); font-weight: 700; line-height: 1.25; }
+.empty p { margin: 0; font-size: var(--text-subheadline); line-height: 1.4; color: var(--label-secondary); }
+.e-acts { display: flex; flex-direction: column; gap: 8px; align-self: stretch; margin-top: 6px; }
+a.btn { text-decoration: none; }
+.link { border: 0; padding: 0; background: none; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; }
+.banner { display: flex; gap: 10px; padding: 14px 18px; border-radius: 20px; background: var(--surface); font-size: var(--text-subheadline); line-height: 1.4; }
+.banner .icon { font-size: 18px; margin-top: 1px; color: var(--status-below-minimums); }
+.banner .link { display: block; margin-top: 8px; }
+.stale-line { display: flex; align-items: center; gap: 8px; padding: 0 6px; margin-bottom: -8px; font-size: var(--text-footnote); line-height: 1.35; color: var(--label-secondary); }
+.stale-line .icon { font-size: 16px; }
+.nw-h { padding: 4px 6px 14px; }
+.nw-h h2 { margin: 0 0 4px; font-size: var(--text-title3); font-weight: 700; }
+.nw { display: flex; flex-direction: column; gap: 10px; }
+.nw-c { border: 0; border-radius: var(--radius-card); padding: 16px 18px; background: var(--surface); color: var(--label); font: inherit; text-align: left; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.nw-c.first { box-shadow: inset 0 0 0 2px var(--accent); }
+.nw-c b { font-size: var(--text-headline); }
+.nw-s { font-size: var(--text-subheadline); font-weight: 600; font-variant-numeric: tabular-nums; }
+.nw-r { margin-top: 4px; font-size: var(--text-subheadline); line-height: 1.35; }
+.btn.wide { width: 100%; margin-top: 12px; }
+:is(.link, .nw-c):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.link:focus-visible { border-radius: 4px; }
+
+/* The first load's shapes: the cards and rows to come, at their own sizes, so nothing moves when they fill in. */
+.sk { display: block; height: 12px; border-radius: 6px; background: var(--fill-tertiary); }
+.sk.h { height: 20px; border-radius: 8px; }
+.sk.t { height: 15px; border-radius: 7px; margin: 3px 0; }
+.sk.l { height: 10px; margin: 4px 0; }
+.sk.t + .sk.l { margin-top: 7px; }
+.sk.l + .sk.l { margin-top: 8px; }
+.sk.n { height: 34px; border-radius: 10px; }
+.sk.s { width: 24px; height: 20px; border-radius: 7px; }
+.sk.pill { height: 26px; padding: 0; border-radius: 999px; }
+.hero .sk + .sk { margin-top: 12px; }
+.hero > .sk.n { margin-top: 0; }
+.sk-card > .sk.t { margin: 5px 0; }
+.section-h .sk.h { margin: 2px 0; }
+/* A last visit paints before this shows. */
+.late { animation: appear var(--motion-materialize) 200ms backwards; }
+@keyframes appear { from { opacity: 0; } }
+
+/* New scores land (rerank.ts): the rows slide to their new places, and what reads differently fades in. */
+[data-moved] { animation: move var(--motion-snappy); }
+[data-fresh] { animation: appear var(--motion-materialize); }
+[data-moved][data-fresh] { animation: move var(--motion-snappy), appear var(--motion-materialize); }
+@keyframes move { from { translate: 0 var(--from); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-moved] { animation: none; }
+  [data-fresh], [data-moved][data-fresh] { animation: appear var(--motion-materialize); }
+}
+@media (forced-colors: active) {
+  .sk { forced-color-adjust: none; background: GrayText; }
+  .nw-c { border: 1px solid; }
+  .nw-c.first { border: 2px solid Highlight; }
 }
 
 /* Sign-in: a glass card where the panel will be, over the still cycle map. */

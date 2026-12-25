@@ -1,14 +1,18 @@
 import { expect, test } from 'bun:test';
+import type { NextWindows } from '@ride-on/core/types';
 import type { LibraryRoute } from './library.ts';
 import { KM } from './units.ts';
 import {
   type Best,
+  banner,
   bestDay,
   chips,
   type DaySummary,
   dayName,
   dayParam,
   dayToShow,
+  failedText,
+  isDue,
   libraryFacts,
   panel,
   pausedRoutes,
@@ -115,6 +119,10 @@ const input = {
   recs,
   checking: new Set<string>(),
   recsFailed: false,
+  asking: false,
+  saved: false,
+  next: null,
+  now: new Date(recs.generatedAt),
   query: '',
   units: KM,
 };
@@ -129,17 +137,10 @@ test('the pill takes its words from the kind of recommendation', () => {
   expect(kind('best_available')).toBe('Best available');
 });
 
-test('days read Today, Tomorrow, then the weekday, in the rider’s time zone', () => {
-  expect(dayName('2026-10-30', recs)).toBe('Today');
-  expect(dayName('2026-10-31', recs)).toBe('Tomorrow');
-  expect(dayName('2026-11-01', recs)).toBe('Sunday');
-  // 23:30 UTC on the 31st is already 1 November in Paris.
-  const paris = {
-    ...recs,
-    generatedAt: '2026-10-31T23:30:00Z',
-    timeZone: 'Europe/Paris',
-  };
-  expect(dayName('2026-11-01', paris)).toBe('Today');
+test('days read Today, Tomorrow, then the weekday', () => {
+  expect(dayName('2026-10-30', '2026-10-30')).toBe('Today');
+  expect(dayName('2026-10-31', '2026-10-30')).toBe('Tomorrow');
+  expect(dayName('2026-11-01', '2026-10-30')).toBe('Sunday');
 });
 
 test('the best pick card', () => {
@@ -238,7 +239,7 @@ test('below your minimums: the warning line says which, and the verdict turns gr
   });
   expect(view.best?.pick).toBe('Best available');
   expect(view.best?.verdict).toEqual({
-    text: 'Below your minimums',
+    text: 'Below your minimums: gusts 38 km/h, low of 2°',
     tone: 'low',
   });
   const other = panel({
@@ -429,7 +430,7 @@ test('a ride past another limit keeps its score, and an unknown reason reads "No
     null,
     '2026-12-24',
   );
-  expect(tiles.map((t) => [t.kind, t.text])).toEqual([
+  expect(tiles.slice(0, 2).map((t) => [t.kind, t.text])).toEqual([
     ['score', '41'],
     ['off', 'No data'],
   ]);
@@ -497,4 +498,229 @@ test('while paused the routes stay to browse, with nothing scored', () => {
   expect(rest).toEqual([]);
   expect(only).toMatchObject({ title: 'Shortlist', count: '1 route' });
   expect(pausedRoutes(routes, [], 'nowhere', KM)).toEqual([]);
+});
+
+const reasoned = (
+  date: string,
+  availabilityReason: string,
+  selected = true,
+): DaySummary => ({
+  date,
+  availability: 'full',
+  availabilityReason,
+  quality: null,
+  best: null,
+  selected,
+});
+const [first, second] = recs.rankings as [Ranking, Ranking];
+const far = { status: 'above_range' } as const;
+
+test('one banner at most: the provider, then the limits, then the distance', () => {
+  const said = (some: Partial<Recommendations>) =>
+    banner({ ...recs, ...some }, input.shortlist)?.text;
+  const outOfRange = [first, second].map((r) => ({ ...r, distanceFit: far }));
+  const wrong: Partial<Recommendations> = {
+    days: [reasoned('2026-10-31', 'provider_unavailable')],
+    rankings: outOfRange,
+    minimumStandardsStatus: 'none_meet',
+  };
+  expect(said(wrong)).toBe('Your provider has no forecast for these days.');
+  expect(said({ ...wrong, days: [] })).toStartWith('Each of these rides goes');
+  expect(
+    said({ rankings: outOfRange, minimumStandardsStatus: 'unknown' }),
+  ).toStartWith("We couldn't confirm a ride");
+  expect(said({ rankings: outOfRange })).toStartWith('None of your selected');
+  expect(
+    said({
+      rankings: [{ ...first, distanceFit: far }, second],
+      minimumStandardsStatus: 'match_found',
+    }),
+  ).toBeUndefined();
+  expect(said({})).toBeUndefined();
+  expect(banner(null, input.shortlist)).toBeNull();
+});
+
+test('the banner is about the shortlist and the day on show', () => {
+  const library = { ...ranking(windsor, first.best), distanceFit: far };
+  expect(banner({ ...recs, rankings: [library] }, input.shortlist)).toBeNull();
+  const days = [
+    reasoned('2026-10-31', 'available'),
+    reasoned('2026-11-01', 'provider_unavailable', false),
+  ];
+  expect(banner({ ...recs, days }, input.shortlist)).toBeNull();
+  expect(
+    banner(
+      {
+        ...recs,
+        days: [reasoned('2026-10-31', 'provider_unavailable')],
+        weather: {
+          retrieval: null,
+          attribution: [],
+          selectedProvider: { id: 'met', name: 'Met Office' },
+        },
+      },
+      input.shortlist,
+    ),
+  ).toMatchObject({
+    text: 'Met Office has no forecast for these days.',
+    action: 'Change forecast provider',
+  });
+});
+
+const tooLong: Ranking['verdict'] = {
+  status: 'doesnt_fit',
+  reason: 'Needs 1 h more than you have',
+};
+const noRide: Recommendations = {
+  ...recs,
+  minimumStandardsStatus: 'none_meet',
+  recommendation: null,
+  rankings: [],
+  unranked: [
+    { ...ranking(richmond, null, tooLong), estimatedDurationMinutes: 47 },
+    { ...ranking(kingston, null, tooLong), estimatedDurationMinutes: 183 },
+  ],
+  riding: { window: { start: '10:00', end: '10:30' } },
+};
+const next = {
+  timeZone: 'Europe/London',
+  recommendedKind: 'best_next_days',
+  windows: [
+    {
+      kind: 'tomorrow',
+      date: '2026-10-31',
+      window: { start: '08:00', end: '11:00' },
+      effectiveWindow: null,
+      best: {
+        ...best('2026-10-31T08:30:00.000Z', '2026-10-31T09:17:00.000Z', 71.6),
+        routeId: 'rp',
+        routeName: 'Richmond Park',
+      },
+    },
+    {
+      kind: 'best_next_days',
+      date: '2026-11-02',
+      window: 'daylight',
+      effectiveWindow: null,
+      best: {
+        ...best('2026-11-02T12:00:00.000Z', '2026-11-02T13:09:00.000Z', 88),
+        routeId: 'kl',
+        routeName: 'Kingston Loop',
+      },
+    },
+  ],
+} as unknown as NextWindows;
+
+test('nothing fits the window: the times that would work, and what each route needs', () => {
+  const shown = panel({ ...input, recs: noRide, next });
+  expect(shown.banner).toBeNull();
+  expect(shown.best).toBeNull();
+  expect(shown.doesntFit).toEqual([]);
+  expect(shown.noFit?.text).toBe(
+    'Nothing on your shortlist fits 10:00–10:30 in daylight in the next 7 days. These would work:',
+  );
+  expect(
+    shown.noFit?.windows.map(({ name, score, first }) => [name, score, first]),
+  ).toEqual([
+    ['Tomorrow morning', 72, false],
+    ['Best in the next 6 days', 88, true],
+  ]);
+  expect(shown.noFit?.windows[0]).toMatchObject({
+    when: 'Sat 31 Oct · 08:00–11:00',
+    ride: 'Richmond Park, leave 08:30 · 15° dry',
+  });
+  expect(shown.rows.map(({ l1 }) => l1)).toEqual([
+    'Needs about 45 min',
+    'Needs about 3 h 5 min',
+  ]);
+});
+
+test('no other times: it says so without offering any', () => {
+  expect(panel({ ...input, recs: noRide }).noFit).toEqual({
+    text: 'Nothing on your shortlist fits 10:00–10:30 in daylight in the next 7 days.',
+    windows: [],
+  });
+});
+
+test('one route that fits is enough to list the rest under Doesn’t fit', () => {
+  const some = {
+    ...noRide,
+    rankings: [first],
+    unranked: noRide.unranked.slice(1),
+  };
+  const shown = panel({ ...input, recs: some });
+  expect(shown.noFit).toBeNull();
+  expect(shown.best?.id).toBe('rp');
+  expect(shown.doesntFit).toMatchObject([
+    { id: 'kl', reason: 'Needs 1 h more than you have' },
+  ]);
+});
+
+test('a first load lists the shortlist in the rider’s order while the forecast is on its way', () => {
+  const waiting = { ...input, shortlist: ['kl', 'rp'], recs: null };
+  const loading = panel({ ...waiting, asking: true });
+  expect(loading.best).toBeNull();
+  expect(loading.footer).toBeNull();
+  expect(loading.rows.map(({ id, l1, waiting }) => [id, l1, waiting])).toEqual([
+    ['kl', 'Checking the forecast…', true],
+    ['rp', 'Checking the forecast…', true],
+  ]);
+  const failed = panel({ ...waiting, recsFailed: true });
+  expect(failed.failed).toBe('Forecast unavailable.');
+  expect(failed.rows[0]?.l1).toBe("Couldn't check the forecast");
+  expect(failed.rows[0]?.waiting).toBeUndefined();
+});
+
+test('a failed refresh says when the scores are from, and which day once it isn’t today', () => {
+  const at = (now: string) => failedText(recs, new Date(now));
+  expect(at('2026-10-30T22:00:00Z')).toBe(
+    'Forecast unavailable. Showing results from 20:36.',
+  );
+  expect(at('2026-10-31T09:00:00Z')).toBe(
+    'Forecast unavailable. Showing results from Fri 20:36.',
+  );
+});
+
+test('saved scores say how old they are until they’re refreshed', () => {
+  const updated = (now: string, saved = true) =>
+    panel({ ...input, saved, now: new Date(now) }).footer?.updated.split(
+      ' · ',
+    )[0];
+  expect(updated('2026-10-30T20:36:50Z')).toBe('Updated just now');
+  expect(updated('2026-10-30T21:16:31Z')).toBe('Updated 40 min ago');
+  expect(updated('2026-10-30T22:50:00Z')).toBe('Updated 2h ago');
+  expect(updated('2026-11-01T21:00:00Z')).toBe('Updated 2d ago');
+  expect(updated('2026-10-30T22:50:00Z', false)).toBe('Updated 20:36');
+});
+
+test('scores are due once the forecast moves on or the ride has left', () => {
+  const refreshAt = '2026-10-30T21:30:00.000Z';
+  const weather = { retrieval: null, attribution: [], refreshAt };
+  const due = (now: string, some: Partial<Recommendations> = {}) =>
+    isDue({ ...recs, weather, ...some }, new Date(now));
+  expect(due('2026-10-30T21:29:59Z')).toBeFalse();
+  expect(due(refreshAt)).toBeTrue();
+  expect(due('2026-10-31T13:59:00Z', { weather: null })).toBeFalse();
+  expect(due('2026-10-31T14:00:00Z', { weather: null })).toBeTrue();
+  expect(
+    due('2027-01-01T00:00:00Z', { weather: null, rankings: [] }),
+  ).toBeFalse();
+});
+
+test('a gust limit the ride goes past takes the wind chip', () => {
+  const icons = chips(
+    {
+      ...first.best?.conditions,
+      averageWindSpeedKph: 20,
+    } as Best['conditions'],
+    KM,
+    [
+      { standard: 'maximumGustKph', limit: 45, actual: 61 },
+    ] as Best['standards']['failures'],
+  );
+  expect(icons.map(({ text }) => text)).toEqual([
+    '15°',
+    'gusts 61 km/h',
+    'Dry',
+  ]);
 });

@@ -375,6 +375,7 @@ function Sheet(
         </div>
         <div
           class="panel-s"
+          tabindex={-1}
           mix={[
             on('scroll', (event) => {
               const { scrollTop } = event.currentTarget;

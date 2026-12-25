@@ -6,7 +6,7 @@ import { clientEntry, type Handle, ref } from 'remix/component';
  */
 export const CycleMap = clientEntry(
   '/assets/cycle-map.js#CycleMap',
-  function CycleMap(handle: Handle<{ backdrop?: boolean }>) {
+  function CycleMap(handle: Handle<{ backdrop?: 'london' | 'gb' }>) {
     return () => (
       <div
         class="map"
