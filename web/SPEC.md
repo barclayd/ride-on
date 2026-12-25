@@ -594,8 +594,8 @@ The first two are on iPhone already. The app does them on the phone, so the API 
   - `get_route_file` already builds the file for agents, from the stored line, without heights. Share
     that code.
   - The iPhone app's version is "Send to a Bike Computer".
-- **Temperature and wind units:** the profile stores km or miles only. The extension keeps °C/°F and
-  km/h/mph per device, so the web does the same unless the API gains them.
+- **Temperature and wind units** (done): the API has gained `settings.units`, so the web saves °C/°F
+  and km/h/mph there. Until a rider picks one, it goes by the browser's region.
 
 ## 13. Claude Design brief
 
@@ -662,6 +662,6 @@ The first two are on iPhone already. The app does them on the phone, so the API 
    2. the shortlist and scores (done)
    3. the day strip (done)
    4. the detail (done, without Download GPX)
-   5. Preferences and Pause
+   5. Preferences and Pause (done, without passkeys)
    6. the remaining states
 7. **The API gaps** (§12.5), when the matching UI is next.
