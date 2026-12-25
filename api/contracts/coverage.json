@@ -8,6 +8,7 @@
     "GET /routes/{id}",
     "GET /routes/{id}/elevation",
     "GET /routes/{id}/geometry",
+    "GET /routes/{id}/gpx",
     "GET /routes/{id}/surface",
     "GET /users/me",
     "PATCH /users/me",

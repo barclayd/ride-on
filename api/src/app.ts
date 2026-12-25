@@ -68,6 +68,7 @@ import {
   elevationAlong,
 } from './routes/elevation-profile.ts';
 import { importGpx } from './routes/gpx.ts';
+import { gpxDisposition, routeGpx } from './routes/gpx-file.ts';
 import { importSourceRoute } from './routes/import.ts';
 import {
   createD1RouteSelectionStore,
@@ -199,7 +200,7 @@ export const createApp = (
   registerRoute(app, libraryRoutes.health, (c) =>
     c.json({
       ok: true,
-      version: '0.55.0',
+      version: '0.56.0',
       algorithmVersion: ALGORITHM_VERSION,
       revision: c.env.CF_VERSION_METADATA?.tag || null,
     }),
@@ -524,6 +525,16 @@ export const createApp = (
       routeId: id,
       version: record.version,
       elevation: heightsM && { heightsM, attribution: ELEVATION_ATTRIBUTION },
+    });
+  });
+  registerRoute(app, libraryRoutes.gpx, async (c) => {
+    const id = validateInput(z.uuid(), c.req.param('id'));
+    const record = await store(c.env).get(c.get('ownerId'), id);
+    if (!record)
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'The route was not found.');
+    return c.body(routeGpx(record.route), 200, {
+      'Content-Type': 'application/gpx+xml; charset=utf-8',
+      'Content-Disposition': gpxDisposition(record.route.name),
     });
   });
   registerRoute(app, libraryRoutes.upload, async (c) => {

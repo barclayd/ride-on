@@ -153,6 +153,20 @@ export const libraryRoutes = {
     request: { params },
     responses: { 200: json(elevationResponseSchema), ...errors },
   }),
+  gpx: createRoute({
+    method: 'get',
+    path: '/routes/{id}/gpx',
+    operationId: 'getRouteGpx',
+    security,
+    request: { params },
+    responses: {
+      200: {
+        content: { 'application/gpx+xml': { schema: z.string() } },
+        description: 'The route’s track as a GPX file, without elevation.',
+      },
+      ...errors,
+    },
+  }),
   surface: createRoute({
     method: 'get',
     path: '/routes/{id}/surface',

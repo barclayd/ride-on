@@ -11,6 +11,7 @@ import {
   Cloud,
   CloudOff,
   CloudRain,
+  Download,
   ExternalLink,
   Flag,
   LoaderCircle,
@@ -471,13 +472,11 @@ const windCard = ({ wind, start, finish }: Scored) =>
     </div>
   );
 
-const download = (name: string, ride: Scored['calendar']['ride']) => {
-  const url = URL.createObjectURL(
-    new Blob([ics(ride, new Date())], { type: 'text/calendar;charset=utf-8' }),
-  );
+const download = (file: Blob, name: string) => {
+  const url = URL.createObjectURL(file);
   Object.assign(document.createElement('a'), {
     href: url,
-    download: `${name}.ics`,
+    download: name,
   }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 };
@@ -766,7 +765,13 @@ export function DetailView(
                 class="act in"
                 type="button"
                 mix={on('click', () => {
-                  if (d.scored) download(d.name, d.scored.calendar.ride);
+                  if (!d.scored) return;
+                  const { ride } = d.scored.calendar;
+                  const type = 'text/calendar;charset=utf-8';
+                  download(
+                    new Blob([ics(ride, new Date())], { type }),
+                    `${d.name}.ics`,
+                  );
                 })}
               >
                 Apple Calendar or Outlook
@@ -779,6 +784,18 @@ export function DetailView(
         <a class="act" href={d.cycleTravel} target="_blank" rel="noreferrer">
           {icon(ExternalLink)}Open in cycle.travel
         </a>
+      )}
+      {d.gpx && (
+        <button
+          class="act"
+          type="button"
+          mix={on('click', async () => {
+            const file = await board.gpx(d.id);
+            if (file) download(file, `${d.name}.gpx`);
+          })}
+        >
+          {icon(Download)}Download GPX
+        </button>
       )}
       {d.listed && (
         <button

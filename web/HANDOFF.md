@@ -103,8 +103,7 @@ Read it with:
     - `attribution` has the credit to show in the detail's footer and in About.
     - `ELEVATION_MODE` in `api/wrangler.jsonc` turns it on.
     - The iPhone app still looks the heights up itself.
-14. **The route detail is built** (PR 6), at `/routes/:id`, with every section of SPEC §7.2 except
-    Download GPX.
+14. **The route detail is built** (PR 6), at `/routes/:id`, with every section of SPEC §7.2.
     - `detail()` in `client/detail.ts` turns a route and its ranking into everything the panel says, and
       `DetailView` in `client/detail.tsx` draws it. Look in the first for wording and in the second for
       markup.
@@ -148,6 +147,10 @@ Read it with:
     - A map behind a card keeps its credits at the top on a phone, where the card doesn't cover them.
     - The empty library offers **Add to Chrome** only. Add Safari's button once the App Store has a
       public listing.
+17. **Download GPX is built** (PR 9): `GET /routes/:id/gpx` answers with the file, for the route's owner.
+    - `routeGpx` in `api/src/routes/gpx-file.ts` makes it, for the web and for agents' `get_route_file`.
+    - The detail shows the row when `geometryStatus` is `available`, scored or not. The browser fetches
+      the file through `api()`, so a failure shows a message instead of a page of JSON.
 
 ## Decisions since the spec
 
@@ -381,7 +384,6 @@ The order of the sections is in SPEC §7.2, and boards 2b to 2i show each one.
     beside the route lines in `client/geometry-cache.ts`, under the same `routeId@version`.
   - If there are none, show the wind on its own with the line on board 6j.
   - Credit Open-Meteo and Copernicus in the footer and in Preferences → About.
-- **Leave out the Download GPX row** until PR 9.
 - **A route whose file has no heights** (`ascentM` is null):
   - Leave the climb out of its facts, everywhere. Its hills can still show, from PR 5.
   - With Climbing on No Preference, it's scored as usual.
@@ -471,10 +473,10 @@ signed out. Sign in to pick up where you left off."
 
 ### PR 9: Download GPX
 
-`GET /routes/:id/gpx`, for the owner. `get_route_file` in `api/src/agents/service.ts` already builds the
-file for agents, so share that code. Then add the row to the detail's actions.
+Built: see item 17. `GET /routes/:id/gpx` answers the owner with the file, and the detail's actions have
+the row.
 
-Also on the way: `/api/client-errors` and Web Analytics (SPEC §11.3).
+Still to come: `/api/client-errors` and Web Analytics (SPEC §11.3).
 
 ### After v1's screens
 

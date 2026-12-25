@@ -868,6 +868,19 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     undo?.();
   }
 
+  /** A route's GPX file, or null after saying it couldn't be fetched. */
+  async gpx(id: string) {
+    try {
+      const response = await api(`/api/routes/${id}/gpx`);
+      if (!response.ok) throw new Error(`gpx answered ${response.status}`);
+      return await response.blob();
+    } catch (error) {
+      console.warn('Ride On: no GPX', error);
+      this.#showToast("Couldn't download the GPX file");
+      return null;
+    }
+  }
+
   #showToast(text: string, undo: (() => void) | null = null) {
     clearTimeout(this.#toastTimer);
     this.toast = { text, undo };

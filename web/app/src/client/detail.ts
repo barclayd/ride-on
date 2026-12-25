@@ -132,6 +132,8 @@ export type Detail = {
   state: { icon: StateIcon; title: string; text: string } | null;
   scored: Scored | null;
   cycleTravel: string | null;
+  /** It has a stored line, so there's a GPX file to download. */
+  gpx: boolean;
 };
 export type DetailInput = {
   route: LibraryRoute;
@@ -534,5 +536,6 @@ export const detail = (input: DetailInput): Detail => {
       route.source?.providerId === 'cycle-travel'
         ? `https://cycle.travel/map/journey/${route.source.externalId}`
         : null,
+    gpx: route.geometryStatus === 'available',
   };
 };
