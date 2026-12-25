@@ -1,4 +1,5 @@
-import type { FeatureCollection } from 'geojson';
+import type { WindEffect } from '@ride-on/core/types';
+import type { Feature, FeatureCollection } from 'geojson';
 import type {
   ExpressionSpecification,
   FilterSpecification,
@@ -10,6 +11,8 @@ import { Protocol } from 'pmtiles';
 import type { Line } from '../geometry.ts';
 import { board } from './board.ts';
 import type { Library } from './library.ts';
+import { measure, nearest, pointAt, windPieces } from './line.ts';
+import { spot } from './profile.ts';
 import { HUES, UNSCORED } from './slots.ts';
 
 type Bounds = [[number, number], [number, number]];
@@ -37,6 +40,17 @@ const on = state('on', false);
 const colour: ExpressionSpecification = ['to-color', state('c', UNSCORED)];
 const width: ExpressionSpecification = ['case', on, 4, 2];
 const casing: ExpressionSpecification = ['case', on, 7, 0];
+// sel is the open route and dim is every other one while it's open.
+const sel = state('sel', false);
+const opacity: ExpressionSpecification = ['case', state('dim', false), 0.35, 1];
+// The light theme's colours, as the map has no dark one.
+const WIND: Record<WindEffect, string> = {
+  tailwind: '#248a3d',
+  crosswind: '#e8a100',
+  headwind: '#c93400',
+  light: '#8e8e93',
+};
+const INK = '#1c1c1e';
 const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
 const only = (ids: string[]): FilterSpecification => [
   'in',
@@ -124,7 +138,7 @@ export async function mount(
   if (backdrop) map.setPadding(padding());
   signal.addEventListener('abort', () => map.remove());
   const [loaded] = await Promise.all([library, map.once('load')]);
-  if (loaded && !signal.aborted) addRoutes(map, loaded, signal);
+  if (loaded && !signal.aborted) addRoutes(maplibre, map, loaded, signal);
 }
 
 /** Every route as one feature, shortlisted ones last so they draw over the grey ones and win a hover. */
@@ -142,8 +156,24 @@ const collection = (
     })),
 });
 
+const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
+const dot = (
+  coordinates: [number, number],
+  properties: { r: number; c: string | undefined; stroke: string },
+): Feature => ({
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates },
+  properties,
+});
+
 /** Every library route in one source: shortlisted ones in their identity colour, the rest thin and grey. */
-function addRoutes(map: MapLibreMap, { lines }: Library, signal: AbortSignal) {
+function addRoutes(
+  maplibre: typeof import('maplibre-gl'),
+  map: MapLibreMap,
+  library: Library,
+  signal: AbortSignal,
+) {
+  const { lines } = library;
   map.addSource('routes', {
     type: 'geojson',
     promoteId: 'id',
@@ -163,7 +193,11 @@ function addRoutes(map: MapLibreMap, { lines }: Library, signal: AbortSignal) {
     {
       ...line,
       id: 'routes-casing',
-      paint: { 'line-color': '#fff', 'line-width': casing },
+      paint: {
+        'line-color': '#fff',
+        'line-width': casing,
+        'line-opacity': opacity,
+      },
     },
     before,
   );
@@ -171,11 +205,15 @@ function addRoutes(map: MapLibreMap, { lines }: Library, signal: AbortSignal) {
     {
       ...line,
       id: 'routes-line',
-      paint: { 'line-color': colour, 'line-width': width },
+      paint: {
+        'line-color': colour,
+        'line-width': width,
+        'line-opacity': opacity,
+      },
     },
     before,
   );
-  // The hovered route again, on top and 2px wider.
+  // The hovered route again, on top and 2px wider, and the open one wider still.
   map.addLayer(
     {
       ...line,
@@ -183,7 +221,7 @@ function addRoutes(map: MapLibreMap, { lines }: Library, signal: AbortSignal) {
       filter: only([]),
       paint: {
         'line-color': '#fff',
-        'line-width': ['case', on, ['+', casing, 2], 0],
+        'line-width': ['case', sel, 9, on, ['+', casing, 2], 0],
       },
     },
     before,
@@ -193,18 +231,161 @@ function addRoutes(map: MapLibreMap, { lines }: Library, signal: AbortSignal) {
       ...line,
       id: 'top-line',
       filter: only([]),
-      paint: { 'line-color': colour, 'line-width': ['+', width, 2] },
+      paint: {
+        'line-color': colour,
+        'line-width': ['case', sel, 6, ['+', width, 2]],
+      },
     },
     before,
   );
+  // The open route again in its wind's colours. A road ridden both ways shows the return beside it.
+  map.addSource('wind', { type: 'geojson', data: empty });
+  const offset: ExpressionSpecification = ['case', ['get', 'back'], 6, 0];
+  map.addLayer(
+    {
+      id: 'wind-casing',
+      type: 'line',
+      source: 'wind',
+      layout: round,
+      paint: { 'line-color': '#fff', 'line-width': 9, 'line-offset': offset },
+    },
+    before,
+  );
+  map.addLayer(
+    {
+      id: 'wind',
+      type: 'line',
+      source: 'wind',
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': ['get', 'c'],
+        'line-width': 6,
+        'line-offset': offset,
+      },
+    },
+    before,
+  );
+  // Where the open route starts, and the point being read off its profile.
+  map.addSource('marks', { type: 'geojson', data: empty });
+  map.addLayer({
+    id: 'marks',
+    type: 'circle',
+    source: 'marks',
+    paint: {
+      'circle-radius': ['get', 'r'],
+      'circle-color': ['get', 'c'],
+      'circle-stroke-color': ['get', 'stroke'],
+      'circle-stroke-width': 3,
+    },
+  });
+  const pin = document.createElement('div');
+  pin.className = 'rpin';
+  const label = new maplibre.Marker({
+    element: pin,
+    anchor: 'bottom',
+    offset: [0, -15],
+  });
+  const set = (id: string, features: Feature[]) =>
+    map
+      .getSource<GeoJSONSource>(id)
+      ?.setData({ type: 'FeatureCollection', features });
+
+  /** The open route's line, when it has one to draw on. */
+  let opened: { id: string; line: Line; along: number[] } | null = null;
   const paint = () => {
     for (const [id, slot] of board.slots)
       map.setFeatureState(
         { source: 'routes', id },
         { c: HUES[slot], on: true },
       );
+    for (const id of lines.keys())
+      map.setFeatureState(
+        { source: 'routes', id },
+        { sel: id === opened?.id, dim: !!opened && id !== opened.id },
+      );
   };
-  paint();
+  const lift = () => {
+    const ids = only([board.hovered ?? [], opened?.id ?? []].flat());
+    map.setFilter('top-casing', ids);
+    map.setFilter('top-line', ids);
+  };
+  const stretches = () => board.ride?.windStretches ?? [];
+  const mark = () => {
+    if (!opened) {
+      label.remove();
+      return set('marks', []);
+    }
+    const { id, line, along } = opened;
+    const [start] = line;
+    const slot = board.slots.get(id);
+    const marks = start
+      ? [
+          dot(start, {
+            r: 7,
+            c: board.wind ? INK : slot === undefined ? UNSCORED : HUES[slot],
+            stroke: '#fff',
+          }),
+        ]
+      : [];
+    const metres = library.routes.find((r) => r.id === id)?.distanceM;
+    const at = board.scrub && pointAt(line, along, board.scrub.t);
+    if (at && board.scrub && metres) {
+      const { distance, height } = spot(
+        board.scrub.t,
+        library.heights.get(id) ?? null,
+        metres,
+        stretches(),
+      );
+      pin.textContent = height ? `${distance} · ${height}` : distance;
+      label.setLngLat(at).addTo(map);
+      marks.push(dot(at, { r: 8, c: '#fff', stroke: INK }));
+    } else label.remove();
+    set('marks', marks);
+  };
+  let drawn: unknown;
+  const wind = () => {
+    const shown = opened && board.wind ? stretches() : null;
+    if (shown === drawn) return;
+    drawn = shown;
+    set(
+      'wind',
+      opened && shown
+        ? windPieces(opened.line, opened.along, shown).map(
+            ({ effect, back, line: coordinates }) => ({
+              type: 'Feature',
+              geometry: { type: 'LineString', coordinates },
+              properties: { c: WIND[effect], back },
+            }),
+          )
+        : [],
+    );
+    mark();
+  };
+  const select = () => {
+    const line = board.selected && lines.get(board.selected);
+    opened =
+      board.selected && line && line.length > 1
+        ? { id: board.selected, line, along: measure(line) }
+        : null;
+    paint();
+    lift();
+    wind();
+    mark();
+  };
+  select();
+  board.addEventListener('select', select, { signal });
+  board.addEventListener('change', wind, { signal });
+  board.addEventListener('scrub', mark, { signal });
+  board.addEventListener(
+    'fit',
+    () =>
+      map.fitBounds(camera(library), {
+        padding: padding(),
+        maxZoom: 14,
+        duration: 700,
+      }),
+    { signal },
+  );
   // A shortlist change re-sorts the lines and repaints them from scratch, so a route that left drops its colour.
   board.addEventListener(
     'shortlist',
@@ -214,30 +395,46 @@ function addRoutes(map: MapLibreMap, { lines }: Library, signal: AbortSignal) {
         .getSource<GeoJSONSource>('routes')
         ?.setData(collection(lines, board.slots));
       paint();
+      mark();
     },
     { signal },
   );
 
   // Hover goes through the board, so a line and its row in the panel light together.
-  board.addEventListener(
-    'hover',
+  board.addEventListener('hover', lift, { signal });
+  map.on('mousemove', (event) => {
+    const hits = map
+      .queryRenderedFeatures(event.point, { layers: ['routes-hit'] })
+      .map((hit) => String(hit.properties.id));
+    if (opened && hits.includes(opened.id)) {
+      const { lng, lat } = event.lngLat;
+      board.scrubTo(nearest(opened.line, opened.along, [lng, lat]), 'map');
+    } else board.scrubEnd('map');
+    const id = hits[0] ?? null;
+    map.getCanvas().style.cursor = id && id !== opened?.id ? 'pointer' : '';
+    board.hover(id);
+  });
+  map.getCanvas().addEventListener(
+    'mouseleave',
     () => {
-      const id = board.hovered;
-      map.setFilter('top-casing', only(id ? [id] : []));
-      map.setFilter('top-line', only(id ? [id] : []));
+      board.scrubEnd('map');
+      board.hover(null);
     },
     { signal },
   );
-  map.on('mousemove', (event) => {
-    const [top] = map.queryRenderedFeatures(event.point, {
-      layers: ['routes-hit'],
-    });
-    const id =
-      typeof top?.properties.id === 'string' ? top.properties.id : null;
-    map.getCanvas().style.cursor = id ? 'pointer' : '';
-    board.hover(id);
-  });
-  map.getCanvas().addEventListener('mouseleave', () => board.hover(null), {
-    signal,
+  // Where lines overlap, a click opens the one that ranks highest.
+  map.on('click', ({ point: { x, y } }) => {
+    const hits = map
+      .queryRenderedFeatures(
+        [
+          [x - 1, y - 1],
+          [x + 1, y + 1],
+        ],
+        { layers: ['routes-hit'] },
+      )
+      .map((hit) => String(hit.properties.id));
+    const best = board.recs?.rankings.find((r) => hits.includes(r.routeId));
+    const id = best?.routeId ?? hits[0];
+    if (id) board.select(id);
   });
 }

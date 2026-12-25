@@ -1,13 +1,14 @@
 import type { components } from '../../../../api/contracts/client';
 import type { LibraryGeometry, Line } from '../geometry.ts';
-import { cachedLines, saveLines } from './geometry-cache.ts';
+import { cached, saveHeights, saveLines } from './geometry-cache.ts';
 
 export type LibraryRoute = {
   id: string;
   name: string;
   version: number;
   distanceM: number;
-  ascentM: number;
+  /** Null until the route has elevation. */
+  ascentM: number | null;
   geometryStatus: 'available' | 'unavailable';
   createdAt: string;
   /** Where it was imported from; null for a GPX upload. */
@@ -26,6 +27,8 @@ export type Library = {
   version: number;
   /** Each route's line by route id. */
   lines: Map<string, Line>;
+  /** 100 evenly spaced heights by route id. Null: there are none. Missing: not asked for yet. */
+  heights: Map<string, number[] | null>;
 };
 
 // Each geometry request stays well under the BFF's 100-route cap and a sensible URL length.
@@ -62,6 +65,15 @@ const allRoutes = async (signal?: AbortSignal) => {
   return routes;
 };
 
+const keyOf = ({ id, version }: LibraryRoute) => `${id}@${version}`;
+const byId = <T>(entries: Iterable<[string, T]>) =>
+  new Map(
+    [...entries].map(([key, value]) => [
+      key.slice(0, key.lastIndexOf('@')),
+      value,
+    ]),
+  );
+
 /** The rider's library, shortlist and lines: cached lines first, the rest from the BFF. */
 export const loadLibrary = async (signal?: AbortSignal): Promise<Library> => {
   const [routes, { selection }] = await Promise.all([
@@ -71,12 +83,13 @@ export const loadLibrary = async (signal?: AbortSignal): Promise<Library> => {
   const keys = new Map(
     routes
       .filter((route) => route.geometryStatus === 'available')
-      .map((route) => [route.id, `${route.id}@${route.version}`]),
+      .map((route) => [route.id, keyOf(route)]),
   );
-  const cached = await cachedLines([...keys.values()]).catch(
-    () => new Map<string, Line>(),
-  );
-  const missing = [...keys].filter(([, key]) => !cached.has(key));
+  const saved = await cached([...keys.values()]).catch(() => ({
+    lines: new Map<string, Line>(),
+    heights: new Map<string, number[]>(),
+  }));
+  const missing = [...keys].filter(([, key]) => !saved.lines.has(key));
   const fetched = new Map<string, Line>();
   await Promise.all(
     Array.from({ length: Math.ceil(missing.length / chunk) }, async (_, i) => {
@@ -90,14 +103,37 @@ export const loadLibrary = async (signal?: AbortSignal): Promise<Library> => {
     }),
   );
   if (fetched.size) await saveLines(fetched).catch(() => {});
-  const lines = new Map<string, Line>();
-  for (const [key, line] of [...cached, ...fetched])
-    lines.set(key.slice(0, key.lastIndexOf('@')), line);
   const ids = new Set(routes.map((route) => route.id));
   return {
     routes,
     shortlist: selection.routeIds.filter((id) => ids.has(id)),
     version: selection.version,
-    lines,
+    lines: byId([...saved.lines, ...fetched]),
+    heights: byId(saved.heights),
   };
+};
+
+/** A route's heights, kept in the browser once they're in. Null when it has none, which can change. */
+export const loadHeights = async (route: LibraryRoute) => {
+  if (route.geometryStatus !== 'available') return null;
+  const { elevation } = await get<components['schemas']['RouteElevation']>(
+    `/api/routes/${route.id}/elevation`,
+  );
+  if (!elevation) return null;
+  await saveHeights(keyOf(route), elevation.heightsM).catch(() => {});
+  return elevation.heightsM;
+};
+
+/** The date the rider last rode a route, if they have. */
+export const loadLastRidden = async (routeId: string) => {
+  const response = await api('/api/rides/summaries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ routeIds: [routeId] }),
+  });
+  if (!response.ok) throw new Error(`summaries answered ${response.status}`);
+  const { summaries } = (await response.json()) as {
+    summaries: { routeId: string; lastRiddenOn: string | null }[];
+  };
+  return summaries.find((s) => s.routeId === routeId)?.lastRiddenOn ?? null;
 };

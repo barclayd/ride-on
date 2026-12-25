@@ -34,7 +34,7 @@ router.map(routes, {
       return showMap(context.request, context.url, context.render);
     },
     async route(context) {
-      // ponytail: the map without the route selected; the detail view is a v1 screen (SPEC §7.2).
+      // The same page as home: the client opens the route from the URL.
       return showMap(context.request, context.url, context.render);
     },
     signIn(context) {

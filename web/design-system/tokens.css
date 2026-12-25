@@ -34,6 +34,11 @@
   --status-headwind: #c93400;
   --status-rain: #0a66d8;
   --status-committed: #c88a00;
+  --rain-bg: #e3edf5;
+  --rain-fg: #2f5f8a;
+  --road-water: #3f7f9a;
+  --road-dry: #cfe0b0;
+  --usual: #d9e4e6;
 
   --band-great: #248a3d;
   --band-good: #6b8a00;
@@ -137,6 +142,11 @@
     --status-crosswind: #ffd60a;
     --status-headwind: #ff453a;
     --status-rain: #64b5ff;
+    --rain-bg: rgb(100 181 255 / 0.18);
+    --rain-fg: #9ccfff;
+    --road-water: #62abc9;
+    --road-dry: #4d5f36;
+    --usual: rgb(140 170 180 / 0.28);
 
     /* Panel swatches on dark UI. Map lines keep the light values while the map stays light (SPEC §6.6). */
     --band-great: #30d158;

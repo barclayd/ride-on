@@ -1,80 +1,21 @@
 import { isGold } from '@ride-on/core/score';
 import {
   Check,
-  CircleAlert,
-  CircleCheck,
   Clock,
-  Cloud,
-  CloudDrizzle,
-  CloudFog,
-  CloudHail,
-  CloudLightning,
-  CloudMoon,
-  CloudRain,
-  CloudSnow,
-  CloudSun,
-  DropletOff,
   Flag,
   LoaderCircle,
-  Moon,
   Plus,
   Route,
   Search,
   Sparkles,
-  Sun,
-  Thermometer,
   TriangleAlert,
   Umbrella,
-  Wind,
 } from 'lucide-static';
-import { clientEntry, type Handle, on, ref, unsafeHTML } from 'remix/component';
+import { clientEntry, type Handle, on, ref } from 'remix/component';
 import { board } from './board.ts';
-import {
-  browserToday,
-  type IconName,
-  panel,
-  strip,
-  type Tone,
-} from './view.ts';
-
-const ICONS: Record<IconName, string> = {
-  thermometer: Thermometer,
-  wind: Wind,
-  sun: Sun,
-  cloudSun: CloudSun,
-  cloud: Cloud,
-  cloudFog: CloudFog,
-  moon: Moon,
-  cloudMoon: CloudMoon,
-  dropletOff: DropletOff,
-  cloudRain: CloudRain,
-  cloudDrizzle: CloudDrizzle,
-  cloudSnow: CloudSnow,
-  cloudHail: CloudHail,
-  cloudLightning: CloudLightning,
-};
-const TONES: Record<Tone, string> = {
-  meets: CircleCheck,
-  close: CircleAlert,
-  low: TriangleAlert,
-};
-
-/** A lucide icon, inline so it takes the text colour. The SVGs are the package's own, never user input. */
-const icon = (svg: string, extra = '') => (
-  <i
-    class={extra ? `icon ${extra}` : 'icon'}
-    aria-hidden="true"
-    innerHTML={unsafeHTML(svg)}
-  />
-);
-
-/** The route's identity colour; panels use the tokens, which lift in Dark Mode. */
-const colour = (id: string) => {
-  const slot = board.slots.get(id);
-  return slot === undefined
-    ? 'var(--fill-secondary)'
-    : `var(--route-${slot + 1})`;
-};
+import { DetailView } from './detail.tsx';
+import { colour, ICONS, icon, TONES } from './icons.tsx';
+import { browserToday, panel, strip } from './view.ts';
 
 /** Pointing at a row lifts its line on the map, and pointing at a line lights its row. */
 const hover = (id: string) => [
@@ -83,11 +24,32 @@ const hover = (id: string) => [
 ];
 const hovered = (id: string) => (board.hovered === id ? ' hover' : '');
 
+/** The route's name, whose link covers its whole row: a click opens the detail here, ⌘-click a tab. */
+const open = (id: string, name: string) => (
+  <a
+    class="open"
+    href={`/routes/${id}`}
+    data-route={id}
+    mix={on('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return;
+      event.preventDefault();
+      board.select(id);
+    })}
+  >
+    {name}
+  </a>
+);
+
 /** The panel's header and list (SPEC §6.1): best pick, shortlist, routes that don't fit, library. */
 export const Panel = clientEntry(
   '/assets/panel.js#Panel',
   function Panel(handle: Handle) {
     let query = '';
+    // The list as it was left, for coming back to it: its scroll, and the route that was opened.
+    let shown = false;
+    let top = 0;
+    let last: string | null = null;
     // Browser only: the board is a module singleton, so it must never load or subscribe on the server.
     handle.queueTask(() => {
       board.addEventListener('change', () => handle.update(), {
@@ -108,6 +70,18 @@ export const Panel = clientEntry(
           recsFailed: board.recsFailed,
           query,
         });
+      if (board.selected && library) {
+        last = board.selected;
+        return (
+          <DetailView
+            key={board.selected}
+            id={board.selected}
+            focus={shown}
+            footer={view?.footer ?? null}
+          />
+        );
+      }
+      shown = !!view;
       return (
         <>
           <div class="panel-h">
@@ -125,7 +99,21 @@ export const Panel = clientEntry(
               />
             </label>
           </div>
-          <div class={board.stale ? 'panel-s stale' : 'panel-s'}>
+          <div
+            class={board.stale ? 'panel-s stale' : 'panel-s'}
+            mix={[
+              on('scroll', (event) => {
+                top = event.currentTarget.scrollTop;
+              }),
+              ref((node) => {
+                (node as HTMLElement).scrollTop = top;
+                node
+                  .querySelector<HTMLElement>(`[data-route="${last}"]`)
+                  ?.focus();
+                last = null;
+              }),
+            ]}
+          >
             {!view ? (
               // ponytail: the designed loading and error states are 2.6 (SPEC §7.8).
               <p class="hint">
@@ -150,7 +138,7 @@ export const Panel = clientEntry(
                     </span>
                     <div class="hero">
                       <div class="f1 minw0">
-                        <h2>{view.best.name}</h2>
+                        <h2>{open(view.best.id, view.best.name)}</h2>
                         <div class="dep">{view.best.dep}</div>
                         <div class="facts">{view.best.facts}</div>
                       </div>
@@ -203,7 +191,7 @@ export const Panel = clientEntry(
                           </div>
                           <div class="f1 minw0">
                             <div class="nl">
-                              <span class="name">{row.name}</span>
+                              <span class="name">{open(row.id, row.name)}</span>
                               <span class="delta">{row.delta}</span>
                             </div>
                             <div class="sub">{row.l1}</div>
@@ -246,7 +234,7 @@ export const Panel = clientEntry(
                             />
                           </div>
                           <div class="f1 minw0">
-                            <div class="name">{row.name}</div>
+                            <div class="name">{open(row.id, row.name)}</div>
                             <div class="sub">{row.facts}</div>
                             <div class="sub">{row.reason}</div>
                           </div>
@@ -270,7 +258,7 @@ export const Panel = clientEntry(
                         >
                           <div class="thumb">{icon(Route)}</div>
                           <div class="f1 minw0">
-                            <div class="name">{row.name}</div>
+                            <div class="name">{open(row.id, row.name)}</div>
                             <div class="sub">{row.facts}</div>
                             <div class="sub">{row.src}</div>
                           </div>
