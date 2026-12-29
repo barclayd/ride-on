@@ -7,28 +7,21 @@ import {
 } from './strava/import-service.ts';
 import { cleanStravaFlows } from './strava/routes.ts';
 import type { Env } from './types.ts';
+import { queue, scheduled } from './worker/wasm.ts';
 
 export { createApp } from './app.ts';
 
-const app = createApp();
+const services = {
+  consumeMonitoring,
+  dispatchMonitoring,
+  drainRideWeather,
+  consumeStravaMessage,
+  dispatchImports,
+  cleanStravaFlows,
+};
 export default {
-  fetch: app.fetch,
-  scheduled: async (controller: ScheduledController, env: Env) => {
-    await Promise.all([
-      dispatchMonitoring(env),
-      cleanStravaFlows(env.ROUTES_DB),
-      dispatchImports(env),
-      drainRideWeather(env, new Date(controller.scheduledTime)),
-    ]);
-  },
-  queue: async (batch: MessageBatch<unknown>, env: Env) => {
-    for (const message of batch.messages) {
-      try {
-        if (await consumeStravaMessage(message.body, env)) message.ack();
-        else await consumeMonitoring({ ...batch, messages: [message] }, env);
-      } catch {
-        message.retry({ delaySeconds: 900 });
-      }
-    }
-  },
+  fetch: createApp().fetch,
+  scheduled: (controller, env) =>
+    scheduled(services, env, controller.scheduledTime),
+  queue: (batch, env) => queue(services, env, batch),
 } satisfies ExportedHandler<Env>;

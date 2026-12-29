@@ -3,10 +3,7 @@ import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
 import { createApp } from '../src/app.ts';
 import { AppError } from '../src/errors.ts';
-import { libraryRoutes } from '../src/http/library.ts';
-import { createRouter, registerRoute } from '../src/http/routes.ts';
 import { defaultSettings } from '../src/recommendations/input.ts';
-import { readJsonBody } from '../src/request.ts';
 import {
   errorSchema,
   pauseSchema,
@@ -15,7 +12,6 @@ import {
   userResponseSchema,
 } from '../src/schemas/library.ts';
 import { routePlanSchema } from '../src/schemas/route-plans.ts';
-import { updateSelectionSchema } from '../src/schemas/selection.ts';
 
 const document = createApp({ log: false }).getOpenAPI31Document({
   openapi: '3.1.0',
@@ -172,31 +168,15 @@ describe('portable wire contracts', () => {
   });
 });
 
-// Exercise the exact route registration/parser bridge without storage or real sessions.
-const parserApp = () => {
-  const app = createRouter();
-  app.onError((error, c) => {
-    if (!(error instanceof AppError)) throw error;
-    return c.json(
-      { error: { code: error.code, message: error.message } },
-      error.status as 400,
-    );
-  });
-  registerRoute(app, libraryRoutes.updateSelection, async (c) => {
-    const input = await readJsonBody(c, updateSelectionSchema, 128);
-    return c.json({
-      selection: {
-        version: input.expectedVersion + 1,
-        routeIds: input.routeIds,
-        updatedAt: null,
-      },
-    });
-  });
-  return app;
-};
-
 test('registered JSON routes preserve media, UTF-8, byte limits and schema errors', async () => {
-  const app = parserApp();
+  const app = createApp({
+    log: false,
+    resolveAccess: async () => ({ ownerId: 'rider', headers: new Headers() }),
+    routeSelectionStore: {
+      get: async () => ({ routeIds: [], version: 0, updatedAt: null }),
+      update: async () => true,
+    },
+  });
   const request = (body: BodyInit, type = 'application/json') =>
     app.request('/route-selection', {
       method: 'PUT',
@@ -209,7 +189,7 @@ test('registered JSON routes preserve media, UTF-8, byte limits and schema error
   for (const [body, type, status, code] of [
     ['{}', 'text/plain', 415, 'UNSUPPORTED_MEDIA_TYPE'],
     ['{', 'application/json', 400, 'BAD_REQUEST'],
-    [' '.repeat(129), 'application/json', 413, 'BODY_TOO_LARGE'],
+    [' '.repeat(64_001), 'application/json', 413, 'BODY_TOO_LARGE'],
     [
       '{"expectedVersion":0,"routeIds":[],"surprise":true}',
       'application/json',

@@ -1,15 +1,12 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
-import { isAPIError } from 'better-auth/api';
-import { Hono } from 'hono';
+import type { Context } from 'hono';
 import { z } from 'zod';
 import {
   type AgentDependencies,
   createAgentOperations,
 } from '../agents/service.ts';
 import { AppError } from '../errors.ts';
-import { existingOwner } from '../identity/access.ts';
 import { createIdentity } from '../identity/config.ts';
-import { agentScopes } from '../identity/mcp.ts';
 import type { Bindings, Env } from '../types.ts';
 
 export type McpDependencies = AgentDependencies;
@@ -105,63 +102,28 @@ export const createRideMcpServer = (
   return server;
 };
 
-export const mcpRoutes = (dependencies: McpDependencies = {}) => {
-  const app = new Hono<Bindings>();
-  app.all('/mcp', async (c) => {
-    const identity = createIdentity(c.env);
-    const resource = `${identity.config.baseUrl}/mcp`;
-    const origin = c.req.header('Origin');
-    if (
-      origin &&
-      ![identity.config.baseUrl, ...identity.config.trustedOrigins].includes(
-        origin,
-      )
-    )
-      return c.json({ error: 'Untrusted origin.' }, 403);
-    let access: Awaited<ReturnType<typeof identity.auth.api.checkMcpAccess>>;
-    try {
-      access = await identity.auth.api.checkMcpAccess({
-        body: {
-          authorization: c.req.header('Authorization') ?? '',
-          proof: c.req.header('DPoP'),
-          method: c.req.method,
-        },
-      });
-    } catch (error) {
-      if (!isAPIError(error) || error.statusCode >= 500) throw error;
-      c.header(
-        'WWW-Authenticate',
-        `Bearer resource_metadata="${identity.config.baseUrl}/.well-known/oauth-protected-resource/mcp", scope="${agentScopes.join(' ')} offline_access"`,
-      );
-      return c.json({ error: 'OAuth authorisation is required.' }, 401);
-    }
-    const binding = await existingOwner(c.env.ROUTES_DB, access.userId);
-    if (!binding)
-      return c.json(
-        { error: 'Finish setting up your rider profile in Ride On.' },
-        403,
-      );
-    if (!['POST'].includes(c.req.method)) {
-      c.header('Allow', 'POST');
-      return c.body(null, 405);
-    }
-    const handler = createMcpHandler(
-      () =>
-        createRideMcpServer(
-          c.env,
-          binding.owner_id,
-          access.scopes,
-          c.req.raw.signal,
-          dependencies,
-        ),
-      {
-        legacy: 'stateless',
-        responseMode: 'auto',
-        maxRequestBodySize: 10_000_000,
-      },
-    );
-    // The canonical origin is enforced independently of client-supplied Host.
-    return handler.fetch(new Request(resource, c.req.raw));
-  });
-  return app;
+export const serveMcp = (
+  c: Context<Bindings>,
+  ownerId: string,
+  scopes: string[],
+  resource: string,
+  dependencies: McpDependencies,
+) => {
+  const handler = createMcpHandler(
+    () =>
+      createRideMcpServer(
+        c.env,
+        ownerId,
+        scopes,
+        c.req.raw.signal,
+        dependencies,
+      ),
+    {
+      legacy: 'stateless',
+      responseMode: 'auto',
+      maxRequestBodySize: 10_000_000,
+    },
+  );
+  // The canonical origin is enforced independently of client-supplied Host.
+  return handler.fetch(new Request(resource, c.req.raw));
 };

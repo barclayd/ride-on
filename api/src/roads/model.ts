@@ -1,6 +1,7 @@
 import { getPosition } from 'suncalc';
 import { type Coordinate, HOUR, hourFloor } from '../ground/contracts.ts';
 import { materialFor } from '../ground/wetness.ts';
+import { roadDrying, roadPenalty, roadStates } from '../worker/wasm.ts';
 import {
   ROAD_HISTORY,
   type RoadHour,
@@ -24,40 +25,42 @@ const unknown = (reason: string): Reading => ({ condition: 'unknown', reason });
 // Provisional drying index. Solar altitude here is in degrees. Cloud limits
 // insolation, wind helps in unsaturated air, and night removes the solar term.
 // This is neither measured irradiance nor reference evapotranspiration.
-export const dryingIndex = (h: RoadHour, point: Coordinate) => {
+const solar = (h: RoadHour, point: Coordinate) => {
   const { altitude } = getPosition(
     new Date(Date.parse(h.forecastStart) + HOUR / 2),
     point.latitude,
     point.longitude,
   );
-  const sun = Math.max(0, Math.sin((altitude * Math.PI) / 180));
-  const warmth = Math.max(0, Math.min(1.5, (h.temperature + 5) / 25));
-  return (
-    0.3 * sun * (1 - 0.85 * h.cloudCover) +
-    0.1 * warmth * (1 - h.humidity) * (1 + Math.min(2, h.windSpeed / 12))
-  );
+  return Math.max(0, Math.sin((altitude * Math.PI) / 180));
 };
+export const dryingIndex = (h: RoadHour, point: Coordinate) =>
+  roadDrying(
+    solar(h, point),
+    h.temperature,
+    h.cloudCover,
+    h.humidity,
+    h.windSpeed,
+  );
 const wintry = (h: RoadHour) =>
   h.temperature <= 0 ||
   /Freezing|Snow|Sleet|Flurries|Blizzard|Wintry|Hail/.test(h.conditionCode) ||
   ['snow', 'sleet', 'hail', 'mixed'].includes(h.precipitationType);
-const classify = (index: number): Condition =>
-  index >= 0.18 ? 'wet' : index >= 0.04 ? 'damp' : 'dry';
 
-type State = {
-  paved: Condition;
-  granular: Condition;
-  soft: Condition;
-  rain24hMm: number;
-  completedDryHours: number;
-  drying: number;
-  dew: boolean;
-  trackGap: boolean;
-  reason?: string;
+// Every hour stores five two-bit conditions. The first three are known
+// materials, the other two require agreement across plausible materials.
+const conditions = ['unknown', 'dry', 'damp', 'wet'] as const;
+const decode = (codes: number, shift: number) =>
+  conditions[(codes >> shift) & 3] as Condition;
+export const surfaceShift = (surface: string) => {
+  if (surface === 'paved') return 0;
+  if (surface === 'unknown') return 6;
+  const material = materialFor(surface);
+  return material === 'granular' ? 2 : material === 'soft' ? 4 : 8;
 };
+const FILM_RETENTION = 2 ** (-1 / 3);
+const TRACK_RETENTION = 2 ** (-1 / 72);
+const WIDTH = 7;
 
-// The fast film is shared. Unsealed surfaces also hold deeper moisture,
-// which can outlast the visible film. Never treat a firm track as proof of dry tyres.
 export const roadTimeline = (
   point: Coordinate,
   weather: RoadWeather,
@@ -65,112 +68,71 @@ export const roadTimeline = (
   through: number,
   checkedAt: number,
 ) => {
-  const snapshots = new Map<number, State>();
   const base = hourFloor(startedAt);
-  let film = 0,
-    stored = 0,
-    lastFreeze = -Infinity,
-    lastMissing = -Infinity,
-    rain24hMm = 0,
-    completedDryHours = 0;
-  let drying = 0;
-  for (
-    let start = base - TRACK_HISTORY * HOUR;
-    start < hourFloor(through);
-    start += HOUR
-  ) {
-    const hour = weather.hours.get(start);
-    const end = start + HOUR;
-    const frozen = hour && wintry(hour);
-    const rain = hour && !frozen ? hour.precipitationAmount : 0;
-    completedDryHours =
-      !hour || frozen || rain > 0
-        ? 0
-        : Math.min(ROAD_HISTORY, completedDryHours + 1);
-    if (!hour) lastMissing = end;
-    if (frozen) lastFreeze = end;
-    if (hour) {
-      drying = dryingIndex(hour, point);
-      // Completed rainfall is added last within each hour. A brief late
-      // shower can still wet the road on an otherwise bright day.
-      if (start >= base - ROAD_HISTORY * HOUR)
-        film = Math.min(0.5, Math.max(0, film * 2 ** (-1 / 3) - drying) + rain);
-      stored = Math.min(
-        60,
-        Math.max(0, stored * 2 ** (-1 / 72) - 0.8 * drying) + rain,
-      );
-    }
-    const old = weather.hours.get(start - 24 * HOUR);
-    rain24hMm += rain - (old && !wintry(old) ? old.precipitationAmount : 0);
-    if (end < base) continue;
-    const atArrival = weather.hours.get(end);
-    const dew =
-      !!atArrival &&
-      atArrival.temperature - atArrival.temperatureDewPoint <= 1 &&
-      atArrival.humidity >= 0.93;
-    const surface = Math.max(film, dew ? 0.05 : 0);
-    snapshots.set(end, {
-      paved: classify(surface),
-      granular: classify(surface + 0.012 * stored),
-      soft: classify(surface + 0.03 * stored),
-      rain24hMm: Math.max(0, rain24hMm),
-      completedDryHours,
-      drying,
-      dew,
-      trackGap: lastMissing > base - TRACK_HISTORY * HOUR,
-      reason:
-        weather.expiresAt <= checkedAt ||
-        (weather.hours.size > 0 && weather.retrievedAt > checkedAt)
-          ? 'stale-weather'
-          : !atArrival || lastMissing > base - ROAD_HISTORY * HOUR
-            ? (weather.failure ?? 'incomplete-weather')
-            : end - lastFreeze < 72 * HOUR || wintry(atArrival)
-              ? 'freeze-or-thaw'
-              : undefined,
-    });
+  const span = Math.max(1, (hourFloor(through) - base) / HOUR + 1);
+  // Include the prior 24 hours in case historical weather extends beyond
+  // the track window. The Rust model uses them only for rolling rain totals.
+  const first = base - (TRACK_HISTORY + 24) * HOUR;
+  const data = new Float64Array((TRACK_HISTORY + 24 + span) * 8);
+  for (const [at, h] of weather.hours) {
+    const i = (at - first) / HOUR;
+    if (i < 0 || i >= data.length / 8 || !Number.isInteger(i)) continue;
+    const offset = i * 8;
+    data[offset] = wintry(h) ? 2 : 1;
+    data[offset + 1] = h.precipitationAmount;
+    data[offset + 2] = h.temperature;
+    data[offset + 3] = h.temperatureDewPoint;
+    data[offset + 4] = h.humidity;
+    data[offset + 5] = i >= 24 && i < data.length / 8 - 1 ? solar(h, point) : 0;
+    data[offset + 6] = h.cloudCover;
+    data[offset + 7] = h.windSpeed;
   }
+  const stale =
+    weather.expiresAt <= checkedAt ||
+    (weather.hours.size > 0 && weather.retrievedAt > checkedAt);
+  const states = roadStates(
+    data,
+    TRACK_HISTORY,
+    ROAD_HISTORY,
+    stale,
+    FILM_RETENTION,
+    TRACK_RETENTION,
+  );
+  const codes = new Uint16Array(span);
+  for (let i = 0; i < span; i++) codes[i] = states[i * WIDTH] as number;
   const read = (surface: string, arrival: number): Reading => {
-    const cutoff = hourFloor(arrival);
-    const state = snapshots.get(cutoff);
-    if (!state) return unknown('outside-coverage');
-    if (state.reason) return unknown(state.reason);
-    if (surface !== 'paved' && state.trackGap)
+    const index = (hourFloor(arrival) - base) / HOUR;
+    const code = codes[index];
+    if (code === undefined) return unknown('outside-coverage');
+    const offset = index * WIDTH;
+    const reason = states[offset + 5];
+    if (reason === 1) return unknown('stale-weather');
+    if (reason === 2) return unknown(weather.failure ?? 'incomplete-weather');
+    if (reason === 3) return unknown('freeze-or-thaw');
+    if (surface !== 'paved' && states[offset + 6])
       return unknown(weather.failure ?? 'incomplete-history');
-    // The interval containing passage could include rain after the rider has
-    // passed. Flag overlap, never add its amount or charge for active rain.
-    const current = weather.hours.get(cutoff);
-    if (current && current.precipitationAmount > 0)
-      return unknown('rain-during-arrival-hour');
-    const material = materialFor(surface);
-    const faster = surface === 'unknown' ? state.paved : state.granular;
-    const slower = state.soft;
-    const unresolved = material === 'unresolved' && surface !== 'paved';
-    const condition =
-      surface === 'paved'
-        ? state.paved
-        : material !== 'unresolved'
-          ? state[material]
-          : faster === slower
-            ? faster
-            : 'unknown';
-    return {
+    if (reason === 4) return unknown('rain-during-arrival-hour');
+    const shift = surfaceShift(surface);
+    const condition = decode(code, shift);
+    const reading: Reading = {
       condition,
-      rain24hMm: state.rain24hMm,
-      completedDryHours: state.completedDryHours,
-      drying: state.drying,
-      dew: state.dew,
-      ...(unresolved
-        ? {
-            range: { faster, slower },
-            reason:
-              condition === 'unknown'
-                ? 'surface-disagreement'
-                : 'surface-uncertain',
-          }
-        : {}),
+      rain24hMm: states[offset + 1],
+      completedDryHours: states[offset + 2],
+      drying: states[offset + 3],
+      dew: !!states[offset + 4],
     };
+    if (shift >= 6) {
+      reading.range = {
+        faster: decode(code, shift === 6 ? 0 : 2),
+        slower: decode(code, 4),
+      };
+      reading.reason =
+        condition === 'unknown' ? 'surface-disagreement' : 'surface-uncertain';
+    }
+    return reading;
   };
   return Object.assign(read, {
+    codes,
     rainAt: (start: number) => {
       const hour = weather.hours.get(start);
       return hour && !wintry(hour) ? hour.precipitationAmount : 0;
@@ -179,19 +141,4 @@ export const roadTimeline = (
 };
 
 export type RoadTimeline = ReturnType<typeof roadTimeline>;
-
-// Trial only. Saturate at sustained spray over most (80%) of the ride.
-// The length term prevents a dirty stretch disappearing in a long ride.
-export const trialPenalty = (
-  cyclingM: number,
-  wetM: number,
-  dampM: number,
-  longestWetM: number,
-) => {
-  const exposure = (wetM + 0.25 * dampM) / cyclingM;
-  // Preserve proportional costs up to 60%, then reach full cost at 80%.
-  const volume = Math.min(1, exposure + Math.max(0, exposure - 0.6));
-  return (
-    Math.round((8 * volume + 2 * Math.min(1, longestWetM / 3000)) * 100) / 100
-  );
-};
+export const trialPenalty = roadPenalty;

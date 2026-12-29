@@ -1,9 +1,7 @@
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider';
-import { type Context, Hono } from 'hono';
+import type { Context } from 'hono';
 import { html } from 'hono/html';
-import { z } from 'zod';
 import { AppError } from '../errors.ts';
-import { readJsonBody } from '../request.ts';
 import type { Bindings } from '../types.ts';
 import { requireSession } from './access.ts';
 import { createIdentity, type Identity } from './config.ts';
@@ -102,100 +100,52 @@ export const agentPageHeaders = (c: Context<Bindings>) => {
   c.header('X-Content-Type-Options', 'nosniff');
 };
 
-export const agentPages = () => {
-  const app = new Hono<Bindings>();
-  app.use('/auth/agents*', async (c, next) => {
-    agentPageHeaders(c);
-    await next();
+export async function signInPage(c: Context<Bindings>) {
+  const identity = createIdentity(c.env);
+  if (new URL(c.req.url).search) await verifiedQuery(c.req.raw, identity);
+  const providers = (['apple', 'google'] as const).filter(
+    (provider) => identity.config[provider],
+  );
+  return c.html(
+    agentPage(
+      'sign-in',
+      html`<h1>Connect your agent</h1><p>Sign in to the Ride On account whose preferences and routes you want your agent to use.</p><section>${providers.map((provider) => html`<button type="button" data-provider="${provider}">Continue with ${provider === 'apple' ? 'Apple' : 'Google'}</button>`)}${!providers.length ? html`<p>Sign-in is temporarily unavailable. Please try again later.</p>` : ''}</section><p class="muted">You’ll review the permissions before any access is granted.</p>`,
+    ),
+  );
+}
+export async function consentPage(c: Context<Bindings>) {
+  const identity = createIdentity(c.env);
+  const query = await verifiedQuery(c.req.raw, identity);
+  const session = await requireSession(c.req.raw, identity);
+  const client = await identity.auth.api.getOAuthClientPublic({
+    query: { client_id: query.get('client_id') ?? '' },
+    headers: c.req.raw.headers,
   });
-  app.get('/auth/agents/page.js', (c) => {
-    c.header('Content-Type', 'text/javascript; charset=utf-8');
-    return c.body(agentPageScript);
-  });
-  app.get('/auth/agents/sign-in', async (c) => {
-    const identity = createIdentity(c.env);
-    if (new URL(c.req.url).search) await verifiedQuery(c.req.raw, identity);
-    const providers = (['apple', 'google'] as const).filter(
-      (provider) => identity.config[provider],
+  const redirect = new URL(query.get('redirect_uri') ?? '');
+  const scopes = (query.get('scope') ?? '').split(' ').filter(Boolean);
+  if (scopes.some((scope) => !(scope in scopeDescriptions)))
+    throw new AppError(
+      400,
+      'INVALID_SCOPE',
+      'This connection requested an unsupported permission.',
     );
-    return c.html(
-      agentPage(
-        'sign-in',
-        html`<h1>Connect your agent</h1><p>Sign in to the Ride On account whose preferences and routes you want your agent to use.</p><section>${providers.map((provider) => html`<button type="button" data-provider="${provider}">Continue with ${provider === 'apple' ? 'Apple' : 'Google'}</button>`)}${!providers.length ? html`<p>Sign-in is temporarily unavailable. Please try again later.</p>` : ''}</section><p class="muted">You’ll review the permissions before any access is granted.</p>`,
-      ),
-    );
+  return c.html(
+    agentPage(
+      'consent',
+      html`<h1>Allow ${client.client_name || 'this agent'} to use Ride On?</h1><p class="account">Signed in as <strong>${session.user.email}</strong></p><p>The agent’s name is supplied by its developer. You’ll return to <strong>${redirect.host || redirect.protocol}</strong>.</p><section><h2>Permissions</h2><ul>${scopes.map((scope) => html`<li><label><input type="checkbox" name="scope" value="${scope}" checked> ${scopeDescriptions[scope]}</label></li>`)}</ul></section><button class="primary" type="button" data-accept="true">Allow access</button><button type="button" data-accept="false">Cancel</button><p><button id="switch" type="button">Use a different account</button></p>`,
+    ),
+  );
+}
+export async function connectionsPage(c: Context<Bindings>) {
+  const identity = createIdentity(c.env);
+  const session = await identity.auth.api.getSession({
+    headers: c.req.raw.headers,
   });
-  app.get('/auth/agents/consent', async (c) => {
-    const identity = createIdentity(c.env);
-    const query = await verifiedQuery(c.req.raw, identity);
-    const session = await requireSession(c.req.raw, identity);
-    const client = await identity.auth.api.getOAuthClientPublic({
-      query: { client_id: query.get('client_id') ?? '' },
-      headers: c.req.raw.headers,
-    });
-    const redirect = new URL(query.get('redirect_uri') ?? '');
-    const scopes = (query.get('scope') ?? '').split(' ').filter(Boolean);
-    if (scopes.some((scope) => !(scope in scopeDescriptions)))
-      throw new AppError(
-        400,
-        'INVALID_SCOPE',
-        'This connection requested an unsupported permission.',
-      );
-    return c.html(
-      agentPage(
-        'consent',
-        html`<h1>Allow ${client.client_name || 'this agent'} to use Ride On?</h1><p class="account">Signed in as <strong>${session.user.email}</strong></p><p>The agent’s name is supplied by its developer. You’ll return to <strong>${redirect.host || redirect.protocol}</strong>.</p><section><h2>Permissions</h2><ul>${scopes.map((scope) => html`<li><label><input type="checkbox" name="scope" value="${scope}" checked> ${scopeDescriptions[scope]}</label></li>`)}</ul></section><button class="primary" type="button" data-accept="true">Allow access</button><button type="button" data-accept="false">Cancel</button><p><button id="switch" type="button">Use a different account</button></p>`,
-      ),
-    );
-  });
-  app.get('/auth/agents', async (c) => {
-    const identity = createIdentity(c.env);
-    const session = await identity.auth.api.getSession({
-      headers: c.req.raw.headers,
-    });
-    if (!session) return c.redirect('/auth/agents/sign-in');
-    return c.html(
-      agentPage(
-        'connections',
-        html`<h1>Your connected agents</h1><p class="account">${session.user.email}</p><p>Manage which agents can use your personal preferences and route library.</p><div id="connections"></div>`,
-      ),
-    );
-  });
-  app.get('/auth/agents/connections', async (c) => {
-    const session = await requireSession(c.req.raw, createIdentity(c.env));
-    const rows = await c.env.ROUTES_DB.prepare(
-      'SELECT c.clientId, c.scopes, a.name FROM oauthConsent c JOIN oauthClient a ON a.clientId = c.clientId WHERE c.userId = ? ORDER BY c.createdAt DESC',
-    )
-      .bind(session.user.id)
-      .all<{ clientId: string; scopes: string; name: string | null }>();
-    return c.json({
-      connections: rows.results.map((row) => ({
-        clientId: row.clientId,
-        name: row.name,
-        permissions: (JSON.parse(row.scopes) as string[]).map(
-          (scope) => scopeDescriptions[scope] ?? scope,
-        ),
-      })),
-    });
-  });
-  app.post('/auth/agents/revoke', async (c) => {
-    const session = await requireSession(c.req.raw, createIdentity(c.env));
-    const { clientId } = await readJsonBody(
-      c,
-      z.strictObject({ clientId: z.string().min(1).max(2048) }),
-    );
-    await c.env.ROUTES_DB.batch([
-      c.env.ROUTES_DB.prepare(
-        'DELETE FROM oauthAccessToken WHERE userId = ? AND clientId = ?',
-      ).bind(session.user.id, clientId),
-      c.env.ROUTES_DB.prepare(
-        'DELETE FROM oauthRefreshToken WHERE userId = ? AND clientId = ?',
-      ).bind(session.user.id, clientId),
-      c.env.ROUTES_DB.prepare(
-        'DELETE FROM oauthConsent WHERE userId = ? AND clientId = ?',
-      ).bind(session.user.id, clientId),
-    ]);
-    return c.json({ revoked: true });
-  });
-  return app;
-};
+  if (!session) return c.redirect('/auth/agents/sign-in');
+  return c.html(
+    agentPage(
+      'connections',
+      html`<h1>Your connected agents</h1><p class="account">${session.user.email}</p><p>Manage which agents can use your personal preferences and route library.</p><div id="connections"></div>`,
+    ),
+  );
+}

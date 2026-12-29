@@ -1,5 +1,6 @@
 import type {
   ForecastDescriptor,
+  ForecastSample,
   LocationForecastResult,
   WeatherMeasure,
 } from '../weather/contracts.ts';
@@ -15,7 +16,62 @@ import {
   compileDisplayWeather,
   createLocalHourLookup,
 } from './temperature-along-ride.ts';
-import { compileSeries } from './weather-sampling.ts';
+import { compileSeries, samplePeriod } from './weather-sampling.ts';
+
+const HOUR = 3_600_000;
+
+// Scoring columns use numeric values and NaN for missing data. Only exact
+// hourly axes can omit timestamps. A native period must align at both ends.
+// Irregular columns preserve the provider's validity and period verbatim.
+const scoringForecast = (
+  air: ReturnType<typeof compileDisplayWeather>['air'],
+  fields: readonly (readonly ForecastSample[])[],
+  parse: typeof Date.parse,
+) => {
+  let size = air.column.length;
+  const columns = fields.map((samples) => {
+    const first = samples[0];
+    const origin = first ? parse(first.validAt) : 0;
+    let mode = first && samplePeriod(first, parse) ? 1 : 0;
+    for (let i = 0; i < samples.length; i++) {
+      const sample = samples[i];
+      if (!sample) continue;
+      const time = origin + i * HOUR;
+      const period = samplePeriod(sample, parse);
+      if (
+        parse(sample.validAt) !== time ||
+        (mode === 1
+          ? period?.start !== time || period.end !== time + HOUR
+          : period !== null)
+      ) {
+        mode = -1;
+        break;
+      }
+    }
+    size += 3 + samples.length * (mode === -1 ? 4 : 1);
+    return { samples, origin, mode };
+  });
+  const data = new Float64Array(size);
+  data.set(air.column);
+  let offset = air.column.length;
+  for (const { samples, origin, mode } of columns) {
+    data[offset++] = samples.length;
+    data[offset++] = origin;
+    data[offset++] = mode;
+    if (mode !== -1) {
+      for (const sample of samples) data[offset++] = sample.value ?? NaN;
+    } else {
+      for (const sample of samples) {
+        const period = samplePeriod(sample, parse);
+        data[offset++] = parse(sample.validAt);
+        data[offset++] = sample.value ?? NaN;
+        data[offset++] = period?.start ?? NaN;
+        data[offset++] = period?.end ?? NaN;
+      }
+    }
+  }
+  return data;
+};
 
 const compileWeather = (
   result: LocationForecastResult,
@@ -28,31 +84,59 @@ const compileWeather = (
       : result.series.map((s) => [descriptorKey(s.descriptor), s.samples]),
   );
   const display = compileDisplayWeather(result, required, parse);
-  const compile = (descriptor: ForecastDescriptor | undefined) =>
-    compileSeries(
-      descriptor ? (samples.get(descriptorKey(descriptor)) ?? []) : [],
-      parse,
-    );
+  const field = (descriptor: ForecastDescriptor | undefined) =>
+    descriptor ? (samples.get(descriptorKey(descriptor)) ?? []) : [];
   const scalar = (quantity: WeatherMeasure['quantity']) =>
     required.find(
       (d) => d.kind === 'scalar' && d.measure.quantity === quantity,
     );
-  return {
-    display,
-    components: evidenceLocations(result, required),
-    temperature: display.air,
-    speed: compile(scalar('wind-speed')),
-    direction: compile(scalar('wind-from-direction')),
-    gust: compile(scalar('wind-gust')),
-    rate: compile(scalar('precipitation-rate')),
-    probability: compile(required.find((d) => d.kind === 'probability')),
-    cloud: compile(scalar('total-cloud-cover')),
-    sky: compile(
+  const fields = {
+    speed: field(scalar('wind-speed')),
+    direction: field(scalar('wind-from-direction')),
+    gust: field(scalar('wind-gust')),
+    rate: field(scalar('precipitation-rate')),
+    probability: field(required.find((d) => d.kind === 'probability')),
+    cloud: field(scalar('total-cloud-cover')),
+    sky: field(
       required.find(
         (d) => d.kind === 'category' && d.quantity === 'sky-condition',
       ),
     ),
-    precipitationType: compile(precipitationTypeDescriptor),
+  };
+  // Individual diagnostic lookups are lazy. The production search uses only
+  // the packed columns and never allocates duplicate point indexes.
+  const lookup = (column: readonly ForecastSample[]) => {
+    let sampler: ReturnType<typeof compileSeries> | undefined;
+    return (at: number) => {
+      sampler ??= compileSeries(column, parse);
+      return sampler(at);
+    };
+  };
+  return {
+    display,
+    components: evidenceLocations(result, required),
+    temperature: display.air,
+    speed: lookup(fields.speed),
+    direction: lookup(fields.direction),
+    gust: lookup(fields.gust),
+    rate: lookup(fields.rate),
+    probability: lookup(fields.probability),
+    cloud: lookup(fields.cloud),
+    sky: lookup(fields.sky),
+    scoring: scoringForecast(
+      display.air,
+      [
+        fields.speed,
+        fields.direction,
+        fields.gust,
+        fields.rate,
+        fields.probability,
+        fields.cloud,
+        fields.sky,
+      ],
+      parse,
+    ),
+    precipitationType: compileSeries(field(precipitationTypeDescriptor), parse),
   };
 };
 export type PreparedWeather = ReturnType<typeof compileWeather>;

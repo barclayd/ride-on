@@ -72,22 +72,7 @@ export type AdaptiveEvidence =
     };
 export type AdaptiveByRoute = Readonly<Record<string, AdaptiveEvidence>>;
 
-// Return a fraction of the whole weather score, weighted by temperature
-// importance. Ignore small drops and cap disappointment in the ideal band.
-// Blend continuously into a stronger response below seasonal comfort.
-export const coolingLoss = (
-  airC: number,
-  recentC: number,
-  minimumC: number,
-  maximumC: number,
-  temperatureShare: number,
-) => {
-  const drop = Math.min(maximumC, recentC) - airC;
-  const mild = Math.min(0.03, 0.2 * temperatureShare) * clamp((drop - 3) / 5);
-  const cold = Math.min(0.1, 0.65 * temperatureShare) * clamp((drop - 2) / 6);
-  const deficit = clamp((minimumC - airC) / 4);
-  return mild + (cold - mild) * deficit;
-};
+export { coolingLoss } from '../worker/wasm.ts';
 
 export const describeAdaptation = (
   evidence: AdaptiveEvidence,

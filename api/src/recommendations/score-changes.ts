@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Route } from '../routes/model.ts';
 import { selectionSchema } from '../routes/selection.ts';
+import { nextScore, saveChanges } from '../worker/wasm.ts';
 import { ALGORITHM_VERSION, climateVersionsFor } from './engine.ts';
 import { fingerprint } from './fingerprint.ts';
 import type { RecommendationInput } from './input.ts';
@@ -42,11 +43,6 @@ export const SCORE_CHANGE_OWNER_LIMIT = 1000;
 const storedChange = (row: State) =>
   row.change_json ? scoreChangeSchema.parse(JSON.parse(row.change_json)) : null;
 
-// Keep the basis alongside the digest so a historical badge from a different
-// scoring mode can be cleared without changing the storage schema.
-const basis = (key: string) => (key.includes(':') ? key.split(':')[0] : 'off');
-const sameBasis = (left: string, right: string) => basis(left) === basis(right);
-
 /** The badge and reference are separate: quiet rebases keep the historical
  * change, while sub-threshold noise does not move the reference. */
 export const nextScoreChange = (
@@ -58,157 +54,29 @@ export const nextScoreChange = (
   entry: ScoreChangeEntry,
   now: Date,
 ) => {
-  const score = Math.round(entry.score);
-  if (!previous || previous.contextKey !== entry.contextKey)
-    return {
-      reference: score,
-      change:
-        previous && sameBasis(previous.contextKey, entry.contextKey)
-          ? previous.change
-          : null,
-    };
-  const by = score - previous.reference;
-  return Math.abs(by) < 1
-    ? { reference: previous.reference, change: previous.change }
-    : {
-        reference: score,
-        change: {
-          by,
-          from: previous.reference,
-          to: score,
-          changedAt: now.toISOString(),
-        },
-      };
+  return nextScore(previous, entry, now) as {
+    reference: number;
+    change: ScoreChange | null;
+  };
 };
 
 export const createScoreChangeStore =
   (db: D1Database): ScoreChangeStore =>
-  async (ownerId, entries, now) => {
-    const changes = new Map<string, ScoreChange | null>();
-    if (!entries.length) return changes;
-    // Each request has one plan. Read membership and state together, and guard
-    // every write by that selection version so removal/re-add cannot revive it.
-    const read = db
-      .prepare(`SELECT * FROM recommendation_score_changes
-      WHERE owner_id = ? AND (${entries.map(() => '(route_id = ? AND plan_key = ?)').join(' OR ')})`)
-      .bind(
-        ownerId,
-        ...entries.flatMap((entry) => [entry.routeId, entry.planKey]),
-      );
-    const initial = await db.batch<State & { selection_json: string }>([
-      db
-        .prepare(
-          'DELETE FROM recommendation_score_changes WHERE owner_id = ? AND evaluated_at <= ?',
-        )
-        .bind(ownerId, now.getTime() - SCORE_CHANGE_RETENTION_MS),
-      db
-        .prepare(
-          'SELECT selection_json FROM route_selections WHERE owner_id = ?',
-        )
-        .bind(ownerId),
-      read,
-    ]);
-    const selectionJson = initial[1]?.results[0]?.selection_json;
-    if (!selectionJson) return changes;
-    const selection = selectionSchema.parse(JSON.parse(selectionJson));
-    let rows = new Map<string, State>(
-      (initial[2]?.results ?? []).map((row) => [row.route_id, row]),
-    );
-    let pending = entries.filter((entry) =>
-      selection.routeIds.includes(entry.routeId),
-    );
-    for (let attempt = 0; pending.length && attempt < 5; attempt++) {
-      // A slower response must not overwrite evidence from a newer evaluation.
-      const writes = pending.filter((entry) => {
-        const row = rows.get(entry.routeId);
-        if (row && row.evaluated_at > now.getTime()) {
-          changes.set(
-            entry.routeId,
-            sameBasis(row.context_key, entry.contextKey)
-              ? storedChange(row)
-              : null,
-          );
-          return false;
-        }
-        return true;
-      });
-      if (!writes.length) {
-        pending = [];
-        break;
-      }
-      const result = await db.batch<State>([
-        ...writes.map((entry) => {
-          const row = rows.get(entry.routeId);
-          const next = nextScoreChange(
-            row
-              ? {
-                  contextKey: row.context_key,
-                  reference: row.reference_score,
-                  change: storedChange(row),
-                }
-              : null,
-            entry,
-            now,
-          );
-          const values = [
-            entry.contextKey,
-            next.reference,
-            next.change ? JSON.stringify(next.change) : null,
-            crypto.randomUUID(),
-            now.getTime(),
-          ];
-          return row
-            ? db
-                .prepare(`UPDATE recommendation_score_changes SET context_key = ?, reference_score = ?,
-                change_json = ?, revision = ?, evaluated_at = ?
-                WHERE owner_id = ? AND route_id = ? AND plan_key = ? AND revision = ? AND reference_score = ?
-                AND EXISTS (SELECT 1 FROM route_selections WHERE owner_id = ? AND version = ?)`)
-                .bind(
-                  ...values,
-                  ownerId,
-                  entry.routeId,
-                  entry.planKey,
-                  row.revision,
-                  row.reference_score,
-                  ownerId,
-                  selection.version,
-                )
-            : db
-                .prepare(`INSERT INTO recommendation_score_changes
-                (context_key,reference_score,change_json,revision,evaluated_at,owner_id,route_id,plan_key)
-                SELECT ?,?,?,?,?,?,?,? WHERE EXISTS
-                  (SELECT 1 FROM route_selections WHERE owner_id = ? AND version = ?)
-                ON CONFLICT(owner_id,route_id,plan_key) DO NOTHING`)
-                .bind(
-                  ...values,
-                  ownerId,
-                  entry.routeId,
-                  entry.planKey,
-                  ownerId,
-                  selection.version,
-                );
-        }),
-        db
-          .prepare(`DELETE FROM recommendation_score_changes WHERE owner_id = ? AND (route_id,plan_key) IN (
-          SELECT route_id,plan_key FROM recommendation_score_changes WHERE owner_id = ?
-          ORDER BY evaluated_at DESC,route_id,plan_key LIMIT -1 OFFSET ?)`)
-          .bind(ownerId, ownerId, SCORE_CHANGE_OWNER_LIMIT),
-        read,
-      ]);
-      rows = new Map(
-        (result.at(-1)?.results ?? []).map((row) => [row.route_id, row]),
-      );
-      pending = writes.filter((entry, index) => {
-        if (result[index]?.meta.changes !== 1) return true;
-        const row = rows.get(entry.routeId);
-        changes.set(entry.routeId, row ? storedChange(row) : null);
-        return false;
-      });
-    }
-    if (pending.length)
-      throw new Error('Score change compare-and-set exhausted.');
-    return changes;
-  };
+  (owner, entries, now) =>
+    saveChanges(
+      {
+        db,
+        retention: SCORE_CHANGE_RETENTION_MS,
+        limit: SCORE_CHANGE_OWNER_LIMIT,
+        storedChange,
+        readSelection: (json: string) =>
+          selectionSchema.parse(JSON.parse(json)),
+        uuid: () => crypto.randomUUID(),
+      },
+      owner,
+      [...entries],
+      now,
+    ) as Promise<Map<string, ScoreChange | null>>;
 
 /** Presets retain their names; all explicit selections compare their original
  * dates, before clipping past dates or the provider horizon. */
