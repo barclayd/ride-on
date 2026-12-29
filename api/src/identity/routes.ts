@@ -57,7 +57,7 @@ const allowed = new Map([
   ['/passkey/delete-passkey', ['POST']],
 ]);
 
-export const identityRoutes = () => {
+export const identityRoutes = (rateLimitMinute: () => number) => {
   const app = new Hono<Bindings>();
   app.route('/', agentPages());
   for (const path of [
@@ -102,7 +102,7 @@ export const identityRoutes = () => {
       session: { id: session.session.id, expiresAt: session.session.expiresAt },
     });
   });
-  app.route('/', browserRoutes());
+  app.route('/', browserRoutes(rateLimitMinute));
   app.get('/api/auth/error', (c) =>
     c.json(
       {

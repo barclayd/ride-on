@@ -38,16 +38,20 @@ type Flow = {
   challenge: string;
 };
 
-const throttle = async (db: D1Database, request: Request, action: string) => {
+const throttle = async (
+  db: D1Database,
+  request: Request,
+  action: string,
+  rateLimitMinute: () => number,
+) => {
   const key = await sha256(
     `${action}:${request.headers.get('cf-connecting-ip') ?? 'unknown'}`,
   );
-  const window = Math.floor(Date.now() / 60_000);
   const result = await db
     .prepare(`INSERT INTO auth_browser_limits (key, window, count) VALUES (?, ?, 1)
     ON CONFLICT (key) DO UPDATE SET window = excluded.window,
     count = CASE WHEN window = excluded.window THEN count + 1 ELSE 1 END RETURNING count`)
-    .bind(key, window)
+    .bind(key, rateLimitMinute())
     .first<{ count: number }>();
   if (!result || result.count > 30)
     throw new AppError(
@@ -58,11 +62,11 @@ const throttle = async (db: D1Database, request: Request, action: string) => {
     );
 };
 
-export const browserRoutes = () => {
+export const browserRoutes = (rateLimitMinute: () => number) => {
   const app = new Hono<Bindings>();
   app.post('/auth/browser/start', async (c) => {
     const config = authConfig(c.env);
-    await throttle(c.env.ROUTES_DB, c.req.raw, 'start');
+    await throttle(c.env.ROUTES_DB, c.req.raw, 'start', rateLimitMinute);
     const input = await readJsonBody(
       c,
       z.strictObject({
@@ -96,7 +100,7 @@ export const browserRoutes = () => {
       ).bind(now),
       c.env.ROUTES_DB.prepare(
         'DELETE FROM auth_browser_limits WHERE window < ?',
-      ).bind(Math.floor(now / 60_000) - 10),
+      ).bind(rateLimitMinute() - 10),
       c.env.ROUTES_DB.prepare(`INSERT INTO auth_browser_flows (id, provider, redirect_uri, client_state, challenge, status, expires_at)
         VALUES (?, ?, ?, ?, ?, 'created', ?)`).bind(
         id,
@@ -118,7 +122,7 @@ export const browserRoutes = () => {
   app.get('/auth/browser/authorize', async (c) => {
     const id = validateInput(opaque, c.req.query('request'));
     const identity = createIdentity(c.env);
-    await throttle(c.env.ROUTES_DB, c.req.raw, 'authorize');
+    await throttle(c.env.ROUTES_DB, c.req.raw, 'authorize', rateLimitMinute);
     const flow =
       await c.env.ROUTES_DB.prepare(`UPDATE auth_browser_flows SET status = 'authorizing', started_at = ?
       WHERE id = ? AND status = 'created' AND expires_at > ? RETURNING *`)
@@ -214,7 +218,7 @@ export const browserRoutes = () => {
   });
   app.post('/auth/browser/exchange', async (c) => {
     const identity = createIdentity(c.env);
-    await throttle(c.env.ROUTES_DB, c.req.raw, 'exchange');
+    await throttle(c.env.ROUTES_DB, c.req.raw, 'exchange', rateLimitMinute);
     const input = await readJsonBody(
       c,
       z.strictObject({

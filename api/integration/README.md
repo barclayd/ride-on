@@ -36,8 +36,9 @@ there is no private-key bypass. Authentication scenarios start with empty identi
 tables and use ephemeral RSA provider keys and an ES256 Apple client
 key. MSW receives real token-exchange bodies and verifies PKCE and Apple client JWTs.
 Passkey tests construct CBOR attestations and signed ES256 WebAuthn assertions;
-SimpleWebAuthn performs the actual verification in workerd. The OAuth/session clock
-is real time; only weather/recommendation time is fixed.
+SimpleWebAuthn performs the actual verification in workerd. OAuth, session and
+credential expiry use real time. Browser login and key setup rate limits use
+the Worker test clock, so tests can advance `TEST_NOW` across a minute boundary.
 
 Covered scenarios include:
 

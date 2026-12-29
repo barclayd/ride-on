@@ -634,7 +634,7 @@ integration(
 );
 
 integration(
-  'login rate limits persist across Worker restarts',
+  'login rate limits persist across Worker restarts until the next minute',
   async ({ h }) => {
     const body = JSON.stringify({
       provider: 'google',
@@ -647,10 +647,15 @@ integration(
         (await h.send('/auth/browser/start', { token: null, body })).status,
         201,
       );
-    await h.restart();
+    await h.restart({ TEST_NOW: '2026-10-09T12:00:59.999Z' });
     const blocked = await h.send('/auth/browser/start', { token: null, body });
     assert.equal(blocked.status, 429);
     assert.equal(blocked.headers.get('Retry-After'), '60');
+    await h.restart({ TEST_NOW: '2026-10-09T12:01:00.000Z' });
+    assert.equal(
+      (await h.send('/auth/browser/start', { token: null, body })).status,
+      201,
+    );
   },
 );
 
