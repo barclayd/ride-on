@@ -6,7 +6,6 @@ import { approx, NAMED_WIND_KPH, SKY_NAMES } from '@ride-on/core/conditions';
 import {
   clock,
   dayMonth,
-  dayOfMonth,
   degrees,
   localDate,
   shortDate,
@@ -51,6 +50,7 @@ import {
   temps,
   verdictLine,
 } from './view.ts';
+import { type When, type WhenInput, whenOf } from './when.ts';
 
 export type NoteIcon =
   | 'limit'
@@ -92,13 +92,11 @@ export type Scored = {
   sub: string;
   notes: { icon: NoteIcon; text: string }[];
   departures: {
-    day: string;
     time: string;
     score: number;
     gold: boolean;
     selected: boolean;
   }[];
-  departuresNote: string;
   start: string;
   finish: string;
   hours: Hour[];
@@ -129,8 +127,16 @@ export type Detail = {
   metres: number;
   listed: boolean;
   /** Why there's no score, when there isn't one. */
-  state: { icon: StateIcon; title: string; text: string } | null;
+  state: {
+    icon: StateIcon;
+    title: string;
+    text: string;
+    /** Looking for a start all day long might find one. */
+    tryDaylight?: boolean;
+  } | null;
   scored: Scored | null;
+  /** Its days and window. Null when there's nothing to choose between. */
+  when: When | null;
   cycleTravel: string | null;
   /** It has a stored line, so there's a GPX file to download. */
   gpx: boolean;
@@ -138,7 +144,11 @@ export type Detail = {
 export type DetailInput = {
   route: LibraryRoute;
   listed: boolean;
+  /** The answer for the ride's own day and window. */
   recs: Recommendations | null;
+  /** The list's pick, when the ride is on the list's day and window. Alone, any ride is the best. */
+  pick: Recommendations['recommendation'];
+  when: WhenInput | null;
   recsFailed: boolean;
   paused: boolean;
   /** 0 is the best start, 1–3 its alternatives. */
@@ -354,13 +364,6 @@ const since = (
   }`;
 };
 
-const NEXT = [
-  '',
-  ', then the next one',
-  ', then the next two',
-  ', then the next three',
-];
-
 const scoredOf = (
   { route, recs, departure, lastRidden, origin, units }: DetailInput,
   ranking: Ranking,
@@ -377,7 +380,6 @@ const scoredOf = (
     roads?.water && rc?.scoringApplied && !rain?.wet ? roads.headline : null;
   const today = localDate(recs.generatedAt, timeZone);
   const ridden = lastRidden && `last ridden ${dayMonth(lastRidden, today)}`;
-  const window = ranking.effectiveWindow;
   const start = clock(chosen.departureAt, timeZone);
   const finish = clock(chosen.finishAt, timeZone);
   const score = Math.round(chosen.score);
@@ -418,17 +420,11 @@ const scoredOf = (
     ),
     notes: notesOf(chosen, water, units),
     departures: starts.map((b, i) => ({
-      day: `${weekday(b.date)} ${dayOfMonth(b.date)}`,
       time: clock(b.departureAt, timeZone),
       score: Math.round(b.score),
       gold: isGold(b.score),
       selected: i === departure,
     })),
-    departuresNote: `The best start${
-      window
-        ? ` in your ${clock(window.start, timeZone)}–${clock(window.end, timeZone)} window`
-        : ''
-    }${NEXT[starts.length - 1] ?? ''}.`,
     start,
     finish,
     hours: hoursOf(chosen, timeZone, units),
@@ -456,7 +452,7 @@ const scoredOf = (
 };
 
 const stateOf = (
-  { listed, recs, recsFailed, paused }: DetailInput,
+  { listed, recs, recsFailed, paused, when }: DetailInput,
   ranking: Ranking | undefined,
 ): NonNullable<Detail['state']> => {
   if (paused)
@@ -494,6 +490,7 @@ const stateOf = (
       icon: 'window',
       title: "Doesn't fit your window",
       text: ranking.verdict.reason,
+      tryDaylight: !!when && (when.window ?? when.usual) !== 'daylight',
     };
   return {
     icon: 'gap',
@@ -503,28 +500,25 @@ const stateOf = (
 };
 
 export const detail = (input: DetailInput): Detail => {
-  const { route, listed, recs, departure, units } = input;
+  const { route, listed, recs, departure, units, paused, when } = input;
   const ranking = listed ? rankingOf(recs, route.id) : undefined;
   const chosen = listed ? rideOf(recs, route.id, departure) : undefined;
   const scored = ranking && chosen ? scoredOf(input, ranking, chosen) : null;
   const unpaved = route.surfaceSummary?.unpavedFraction;
-  const pick =
-    recs?.recommendation?.routeId === route.id && scored && ranking?.best
-      ? {
-          best:
-            recs.recommendation.kind === 'best_pick' &&
-            ranking.verdict.status !== 'below_minimums',
-          date: ranking.best.date,
-        }
-      : null;
+  const best =
+    input.pick?.kind === 'best_pick' &&
+    ranking?.verdict.status !== 'below_minimums';
   return {
     id: route.id,
     name: route.name,
-    pick: pick && {
-      best: pick.best,
-      text: `${pick.best ? 'Best pick' : 'Best available'} · ${shortDate(pick.date)}`,
-    },
-    dep: recs && scored && chosen ? span(chosen, recs) : '',
+    pick:
+      input.pick?.routeId === route.id && scored
+        ? { best, text: best ? 'Best pick' : 'Best available' }
+        : null,
+    dep:
+      recs && scored && chosen
+        ? `${shortDate(chosen.date)}, ${span(chosen, recs)}`
+        : '',
     facts: `↔ ${distance(route.distanceM, units)}${climb(route.ascentM, units)}${
       unpaved == null ? '' : ` · ${percent(unpaved)}% unpaved`
     }`,
@@ -532,6 +526,14 @@ export const detail = (input: DetailInput): Detail => {
     listed,
     state: scored ? null : stateOf(input, ranking),
     scored,
+    when:
+      when &&
+      recs &&
+      ranking &&
+      !paused &&
+      ranking.verdict.code !== 'missing_elevation'
+        ? whenOf(when, ranking.effectiveWindow, recs.timeZone)
+        : null,
     cycleTravel:
       route.source?.providerId === 'cycle-travel'
         ? `https://cycle.travel/map/journey/${route.source.externalId}`

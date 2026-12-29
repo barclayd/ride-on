@@ -4,6 +4,7 @@ import { type DetailInput, detail } from './detail.ts';
 import type { LibraryRoute } from './library.ts';
 import { KM } from './units.ts';
 import type { Best, Ranking, Recommendations } from './view.ts';
+import type { WhenInput } from './when.ts';
 
 const route: LibraryRoute = {
   id: 'kl',
@@ -59,11 +60,20 @@ const recs = (ranking?: Ranking): Recommendations => ({
   unranked: ranking && !ranking.best ? [ranking] : [],
   weather: null,
 });
+const WHEN: WhenInput = {
+  week: [],
+  day: '2026-10-31',
+  window: null,
+  usual: { start: '09:00', end: '17:00' },
+  today: '2026-10-30',
+};
 const show = (ranking?: Ranking, extra: Partial<DetailInput> = {}) =>
   detail({
     route,
     listed: true,
     recs: recs(ranking),
+    pick: { routeId: 'kl', kind: 'best_pick' },
+    when: WHEN,
     paused: false,
     recsFailed: false,
     departure: 0,
@@ -87,17 +97,14 @@ test('the best start opens, and choosing another changes the figures but not the
     },
   });
   const first = show(ranking);
-  expect(first.pick).toEqual({ best: true, text: 'Best pick · Sat 31 Oct' });
-  expect(first.dep).toBe('14:00 → ~16:00');
+  expect(first.pick).toEqual({ best: true, text: 'Best pick' });
+  expect(first.dep).toBe('Sat 31 Oct, 14:00 → ~16:00');
   expect(first.facts).toBe('↔ 23.0 km · 120 m climb · 12% unpaved');
   expect(first.scored).toMatchObject({ score: 92, gold: true });
-  expect(first.scored?.departuresNote).toBe(
-    'The best start in your 09:00–17:00 window, then the next two.',
-  );
 
   const third = show(ranking, { departure: 2 });
   expect(third.pick).toEqual(first.pick);
-  expect(third.dep).toBe('13:30 → ~16:00');
+  expect(third.dep).toBe('Sat 31 Oct, 13:30 → ~16:00');
   expect(third.scored).toMatchObject({ score: 71, gold: false });
   expect(third.scored?.departures.map((d) => [d.time, d.selected])).toEqual([
     ['14:00', false],
@@ -276,6 +283,49 @@ test('only a route with a stored line has a GPX file', () => {
   expect(show(undefined).gpx).toBe(true);
   const bare = { ...route, geometryStatus: 'unavailable' as const };
   expect(show(undefined, { route: bare }).gpx).toBe(false);
+});
+
+test('only the list’s pick is the best pick, and only when nothing falls below a limit', () => {
+  const ranking = ranked(ride('14:00', 92));
+  expect(show(ranking, { pick: null }).pick).toBeNull();
+  expect(
+    show(ranking, { pick: { routeId: 'other', kind: 'best_pick' } }).pick,
+  ).toBeNull();
+  expect(
+    show(ranking, { pick: { routeId: 'kl', kind: 'best_available' } }).pick,
+  ).toEqual({ best: false, text: 'Best available' });
+});
+
+test('When to Ride goes with an answer: not while waiting, paused, unlisted or without elevation', () => {
+  const answer = ranked(ride('14:00', 92));
+  expect(show(answer).when?.text).toBe('Usual, 09:00–17:00');
+  expect(show(undefined).when).toBeNull();
+  expect(show(answer, { listed: false }).when).toBeNull();
+  expect(show(answer, { paused: true }).when).toBeNull();
+  expect(
+    show(
+      ranked(null, {
+        verdict: {
+          status: 'incomplete',
+          code: 'missing_elevation',
+          reason: '',
+        },
+      }),
+    ).when,
+  ).toBeNull();
+});
+
+test('a ride that doesn’t fit keeps its card, and any daylight is worth a try unless it’s on', () => {
+  const tight = ranked(null, {
+    verdict: { status: 'doesnt_fit', reason: 'Too long.' },
+  });
+  const daylight = (extra: Partial<WhenInput>) =>
+    show(tight, { when: { ...WHEN, ...extra } }).state?.tryDaylight;
+  expect(show(tight).when).not.toBeNull();
+  expect(daylight({})).toBe(true);
+  expect(daylight({ window: { start: '10:00', end: '11:00' } })).toBe(true);
+  expect(daylight({ window: 'daylight' })).toBe(false);
+  expect(daylight({ usual: 'daylight' })).toBe(false);
 });
 
 test('a paused route says so, on the shortlist or not', () => {
