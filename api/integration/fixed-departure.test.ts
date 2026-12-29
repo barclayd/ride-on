@@ -451,3 +451,80 @@ run(
     assert.equal(after.trackingVersion, plan.trackingVersion + 1);
   },
 );
+
+run(
+  'displayOnly scores another day without pinning a tracked ride or storing references and snapshots',
+  async (h) => {
+    const { route, pick, plan } = await seed(h);
+    await clearCache(h);
+    h.use(
+      metOffice(({ request }) =>
+        HttpResponse.json(hourlyForecast(request, { lastHour: 71 })),
+      ),
+    );
+    const db = await h.runtime.getD1Database('ROUTES_DB');
+    const counts = async () => {
+      const row = await db
+        .prepare(`SELECT
+      (SELECT count(*) FROM tracking_contexts) AS contexts,
+      (SELECT count(*) FROM tracking_recommendations) AS refs,
+      (SELECT count(*) FROM recommendation_snapshots) AS snapshots`)
+        .first<{ contexts: number; refs: number; snapshots: number }>();
+      assert.ok(row);
+      return row;
+    };
+    type Pick = {
+      date: string;
+      departureAt: string;
+      recommendationRef: string | null;
+      trackingAvailability: string;
+    };
+    const request = async (displayOnly?: boolean) => {
+      const response = await h.send('/recommendations', {
+        body: JSON.stringify({
+          routeIds: [route.id],
+          days: { kind: 'dates', dates: ['2026-10-11'] },
+          previewDays: 7,
+          displayOnly,
+        }),
+      });
+      assert.equal(response.status, 200);
+      return json<{
+        recommendationId: string | null;
+        rankings: {
+          best: Pick;
+          alternatives: Pick[];
+          trackedDeparture?: { trackedRideId: string };
+        }[];
+        days: { best: Pick | null }[];
+      }>(response);
+    };
+    const before = await counts();
+    const view = await request(true);
+    const entry = first(view.rankings);
+    assert.equal(entry.best.date, '2026-10-11');
+    assert.ok(!Object.hasOwn(entry, 'trackedDeparture'));
+    assert.ok(!Object.hasOwn(entry, 'betterDeparture'));
+    assert.equal(view.recommendationId, null);
+    assert.ok(entry.alternatives.length);
+    assert.equal(view.days.length, 7);
+    const previews = view.days.flatMap((day) => (day.best ? [day.best] : []));
+    assert.ok(previews.length);
+    for (const candidate of [entry.best, ...entry.alternatives, ...previews]) {
+      assert.equal(candidate.recommendationRef, null);
+      assert.equal(candidate.trackingAvailability, 'unavailable');
+    }
+    assert.deepEqual(await counts(), before);
+    const normal = await request();
+    const fixed = first(normal.rankings);
+    assert.equal(fixed.trackedDeparture?.trackedRideId, plan.ride.id);
+    assert.equal(fixed.best.departureAt, pick.departureAt);
+    assert.ok(fixed.best.recommendationRef);
+    assert.equal(fixed.best.trackingAvailability, 'available');
+    assert.ok(normal.recommendationId);
+    const after = await counts();
+    assert.ok(after.contexts > before.contexts);
+    assert.ok(after.refs > before.refs);
+    assert.equal(after.snapshots, before.snapshots + 1);
+  },
+);

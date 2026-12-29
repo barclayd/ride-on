@@ -42,6 +42,9 @@ liveTest(
 liveTest('deployed private route list requires authentication', async () => {
   expect((await fetch(`${url}/routes`)).status).toBe(401);
 });
+liveTest('deployed route plans require authentication', async () => {
+  expect((await fetch(`${url}/route-plans`)).status).toBe(401);
+});
 liveTest('deployed tracked ride list requires authentication', async () => {
   expect((await fetch(`${url}/tracked-rides`)).status).toBe(401);
 });
