@@ -42,9 +42,11 @@ import {
   nothingFits,
   type PlanningWindow,
   type Recommendations,
+  rankingOf,
   rideOf,
   shownDay,
 } from './view.ts';
+import { orUsual, type RideWindow, sameWindow } from './when.ts';
 
 type Swap = { add: string; out: string };
 type EventName =
@@ -58,6 +60,20 @@ type EventName =
   | 'tick';
 const json = { 'Content-Type': 'application/json' };
 const loadUser = () => get<{ user: User }>('/api/users/me');
+/** One of the seven days there are forecasts for. An old link, or a tab left open past midnight, isn't. */
+const inWeek = (day: string) => {
+  const today = browserToday();
+  return day >= today && day <= addDays(today, 6);
+};
+/** What the open ride needs an answer for. */
+type RideAsk = {
+  id: string;
+  day: string;
+  window: RideWindow;
+  /** Its own week is the same whichever of its days is on show. */
+  week: string;
+  key: string;
+};
 
 /**
  * The signed-in screen's state: the library, the shortlist and its scores. The panel, its overlays and
@@ -83,7 +99,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   /** Each shortlisted route's colour slot (client/slots.ts). */
   slots = new Map<string, number>();
   recs: Recommendations | null = null;
-  /** The day on show: the rider's choice (`?day=`), or the best day once the forecast is in. */
+  /** The list's day: the rider's choice (`?day=`), or the best day once the forecast is in. */
   day: string | null = null;
   /** The day strip: today and the six days after it. */
   days: DaySummary[] = [];
@@ -103,6 +119,10 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   selected: string | null = null;
   /** The preferences page that's open, `/preferences…`, or Edit Library, `/library`. */
   page: Page | null = null;
+  /** The answer for the open ride's own day and window (SPEC §7.9), which can differ from the list's. */
+  rideRecs: Recommendations | null = null;
+  /** The open ride's own best score each day; empty until it's in. */
+  week: DaySummary[] = [];
   /** The start its detail shows: 0 is the best, 1–3 the next ones. */
   departure = 0;
   /** The selected route's line shows its wind. */
@@ -128,6 +148,18 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   #edited = false;
   /** Riding times picked for this visit, instead of the ones in the rider's preferences. */
   #window: PlanningWindow | null = null;
+  /** The rider chose the list's day, so it's in the list's URL. */
+  #chosen = false;
+  /** The day and window chosen for the open ride. Without one, it follows the list. */
+  #own: { day: string | null; window?: RideWindow } = { day: null };
+  /** What the open ride's answer is for. No key means it's from before a change. */
+  #shown: { day: string; window: RideWindow; key: string | null } | null = null;
+  /** Rides' own answers from this visit, and their weeks. */
+  #answers = new Map<string, Recommendations>();
+  #weeks = new Map<string, DaySummary[]>();
+  #asks = new Set<string>();
+  #rideMissed = false;
+  #rideTimer: ReturnType<typeof setTimeout> | undefined;
   /** The day that couldn't be scored, for trying it again. */
   #missed: string | null = null;
   /** What the scores on show were for (`scoringKey`). */
@@ -173,8 +205,38 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   /** The selected route's ride at the start on show. */
   get ride() {
     return this.selected
-      ? rideOf(this.recs, this.selected, this.departure)
+      ? rideOf(this.rideRecs, this.selected, this.departure)
       : undefined;
+  }
+
+  get rideDay() {
+    const { day } = this.#own;
+    return day && inWeek(day) ? day : this.day;
+  }
+
+  get rideWindow(): RideWindow {
+    const { window } = this.#own;
+    return window === undefined ? this.#window : window;
+  }
+
+  get rideAsking() {
+    const key = this.#rideAsk()?.key;
+    return (key !== undefined && this.#asks.has(key)) || this.asking;
+  }
+
+  /** The ride on show is for another day or window, and the one that was asked for is on its way. */
+  get rideStale() {
+    return !!this.rideRecs && this.#shown?.key !== this.#rideAsk()?.key;
+  }
+
+  get rideFailed() {
+    return !this.rideAsking && (this.#rideMissed || this.recsFailed);
+  }
+
+  /** The list's pick, while the open ride is on the list's day and window. */
+  get ridePick() {
+    const ask = this.#rideAsk();
+    return (ask && this.#fromList(ask)?.recommendation) ?? null;
   }
 
   /**
@@ -183,7 +245,11 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
    */
   load() {
     if (!this.#loading) {
-      this.day = dayParam(location.search);
+      // On a ride's page it's the ride's day, and the list keeps to the best one.
+      if (!location.pathname.startsWith('/routes/')) {
+        this.day = dayParam(location.search);
+        this.#chosen = !!this.day;
+      }
       addEventListener('popstate', () => this.#restore());
       // Leaving the page doesn't lose the last change, and a pause can end while it's in the background.
       addEventListener('pagehide', () => this.#sendEdits());
@@ -287,8 +353,15 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   #openLinked() {
     const { id, page } = this.#linked();
     if (this.#fresh && !id && !page && location.pathname !== '/')
-      history.replaceState(null, '', `/${location.search}${location.hash}`);
-    this.#open(id, page);
+      history.replaceState(null, '', this.#url('/'));
+    const day = id ? dayParam(location.search) : null;
+    const past = day !== null && !inWeek(day);
+    if (past) {
+      const url = new URL(location.href);
+      url.searchParams.delete('day');
+      history.replaceState(history.state, '', url);
+    }
+    this.#open(id, page, past ? null : day);
   }
 
   /** What new scores would be for. */
@@ -309,7 +382,11 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     const same = !!this.recs && this.#scoredFor === this.#key();
     if (!this.recs || !same || isDue(this.recs, new Date()))
       this.#recommend(same);
-    else this.#emit('change');
+    else {
+      this.#showRide();
+      this.#askRide();
+      this.#emit('change');
+    }
   }
 
   /** Back to this tab: a pause may have ended, routes may have been saved, or the forecast moved on. */
@@ -327,7 +404,8 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
 
   /** Try Again: the library if that's what failed, or else the day that did. */
   retry() {
-    if (this.asking) return;
+    this.#askRide();
+    if (this.asking || (this.selected && !this.recsFailed)) return;
     if (!this.#fresh) {
       this.failed = false;
       this.asking = !!this.library;
@@ -368,23 +446,46 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     if (!this.library) return;
     this.#openLinked();
     if (location.hash.length < 2) this.#emit('fit');
-    const day = dayParam(location.search) ?? bestDay(this.days) ?? null;
+    // A ride's entry has the ride's day, so the list stays on its own.
+    if (this.selected) return;
+    const chosen = dayParam(location.search);
+    this.#chosen = !!chosen;
+    const day = chosen ?? bestDay(this.days) ?? null;
     if (day === this.day) return;
     this.day = day;
     this.#recommend();
   }
 
-  /** A new entry in the browser's history, on the same day and with the same camera. */
+  /** This page's address at another path, with the list's own day. */
+  #url(path: string) {
+    const url = new URL(location.href);
+    url.pathname = path;
+    if (this.#chosen && this.day) url.searchParams.set('day', this.day);
+    else url.searchParams.delete('day');
+    return url;
+  }
+
+  /** A new entry in the browser's history, on the list's day and with the same camera. */
   #go(path: string) {
     // Remix's runtime marks the page it loaded, and would load it again on the way back. Replacing the
     // entry with itself drops the mark.
     history.replaceState(history.state, '', location.href);
-    history.pushState(null, '', `${path}${location.search}${location.hash}`);
+    history.pushState(null, '', this.#url(path));
   }
 
-  #open(id: string | null, page: Page | null = null) {
+  #open(
+    id: string | null,
+    page: Page | null = null,
+    day: string | null = null,
+  ) {
     this.selected = id;
     this.page = page;
+    this.#own = { day };
+    this.#rideMissed = false;
+    this.rideRecs = null;
+    this.week = [];
+    this.#shown = null;
+    this.#showRide();
     this.departure = 0;
     this.wind = false;
     this.scrub = null;
@@ -401,6 +502,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         },
         (error) => console.warn('Ride On: no forecast providers', error),
       );
+    this.#askRide();
     const route = this.library?.routes.find((r) => r.id === id);
     if (!route || !this.library) return;
     const { heights } = this.library;
@@ -675,13 +777,22 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     return (await response.json()) as T;
   }
 
-  /** The shortlist's rides from `start` to `end`, and the strip's seven days. */
-  #ask(routeIds: string[], start: string, end: string) {
+  /**
+   * The rides from `start` to `end`, and the seven days for their strip. `displayOnly`: a ride tracked on
+   * the phone would keep its own time whatever day is asked for, and lose what the phone compares it with.
+   */
+  #ask(
+    routeIds: string[],
+    start: string,
+    end: string,
+    window: RideWindow = this.#window,
+  ) {
     return this.#post<Recommendations>('/api/recommendations', {
       routeIds,
       days: { kind: 'range', start, end },
       previewDays: 7,
-      ...(this.#window && { riding: { window: this.#window } }),
+      ...(window && { riding: { window } }),
+      displayOnly: true,
     });
   }
 
@@ -718,24 +829,28 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       this.next = null;
       this.days = [];
       this.checking.clear();
+      this.#showRide();
       this.#emit('change');
       return;
     }
     this.asking = true;
+    this.#showRide();
+    this.#askRide();
     this.#emit('change');
     try {
       const today = browserToday();
       const last = addDays(today, 6);
       // An old link, or a tab left open past midnight, asks for the week again.
-      const day =
-        this.day && this.day >= today && this.day <= last ? this.day : null;
+      const day = this.day && inWeek(this.day) ? this.day : null;
       let recs = await this.#ask(routeIds, day ?? today, day ?? last);
       if (asked !== this.#asked) return;
-      const move = quiet && !this.selected && !dayParam(location.search);
+      const move = quiet && !this.selected && !this.#chosen;
       const show = dayToShow(recs.days, move ? null : day);
       if (show && show !== day) {
         this.days = recs.days;
         this.#show(show, false);
+        this.#showRide();
+        this.#askRide();
         this.#emit('change');
         recs = await this.#ask(routeIds, show, show);
         if (asked !== this.#asked) return;
@@ -745,6 +860,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         : null;
       if (asked !== this.#asked) return;
       this.#take(recs, key, next);
+      this.#askRide();
       this.#changes.scored = saved;
       this.#keep();
       const shown = shownDay(recs);
@@ -765,6 +881,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       this.#changes.scored = saved;
       if (last && last !== this.day)
         this.#show(last, last !== bestDay(this.days));
+      this.#showRide();
       // The list says so itself, with a way to try again.
       if (this.selected || this.page)
         this.#showToast("Couldn't check the forecast");
@@ -806,8 +923,6 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     key: string | null,
     next: NextWindows | null = null,
   ) {
-    // An open route keeps the start on show while its ride is still the same one.
-    const start = this.ride?.departureAt;
     this.recs = recs;
     this.days = recs.days;
     this.next = next;
@@ -816,17 +931,151 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.#missed = null;
     this.#scoredFor = key;
     this.checking.clear();
+    this.#showRide();
+  }
+
+  /**
+   * A chosen day goes in the URL (SPEC §4). The best day doesn't: `/` always means the best day. An open
+   * ride's URL has the ride's own day.
+   */
+  #show(day: string, chosen: boolean) {
+    this.day = day;
+    this.#chosen = chosen;
+    if (this.selected) return;
+    const url = this.#url(location.pathname);
+    if (url.href !== location.href)
+      history.replaceState(history.state, '', url);
+  }
+
+  /** What the open ride needs: nothing off the shortlist, while paused, or before there's a day. */
+  #rideAsk(): RideAsk | null {
+    const { selected: id, user, rideDay: day } = this;
+    const route = this.library?.routes.find((r) => r.id === id);
+    if (!route || !user || !day || this.paused) return null;
+    if (!this.shortlist.includes(route.id)) return null;
+    const window = orUsual(this.rideWindow, user.settings.planning.window);
+    const scoring = scoringKey(user, [keyOf(route)]);
+    return {
+      id: route.id,
+      day,
+      window,
+      week: JSON.stringify([scoring, window]),
+      key: JSON.stringify([scoring, window, day]),
+    };
+  }
+
+  /** The list's answer, if it has this ride on this day, in this window. */
+  #fromList({ id, day, window }: RideAsk) {
+    const { recs, user } = this;
+    if (!recs || !user || shownDay(recs) !== day || !rankingOf(recs, id))
+      return null;
+    const usual = user.settings.planning.window;
+    return sameWindow(orUsual(recs.riding?.window ?? null, usual), window)
+      ? recs
+      : null;
+  }
+
+  /**
+   * Shows the open ride's day and window from the answers there are: its own, or the list's, which has
+   * everything but the ride's week. Without either, the last one stays until the new one is in.
+   */
+  #showRide() {
+    const ask = this.#rideAsk();
+    if (!ask) {
+      this.rideRecs = null;
+      this.week = [];
+      this.#shown = null;
+      return;
+    }
+    const own = this.#answers.get(ask.key);
+    const list = this.#fromList(ask);
+    const listed = list && !(own && own.generatedAt >= list.generatedAt);
+    const recs = listed ? list : own;
+    const week = this.#weeks.get(ask.week);
+    if (week || recs) this.week = week ?? [];
+    if (!recs) return;
+    // The start on show stays while its ride is still the same one.
+    const start = this.ride?.departureAt;
+    this.rideRecs = recs;
+    this.#rideMissed = false;
+    this.#shown = {
+      day: ask.day,
+      window: this.rideWindow,
+      key: listed && this.#scoredFor !== this.#key() ? null : ask.key,
+    };
     if (this.ride?.departureAt !== start) this.departure = 0;
   }
 
-  /** A chosen day goes in the URL (SPEC §4). The best day doesn't: `/` always means the best day. */
-  #show(day: string, chosen: boolean) {
-    this.day = day;
+  /** Asks for the open ride's day, window and week, unless this visit already has them. */
+  async #askRide() {
+    clearTimeout(this.#rideTimer);
+    const ask = this.#rideAsk();
+    const unsaved = this.#changes.made !== this.#changes.saved;
+    if (!ask || !this.#fresh || unsaved || !inWeek(ask.day)) return;
+    const held = this.#answers.get(ask.key);
+    if (this.#asks.has(ask.key) || (held && !isDue(held, new Date()))) return;
+    this.#asks.add(ask.key);
+    this.#rideMissed = false;
+    this.#emit('change');
+    const current = () => this.#rideAsk()?.key === ask.key;
+    try {
+      const { id, day, window } = ask;
+      const recs = await this.#ask([id], day, day, window);
+      this.#answers.set(ask.key, recs);
+      this.#weeks.set(ask.week, recs.days);
+      if (current()) this.#showRide();
+    } catch (error) {
+      console.warn('Ride On: no answer for this ride', error);
+      if (
+        (error as Error).cause === 'ROUTE_NOT_FOUND' &&
+        (await this.#catchUp())
+      )
+        this.#refresh();
+      if (current()) this.#missRide();
+    }
+    this.#asks.delete(ask.key);
+    this.#emit('change');
+  }
+
+  /** The ride goes back to the day and window it still has an answer for, or offers another try. */
+  #missRide() {
+    if (!this.#shown) {
+      this.#rideMissed = true;
+      return;
+    }
+    const { day, window } = this.#shown;
+    if (day !== this.rideDay) this.#setRideDay(day);
+    this.#own.window = window;
+    this.#shown.key = this.#rideAsk()?.key ?? null;
+    this.#showToast("Couldn't check the forecast");
+  }
+
+  #setRideDay(day: string) {
+    this.#own.day = day;
     const url = new URL(location.href);
-    if (chosen) url.searchParams.set('day', day);
-    else url.searchParams.delete('day');
-    if (url.href !== location.href)
-      history.replaceState(history.state, '', url);
+    url.searchParams.set('day', day);
+    history.replaceState(history.state, '', url);
+  }
+
+  /** Another day for the open ride. The list stays on its own (SPEC §7.9). */
+  chooseRideDay(day: string) {
+    if (day === this.rideDay) return;
+    this.#setRideDay(day);
+    this.#showRide();
+    this.#emit('change');
+    this.#askRide();
+  }
+
+  /** Another window for the open ride. Its own times wait a moment, as they change a step at a time. */
+  chooseRideWindow(window: RideWindow) {
+    this.#own.window = window;
+    this.#showRide();
+    this.#emit('change');
+    clearTimeout(this.#rideTimer);
+    this.#rideTimer = setTimeout(
+      () => this.#askRide(),
+      window === null || window === 'daylight' ? 0 : 500,
+    );
   }
 
   /** Choosing the same day again only asks again after a failure. */
