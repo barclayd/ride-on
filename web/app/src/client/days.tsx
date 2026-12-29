@@ -1,6 +1,6 @@
 import { Umbrella } from 'lucide-static';
 import { on } from 'remix/component';
-import { icon } from './icons.tsx';
+import { colour, icon } from './icons.tsx';
 import type { DayTile } from './view.ts';
 
 /** A day and its best score, on the home page's strip and in a ride's own week. */
@@ -14,6 +14,13 @@ export const dayButton = (tile: DayTile, choose: (date: string) => void) => (
     disabled={tile.kind === 'off'}
     mix={on('click', () => choose(tile.date))}
   >
+    {tile.dots && (
+      <span class="pdots" aria-hidden="true">
+        {tile.dots.map((id) => (
+          <i key={id} style={{ background: colour(id) }} />
+        ))}
+      </span>
+    )}
     <span class="day-n">{tile.name}</span>
     <span class="track">
       <span class="dbar" style={{ height: `${tile.height}px` }} />

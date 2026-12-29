@@ -316,7 +316,7 @@ fieldset { border: 0; }
   .switch i { transition: none; }
 }
 @media (forced-colors: active) {
-  :is(.share-bar, .ftrack, .rh-b, .road-bar, .legend) :is(span, i) { forced-color-adjust: none; }
+  :is(.share-bar, .ftrack, .rh-b, .road-bar, .legend, .pdots) :is(span, i) { forced-color-adjust: none; }
   .switch.on { forced-color-adjust: none; background: Highlight; }
 }
 
@@ -614,3 +614,8 @@ a.btn { text-decoration: none; }
 .wown { display: flex; align-items: center; gap: 12px; font-size: var(--text-subheadline); }
 .wown > span:first-child { flex: 1; }
 .wown b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.planned { display: flex; align-items: center; gap: 10px; font-size: var(--text-body); font-weight: 600; }
+.planned > i { font-size: 20px; color: var(--accent); }
+.day { position: relative; }
+.pdots { position: absolute; top: 3px; left: 0; right: 0; display: flex; justify-content: center; gap: 3px; }
+.pdots i { width: 5px; height: 5px; border-radius: 50%; }

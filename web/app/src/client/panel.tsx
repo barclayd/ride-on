@@ -4,12 +4,10 @@ import {
   Check,
   CirclePause,
   Clock,
-  Flag,
   LoaderCircle,
   Plus,
   Route,
   Settings,
-  Sparkles,
   TriangleAlert,
 } from 'lucide-static';
 import {
@@ -35,7 +33,7 @@ import {
   WindView,
 } from './prefs.tsx';
 import { rerank } from './rerank.ts';
-import { hover, hovered, search } from './rows.tsx';
+import { hover, hovered, pill, search } from './rows.tsx';
 import {
   bannerCard,
   cardShape,
@@ -45,7 +43,7 @@ import {
   placeholders,
   staleLine,
 } from './states.tsx';
-import { browserToday, panel, pausedRoutes, strip } from './view.ts';
+import { browserToday, panel, pausedRoutes, type Row, strip } from './view.ts';
 
 /** What opened the preferences or Edit Library, for coming back to it. */
 const PREFERENCES = 'preferences';
@@ -66,6 +64,43 @@ const open = (id: string, name: string) => (
   >
     {name}
   </a>
+);
+
+/** A scored ride, or one that's still being checked. */
+const rideRow = (row: Row) => (
+  <div
+    key={row.id}
+    data-ride={row.id}
+    class={`row${hovered(row.id)}`}
+    mix={hover(row.id)}
+  >
+    <div class="score">
+      {row.waiting ? (
+        <span class="sk s" aria-hidden="true" />
+      ) : (
+        <b class={row.gold ? 'gold' : undefined}>{row.score}</b>
+      )}
+      <span class="bar rline" style={{ background: colour(row.id) }} />
+    </div>
+    <div class="f1 minw0">
+      <div class="nl">
+        <span class="name">{open(row.id, row.name)}</span>
+        <span class="delta">{row.delta}</span>
+      </div>
+      {row.waiting ? (
+        <span class="sk l" style={{ width: '118px' }} aria-hidden="true" />
+      ) : (
+        <div class="sub">{row.l1}</div>
+      )}
+      <div class="sub">{row.l2}</div>
+      {row.below && (
+        <div class="sub warn">
+          {icon(TriangleAlert)}
+          {row.below}
+        </div>
+      )}
+    </div>
+  </div>
 );
 
 /** The library's own header, which Edit Library opens from. */
@@ -169,6 +204,7 @@ export const Panel = clientEntry(
           asking: board.asking,
           saved: board.saved,
           next: board.next,
+          planned: board.planned,
           now: new Date(),
           query,
           units: board.units,
@@ -308,14 +344,7 @@ export const Panel = clientEntry(
                     class={`card${hovered(list.best.id)}`}
                     mix={hover(list.best.id)}
                   >
-                    <span
-                      class={
-                        list.best.pick === 'Best pick' ? 'pill' : 'pill plain'
-                      }
-                    >
-                      {icon(list.best.pick === 'Best pick' ? Sparkles : Flag)}
-                      {list.best.pick} · {list.best.day}
-                    </span>
+                    {pill(list.best.pick, list.best.day)}
                     <div class="hero">
                       <div class="f1 minw0">
                         <h2>{open(list.best.id, list.best.name)}</h2>
@@ -347,58 +376,21 @@ export const Panel = clientEntry(
                     </div>
                   </div>
                 )}
+                {list.planned.length > 0 && (
+                  <div>
+                    <div class="section-h">
+                      <h3>Planned</h3>
+                    </div>
+                    <div class="list">{list.planned.map(rideRow)}</div>
+                  </div>
+                )}
                 <div>
                   <div class="section-h">
                     <h3>Shortlist</h3>
                     <span>{list.count}</span>
                   </div>
                   {list.rows.length ? (
-                    <div class="list">
-                      {list.rows.map((row) => (
-                        <div
-                          key={row.id}
-                          data-ride={row.id}
-                          class={`row${hovered(row.id)}`}
-                          mix={hover(row.id)}
-                        >
-                          <div class="score">
-                            {row.waiting ? (
-                              <span class="sk s" aria-hidden="true" />
-                            ) : (
-                              <b class={row.gold ? 'gold' : undefined}>
-                                {row.score}
-                              </b>
-                            )}
-                            <span
-                              class="bar rline"
-                              style={{ background: colour(row.id) }}
-                            />
-                          </div>
-                          <div class="f1 minw0">
-                            <div class="nl">
-                              <span class="name">{open(row.id, row.name)}</span>
-                              <span class="delta">{row.delta}</span>
-                            </div>
-                            {row.waiting ? (
-                              <span
-                                class="sk l"
-                                style={{ width: '118px' }}
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <div class="sub">{row.l1}</div>
-                            )}
-                            <div class="sub">{row.l2}</div>
-                            {row.below && (
-                              <div class="sub warn">
-                                {icon(TriangleAlert)}
-                                {row.below}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <div class="list">{list.rows.map(rideRow)}</div>
                   ) : (
                     !board.shortlist.length && (
                       <p class="hint">
@@ -517,7 +509,15 @@ export const DayStrip = clientEntry(
       const today = board.recs
         ? localDate(new Date(), board.recs.timeZone)
         : browserToday();
-      const { tiles, summary } = strip(board.days, board.day, today);
+      const { tiles, summary } = strip(
+        board.days,
+        board.day,
+        today,
+        board.planned.map((plan) => ({
+          ...plan,
+          name: board.name(plan.routeId),
+        })),
+      );
       return (
         <>
           <p class="sr">{summary}</p>
