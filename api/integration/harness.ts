@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import type { RouteConfig } from '@hono/zod-openapi';
-import { build } from 'esbuild';
+import { build, type Plugin } from 'esbuild';
 import {
   convertV4MiniflareOptions,
   Miniflare,
@@ -19,8 +19,9 @@ export const BOB_TOKEN = 'integration-bob-token-not-a-real-secret';
 export const WEATHER_KEY = 'integration-met-office-key-not-a-real-secret';
 const workerRoot = fileURLToPath(new URL('../', import.meta.url).href);
 let bundle: Promise<string> | undefined;
-const bundleWorker = () =>
-  (bundle ??= build({
+const bundleWorker = (plugins: Plugin[] = []) =>
+  build({
+    plugins,
     absWorkingDir: workerRoot,
     entryPoints: ['integration/worker-entry.ts'],
     bundle: true,
@@ -35,7 +36,9 @@ const bundleWorker = () =>
     const output = result.outputFiles[0];
     if (!output) throw new Error('Integration Worker did not bundle.');
     return output.text;
-  }));
+  });
+
+const standardBundle = () => (bundle ??= bundleWorker());
 
 const defaults = {
   AUTH_CONFIG_JSON: JSON.stringify({
@@ -59,6 +62,7 @@ const defaults = {
 
 export const createHarness = async (
   overrides: Partial<typeof defaults> = {},
+  experiment?: { plugins: Plugin[]; wasm?: Uint8Array<ArrayBuffer> },
 ) => {
   let handlers: RequestHandler[] = [];
   const unexpected: string[] = [];
@@ -97,12 +101,25 @@ export const createHarness = async (
       });
     }
   };
-  const [script, files] = await Promise.all([bundleWorker(), freshStorage()]);
+  const [script, files] = await Promise.all([
+    experiment ? bundleWorker(experiment.plugins) : standardBundle(),
+    freshStorage(),
+  ]);
   const options: V4MiniflareOptions = {
     ...storage,
     resourcePersistencePath: files.path,
-    modules: true,
-    script,
+    ...(experiment?.wasm
+      ? {
+          modules: [
+            { type: 'ESModule' as const, path: 'worker.mjs', contents: script },
+            {
+              type: 'CompiledWasm' as const,
+              path: 'batch.wasm',
+              contents: experiment.wasm,
+            },
+          ],
+        }
+      : { modules: true as const, script }),
     compatibilityFlags: ['nodejs_compat'],
     bindings,
     // MSW resolves every actual Worker subrequest. There is deliberately no
