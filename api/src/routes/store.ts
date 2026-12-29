@@ -1,4 +1,15 @@
 import { z } from 'zod';
+import {
+  createImportedRoute,
+  deleteRoute,
+  findRouteSource,
+  listRoutes,
+  loadRoute,
+  loadRouteRecords,
+  loadRoutes,
+  replaceImportedRoute,
+  saveRoute,
+} from '../worker/wasm.ts';
 import { type Route, routeSchema, routeSummary } from './model.ts';
 import { type RouteSource, routeSourceSchema } from './sources.ts';
 
@@ -24,6 +35,10 @@ import type { ListRoutesQuery } from '../schemas/library-input.ts';
 export type RouteStore = Readonly<{
   save: (ownerId: string, route: Route) => Promise<void>;
   delete: (ownerId: string, id: string, now: string) => Promise<boolean>;
+  getRecords?: (
+    ownerId: string,
+    ids: readonly string[],
+  ) => Promise<RouteRecord[]>;
   getMany: (
     ownerId: string,
     ids: readonly string[],
@@ -55,14 +70,15 @@ type Row = {
   source_provider: string | null;
   source_external_id: string | null;
 };
-const columns =
-  'route_json, version, updated_at, source_provider, source_external_id';
+
+// D1 returns JSON text. Validate the record once here, including its nested
+// route, before exposing it to either the Worker or background jobs.
 const fromRow = (row: Row): RouteRecord => {
-  const route = routeSchema.parse(JSON.parse(row.route_json));
+  const route: unknown = JSON.parse(row.route_json);
   return routeRecordSchema.parse({
     route,
     version: row.version,
-    updatedAt: row.updated_at ?? route.createdAt,
+    updatedAt: row.updated_at ?? (route as Partial<Route> | null)?.createdAt,
     source:
       row.source_provider === null
         ? null
@@ -72,157 +88,35 @@ const fromRow = (row: Row): RouteRecord => {
           },
   });
 };
-
+const optionalRow = (row: Row | null) => (row ? fromRow(row) : null);
 export const createD1RouteStore = (db: D1Database): RouteStore => ({
-  save: async (ownerId, route) => {
-    await db
-      .prepare(
-        'INSERT INTO routes (owner_id, id, name, created_at, route_json) VALUES (?, ?, ?, ?, ?)',
-      )
-      .bind(
-        ownerId,
-        route.id,
-        route.name,
-        route.createdAt,
-        JSON.stringify(route),
-      )
-      .run();
+  save: (owner, route) => saveRoute(db, owner, route),
+  delete: (owner, id, now) => deleteRoute(db, owner, id, now),
+  getRecords: async (owner, ids) => {
+    const rows: Row[] = await loadRouteRecords(db, owner, [...ids]);
+    return rows.map(fromRow);
   },
-  delete: async (ownerId, id, now) => {
-    // Retained tracking history and selections have no route foreign key.
-    // Guard both so a missing route is a no-op even for legacy records.
-    const owned =
-      'EXISTS (SELECT 1 FROM routes WHERE owner_id = ?1 AND id = ?2)';
-    const results = await db.batch([
-      db
-        .prepare(`UPDATE tracked_rides
-        SET state = 'inactive', ended_at = ?3, ended_reason = 'stopped',
-            version = version + 1, lease_token = NULL, lease_until = NULL
-        WHERE owner_id = ?1 AND route_id = ?2 AND state = 'active' AND ${owned}`)
-        .bind(ownerId, id, now),
-      db
-        .prepare(`UPDATE route_selections SET version = version + 1,
-        selection_json = json_set(selection_json, '$.version', version + 1, '$.updatedAt', ?3,
-          '$.routeIds', json((SELECT json_group_array(value) FROM
-            (SELECT value FROM json_each(selection_json, '$.routeIds') WHERE value <> ?2 ORDER BY key))))
-        WHERE owner_id = ?1 AND ${owned}
-          AND EXISTS (SELECT 1 FROM json_each(selection_json, '$.routeIds') WHERE value = ?2)`)
-        .bind(ownerId, id, now),
-      db
-        .prepare(`DELETE FROM ride_geometries WHERE owner_id = ?1
-        AND source_hash = (SELECT json_extract(route_json, '$.sourceHash') FROM routes
-          WHERE owner_id = ?1 AND id = ?2)
-        AND NOT EXISTS (SELECT 1 FROM rides r
-          WHERE r.owner_id = ?1 AND r.source_hash = ride_geometries.source_hash)
-        AND NOT EXISTS (SELECT 1 FROM routes o WHERE o.owner_id = ?1 AND o.id <> ?2
-          AND json_extract(o.route_json, '$.sourceHash') = ride_geometries.source_hash)`)
-        .bind(ownerId, id),
-      db
-        .prepare(
-          'DELETE FROM routes WHERE owner_id = ? AND id = ? RETURNING id',
-        )
-        .bind(ownerId, id),
+  getMany: async (owner, ids) => {
+    const rows: { route_json: string }[] = await loadRoutes(db, owner, [
+      ...ids,
     ]);
-    return results.at(-1)?.results.length === 1;
+    return rows.map((row) => routeSchema.parse(JSON.parse(row.route_json)));
   },
-  getMany: async (ownerId, ids) => {
-    if (!ids.length) return [];
-    const rows = await db
-      .prepare(
-        `SELECT route_json FROM routes WHERE owner_id = ? AND id IN (${ids.map(() => '?').join(',')})`,
-      )
-      .bind(ownerId, ...ids)
-      .all<{ route_json: string }>();
-    return rows.results.map((row) =>
-      routeSchema.parse(JSON.parse(row.route_json)),
+  list: async (owner, query) => {
+    const page: { rows: Row[]; nextCursor: string | null } = await listRoutes(
+      db,
+      owner,
+      query,
     );
-  },
-  list: async (ownerId, query) => {
-    const filters = ['owner_id = ?'];
-    const params: (string | number)[] = [ownerId];
-    if (query.sourceProviderId !== undefined) {
-      filters.push('source_provider = ?');
-      params.push(query.sourceProviderId);
-    }
-    if (query.sourceExternalId !== undefined) {
-      filters.push('source_external_id = ?');
-      params.push(query.sourceExternalId);
-    }
-    if (query.cursor !== undefined) {
-      // Stable ordering: source refreshes never change creation time or route ID.
-      filters.push(
-        '(created_at < (SELECT created_at FROM routes WHERE owner_id = ? AND id = ?) OR (created_at = (SELECT created_at FROM routes WHERE owner_id = ? AND id = ?) AND id > ?))',
-      );
-      params.push(ownerId, query.cursor, ownerId, query.cursor, query.cursor);
-    }
-    const rows = await db
-      .prepare(
-        `SELECT ${columns} FROM routes WHERE ${filters.join(' AND ')} ORDER BY created_at DESC, id LIMIT ?`,
-      )
-      .bind(...params, query.limit + 1)
-      .all<Row>();
-    const routes = rows.results
-      .slice(0, query.limit)
-      .map((row) => storedRouteSummary(fromRow(row)));
     return {
-      routes,
-      nextCursor:
-        rows.results.length > query.limit ? (routes.at(-1)?.id ?? null) : null,
+      routes: page.rows.map((row) => storedRouteSummary(fromRow(row))),
+      nextCursor: page.nextCursor,
     };
   },
-  get: async (ownerId, id) => {
-    const row = await db
-      .prepare(`SELECT ${columns} FROM routes WHERE owner_id = ? AND id = ?`)
-      .bind(ownerId, id)
-      .first<Row>();
-    return row ? fromRow(row) : null;
-  },
-  findSource: async (ownerId, source) => {
-    const row = await db
-      .prepare(
-        `SELECT ${columns} FROM routes WHERE owner_id = ? AND source_provider = ? AND source_external_id = ?`,
-      )
-      .bind(ownerId, source.providerId, source.externalId)
-      .first<Row>();
-    return row ? fromRow(row) : null;
-  },
-  createImported: async (ownerId, record) => {
-    if (!record.source) throw new Error('Imported routes require a source.');
-    const result = await db
-      .prepare(
-        'INSERT INTO routes (owner_id, id, name, created_at, route_json, version, updated_at, source_provider, source_external_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, source_provider, source_external_id) DO NOTHING',
-      )
-      .bind(
-        ownerId,
-        record.route.id,
-        record.route.name,
-        record.route.createdAt,
-        JSON.stringify(record.route),
-        record.version,
-        record.updatedAt,
-        record.source.providerId,
-        record.source.externalId,
-      )
-      .run();
-    // D1 includes changes made by geometry/history triggers in this count.
-    return result.meta.changes > 0;
-  },
-  replaceImported: async (ownerId, record, expectedVersion) => {
-    const result = await db
-      .prepare(
-        'UPDATE routes SET name = ?, route_json = ?, version = ?, updated_at = ? WHERE owner_id = ? AND id = ? AND version = ?',
-      )
-      .bind(
-        record.route.name,
-        JSON.stringify(record.route),
-        record.version,
-        record.updatedAt,
-        ownerId,
-        record.route.id,
-        expectedVersion,
-      )
-      .run();
-    // D1 includes changes made by geometry/history triggers in this count.
-    return result.meta.changes > 0;
-  },
+  get: async (owner, id) => optionalRow(await loadRoute(db, owner, id)),
+  findSource: async (owner, source) =>
+    optionalRow(await findRouteSource(db, owner, source)),
+  createImported: (owner, record) => createImportedRoute(db, owner, record),
+  replaceImported: (owner, record, expected) =>
+    replaceImportedRoute(db, owner, record, expected),
 });

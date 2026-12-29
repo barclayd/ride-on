@@ -1,7 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 import type { Route } from '../routes/model.ts';
-import type { Coordinate } from '../weather/contracts.ts';
-import { decodeGeometry, distanceM, type RideGeometry } from './geometry.ts';
+import { historyCoverage } from '../worker/wasm.ts';
 import type { HistoryEntry, HistorySnapshot } from './store.ts';
 
 export const MATCHER_VERSION = 'path-overlap-v1';
@@ -10,8 +9,6 @@ export type RecentRidesPreference = {
   mode: 'neutral' | 'prefer-variety';
   lookbackDays: number;
 };
-type Vector = [number, number, number];
-type Piece = { a: Vector; b: Vector; mid: Vector; length: number };
 type Group = { length: number; hashes: string[] };
 type Coverage = { groups: Group[]; length: number };
 export type HistoryEvidence = {
@@ -23,78 +20,6 @@ export type HistoryEvidence = {
   lookbackDays: number;
   mostRecentRiddenOn: string | null;
   reasonCode: string | null;
-};
-const xyz = (p: Coordinate): Vector => {
-  const lat = (p.latitude * Math.PI) / 180;
-  const lon = (p.longitude * Math.PI) / 180;
-  return [
-    6371000 * Math.cos(lat) * Math.cos(lon),
-    6371000 * Math.cos(lat) * Math.sin(lon),
-    6371000 * Math.sin(lat),
-  ];
-};
-const delta = (a: Vector, b: Vector): Vector => [
-  b[0] - a[0],
-  b[1] - a[1],
-  b[2] - a[2],
-];
-const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const interpolate = (a: Vector, b: Vector, t: number): Vector => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-  a[2] + (b[2] - a[2]) * t,
-];
-const pieces = (
-  geometry: RideGeometry,
-  budget: { pieces: number },
-): Piece[] => {
-  const points = decodeGeometry(geometry);
-  const result: Piece[] = [];
-  for (let i = 1; i < points.length; i++) {
-    const from = points[i - 1];
-    const to = points[i];
-    if (!from || !to) continue;
-    const length = distanceM(from, to);
-    if (length < 0.05) continue;
-    const count = Math.ceil(length / 20);
-    budget.pieces += count;
-    if (budget.pieces > 150_000) throw new Error('history_assessment_limit');
-    const a = xyz(from);
-    const b = xyz(to);
-    for (let n = 0; n < count; n++)
-      result.push({
-        a: interpolate(a, b, n / count),
-        b: interpolate(a, b, (n + 1) / count),
-        mid: interpolate(a, b, (n + 0.5) / count),
-        length: length / count,
-      });
-  }
-  return result;
-};
-const cell = (p: Vector) => p.map((n) => Math.floor(n / 50));
-const matches = (candidate: Piece, historical: Piece) => {
-  const direction = delta(candidate.a, candidate.b);
-  const other = delta(historical.a, historical.b);
-  // Same direction or its reverse, within 15 degrees. Perpendicular crossings
-  // are not shared roads; proximity alone is insufficient.
-  if (
-    Math.abs(dot(direction, other)) <
-    Math.cos(Math.PI / 12) *
-      Math.sqrt(dot(direction, direction) * dot(other, other))
-  )
-    return false;
-  const t = Math.max(
-    0,
-    Math.min(
-      1,
-      dot(delta(historical.a, candidate.mid), other) / dot(other, other),
-    ),
-  );
-  const offset = delta(
-    candidate.mid,
-    interpolate(historical.a, historical.b, t),
-  );
-  return dot(offset, offset) <= 8 ** 2;
 };
 const age = (entry: HistoryEntry, departure: string) => {
   const day = Temporal.Instant.from(departure)
@@ -130,11 +55,11 @@ export const prepareHistory = (
         : 'no_recent_history';
   const coverages = new Map<string, Coverage>();
   const entriesByHash = new Map<string, HistoryEntry[]>();
-  for (const entry of relevant)
-    entriesByHash.set(entry.sourceHash, [
-      ...(entriesByHash.get(entry.sourceHash) ?? []),
-      entry,
-    ]);
+  for (const entry of relevant) {
+    const existing = entriesByHash.get(entry.sourceHash);
+    if (existing) existing.push(entry);
+    else entriesByHash.set(entry.sourceHash, [entry]);
+  }
   const zones = [...new Set(relevant.map((entry) => entry.timeZone))];
   if (
     preference.mode !== 'neutral' &&
@@ -156,46 +81,15 @@ export const prepareHistory = (
       metadata.reasonCode = 'history_geometry_unavailable';
     } else {
       try {
-        const budget = { pieces: 0, comparisons: 0 };
-        const index = new Map<string, { hash: string; piece: Piece }[]>();
-        for (const hash of entriesByHash.keys()) {
-          const geometry = snapshot?.geometries.get(hash);
-          if (!geometry) throw new Error('history_geometry_unavailable');
-          for (const piece of pieces(geometry, budget)) {
-            const key = cell(piece.mid).join(',');
-            const bucket = index.get(key) ?? [];
-            bucket.push({ hash, piece });
-            index.set(key, bucket);
-          }
-        }
-        for (const route of routes) {
-          if (!route.geometry) throw new Error('history_geometry_unavailable');
-          const groups = new Map<string, Group>();
-          let length = 0;
-          for (const piece of pieces(route.geometry, budget)) {
-            length += piece.length;
-            const hashes = new Set<string>();
-            const [x = 0, y = 0, z = 0] = cell(piece.mid);
-            for (let dx = -1; dx <= 1; dx++)
-              for (let dy = -1; dy <= 1; dy++)
-                for (let dz = -1; dz <= 1; dz++) {
-                  for (const other of index.get(
-                    `${x + dx},${y + dy},${z + dz}`,
-                  ) ?? []) {
-                    if (++budget.comparisons > 5_000_000)
-                      throw new Error('history_assessment_limit');
-                    if (!hashes.has(other.hash) && matches(piece, other.piece))
-                      hashes.add(other.hash);
-                  }
-                }
-            const sorted = [...hashes].sort();
-            const key = sorted.join(',');
-            const group = groups.get(key) ?? { length: 0, hashes: sorted };
-            group.length += piece.length;
-            groups.set(key, group);
-          }
-          if (!length) throw new Error('history_geometry_unavailable');
-          coverages.set(route.id, { groups: [...groups.values()], length });
+        const history = [...entriesByHash.keys()].map((hash) => ({
+          hash,
+          geometry: snapshot?.geometries.get(hash),
+        }));
+        const coverage: Coverage[] = historyCoverage(history, [...routes]);
+        for (const [i, route] of routes.entries()) {
+          const result = coverage[i];
+          if (!result) throw new Error('history_geometry_unavailable');
+          coverages.set(route.id, result);
         }
       } catch (error) {
         status = 'unavailable';

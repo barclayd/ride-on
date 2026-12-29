@@ -1,5 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 import type { Route } from '../routes/model.ts';
+import { saveBaselines } from '../worker/wasm.ts';
 import { ALGORITHM_VERSION, climateVersionsFor } from './engine.ts';
 import { fingerprint } from './fingerprint.ts';
 import type { RecommendationInput } from './input.ts';
@@ -15,61 +16,10 @@ export type ScoreBaselineStore = (
 
 export const createScoreBaselineStore =
   (db: D1Database): ScoreBaselineStore =>
-  async (ownerId, entries, now) => {
-    if (!entries.length) return new Map();
-    // Inserts and reads share a transaction. Concurrent requests retain the
-    // earliest generation time even when they finish in the opposite order.
-    const result = await db.batch<{
-      comparison_key: string;
-      score: number;
-      generated_at: string;
-    }>([
-      db
-        .prepare(
-          'DELETE FROM recommendation_score_baselines WHERE owner_id = ? AND expires_at <= ?',
-        )
-        .bind(ownerId, now.getTime()),
-      ...entries.map((entry) =>
-        db
-          .prepare(`
-        INSERT INTO recommendation_score_baselines
-          (owner_id, comparison_key, route_id, score, generated_at, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(owner_id, comparison_key) DO UPDATE SET
-          score = excluded.score, generated_at = excluded.generated_at, expires_at = excluded.expires_at
-        WHERE excluded.generated_at < recommendation_score_baselines.generated_at
-      `)
-          .bind(
-            ownerId,
-            entry.key,
-            entry.routeId,
-            entry.score,
-            entry.generatedAt,
-            now.getTime() + 48 * 3_600_000,
-          ),
-      ),
-      // Bound per-owner storage even when a client varies settings on every request.
-      db
-        .prepare(`DELETE FROM recommendation_score_baselines WHERE owner_id = ? AND comparison_key IN (
-        SELECT comparison_key FROM recommendation_score_baselines WHERE owner_id = ?
-        ORDER BY generated_at DESC, comparison_key LIMIT -1 OFFSET 1000
-      )`)
-        .bind(ownerId, ownerId),
-      db
-        .prepare(`SELECT comparison_key, score, generated_at FROM recommendation_score_baselines
-        WHERE owner_id = ? AND comparison_key IN (${entries.map(() => '?').join(',')})`)
-        .bind(ownerId, ...entries.map((entry) => entry.key)),
-    ]);
-    return new Map(
-      (result.at(-1)?.results ?? []).map((row) => [
-        row.comparison_key,
-        {
-          score: row.score,
-          generatedAt: row.generated_at,
-        },
-      ]),
-    );
-  };
+  (owner, entries, now) =>
+    saveBaselines(db, owner, [...entries], now.getTime()) as Promise<
+      Map<string, PreviousScore>
+    >;
 
 /** Enrich only daily best candidates. Alternatives are not comparisons of that
  * day's best score. Multi-day summaries retain the same candidate objects. */
@@ -103,11 +53,21 @@ export const attachPreviousScores = async (
       ),
     ),
   );
+  const instant = Temporal.Instant.from(now.toISOString());
+  const viewed = new Map<string, string>();
   const entries = await Promise.all(
     comparisons.flatMap(({ input, result }) =>
       result.rankings.flatMap((ranked) => {
         const best = ranked.best;
         if (!best || !routesById.has(ranked.routeId)) return [];
+        let viewedOn = viewed.get(input.timeZone);
+        if (!viewedOn) {
+          viewedOn = instant
+            .toZonedDateTimeISO(input.timeZone)
+            .toPlainDate()
+            .toString();
+          viewed.set(input.timeZone, viewedOn);
+        }
         return [
           (async () => ({
             candidate: best,
@@ -119,10 +79,7 @@ export const attachPreviousScores = async (
               ),
               route: routeHashes.get(ranked.routeId),
               routeId: ranked.routeId,
-              viewedOn: Temporal.Instant.from(now.toISOString())
-                .toZonedDateTimeISO(input.timeZone)
-                .toPlainDate()
-                .toString(),
+              viewedOn,
               date: input.date,
               timeZone: input.timeZone,
               preferences: input.preferences,

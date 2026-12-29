@@ -6,11 +6,7 @@ import {
   evidenceSchema,
   weatherRouteSchema,
 } from './historical-weather.ts';
-import {
-  evaluateLearning,
-  type LearningExample,
-  learnComfort,
-} from './learning.ts';
+import { encodeLearning } from './learning.ts';
 
 export const learningSettings = async (db: D1Database, owner: string) =>
   (await db
@@ -23,66 +19,21 @@ export const learningSettings = async (db: D1Database, owner: string) =>
     reset_at: '',
     version: 0,
   };
-export const readLearning = async (db: D1Database, owner: string) => {
-  // One transactional snapshot, including preference/reset and evidence revisions.
-  const result = await db.batch<Record<string, unknown>>([
-    db
-      .prepare(
-        'SELECT enabled, reset_at, version FROM ride_learning_settings WHERE owner_id = ?',
-      )
-      .bind(owner),
-    db
-      .prepare(`SELECT r.id, r.experience_json, w.evidence_json FROM rides r JOIN ride_weather w ON w.owner_id = r.owner_id AND w.ride_id = r.id
-      WHERE r.owner_id = ? AND w.experience_version = r.experience_version AND w.status = 'ready' AND r.experience_json IS NOT NULL
-      AND json_extract(r.experience_json, '$.firstSubmittedAt') > COALESCE((SELECT reset_at FROM ride_learning_settings WHERE owner_id = ?), '')
-      ORDER BY COALESCE(json_extract(r.experience_json, '$.timing.startedAt'), r.ridden_on), r.id LIMIT 501`)
-      .bind(owner, owner),
-    db
-      .prepare(`SELECT COUNT(*) AS count FROM rides WHERE owner_id = ? AND json_extract(experience_json, '$.feedback') IS NOT NULL
-      AND json_extract(experience_json, '$.firstSubmittedAt') > COALESCE((SELECT reset_at FROM ride_learning_settings WHERE owner_id = ?), '')`)
-      .bind(owner, owner),
-  ]);
-  const settings = result[0]?.results[0] as
-    | { enabled: number; reset_at: string; version: number }
-    | undefined;
-  const enabled = settings?.enabled !== 0;
-  const limitExceeded = (result[1]?.results.length ?? 0) > 500;
-  const examples: LearningExample[] = [];
-  // Paused accounts keep their counts (the UI dims them) but never their adjustments.
-  if (!limitExceeded)
-    for (const row of result[1]?.results ?? []) {
-      const experience = experienceSchema.parse(
-        JSON.parse(String(row.experience_json)),
-      );
-      const evidence = evidenceSchema.parse(
-        JSON.parse(String(row.evidence_json)),
-      );
-      if (evidence.features)
-        examples.push({
+export const encodeLearningRows = (
+  rows: { experience_json: string; evidence_json: string }[],
+) =>
+  encodeLearning(rows, (row) => {
+    const experience = experienceSchema.parse(JSON.parse(row.experience_json));
+    const evidence = evidenceSchema.parse(JSON.parse(row.evidence_json));
+    return evidence.features
+      ? {
           experience,
           features: evidence.features,
           quality: evidence.quality,
           baseline: evidence.baselineComfort,
-        });
-    }
-  const learned = learnComfort(examples);
-  return {
-    ...learned,
-    factors: enabled
-      ? learned.factors
-      : learned.factors.map((f) => ({ ...f, adjustmentPoints: 0 })),
-    evaluation: evaluateLearning(enabled ? examples : []),
-    feedbackRideCount: Number(result[2]?.results[0]?.count ?? 0),
-    enabled,
-    settingsVersion: settings?.version ?? 0,
-    resetAt: settings?.reset_at || null,
-    status: !enabled
-      ? 'disabled'
-      : limitExceeded
-        ? 'assessment-limit'
-        : 'assessed',
-  };
-};
+        }
+      : null;
+  });
 
 /** Durable D1 work record + expiring lease. waitUntil is an accelerator; the
  * scheduled drain retries abandoned leases and delayed reanalysis. */

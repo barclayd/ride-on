@@ -2,11 +2,13 @@ import { HOUR, hourFloor } from '../ground/contracts.ts';
 import { materialFor } from '../ground/wetness.ts';
 import type { Route } from '../routes/model.ts';
 import { appleWeatherAttribution } from '../weather/apple-weather.ts';
+import { roadExposure } from '../worker/wasm.ts';
 import {
   type Condition,
   ROAD_MODEL,
   type RoadTimeline,
   roadTimeline,
+  surfaceShift,
   trialPenalty,
 } from './model.ts';
 import { planRoadSamples, type RoadSection } from './sampling.ts';
@@ -296,18 +298,50 @@ export const prepareRoads = async (
     appliedPenaltyPoints: 0,
     source,
   };
-  // Rank every slot with compact evidence. Build display arrays only for
-  // returned departures, including those used by the details endpoint.
+  // Rank all departures against the same packed conditions. Build detailed
+  // sections only for the slots returned to the rider.
+  const span = timelines.values().next().value?.codes.length ?? 0;
+  const cells = new Uint16Array(span * timelines.size);
+  const offsets = new Map<string, number>();
+  for (const [id, timeline] of timelines) {
+    const offset = offsets.size * span;
+    offsets.set(id, offset);
+    cells.set(timeline.codes, offset);
+  }
+  const geometry = new Map<string, Float64Array>();
   const summaries = new Map<string, Exposure>();
-  const read = (id: string, time: string) => {
+  const base = Math.floor(options.startedAt / HOUR);
+  const read = (id: string, time: string): Exposure => {
     const key = id + time;
-    const previous = summaries.get(key);
-    if (previous) return previous;
-    const { summary } = assess(id, time, false, true);
-    summaries.set(key, {
-      distanceM: summary.distanceM,
-      proposedPenaltyPoints: summary.proposedPenaltyPoints,
-    });
+    const cached = summaries.get(key);
+    if (cached) return cached;
+    let data = geometry.get(id);
+    if (!data) {
+      const sections = plan.sections.get(id) ?? [];
+      data = new Float64Array(sections.length * 5);
+      let i = 0;
+      for (const { fromM, toM, cellId, surface } of sections) {
+        data[i++] = fromM;
+        data[i++] = toM;
+        data[i++] = (((fromM + toM) / 2) * HOUR) / (speedKph * 1000);
+        data[i++] = cellId ? (offsets.get(cellId) ?? -1) : -1;
+        data[i++] = surfaceShift(surface);
+      }
+      geometry.set(id, data);
+    }
+    const result = roadExposure(data, cells, span, base, Date.parse(time));
+    const summary = {
+      distanceM: {
+        unknown: result[0] as number,
+        dry: result[1] as number,
+        damp: result[2] as number,
+        wet: result[3] as number,
+      },
+      proposedPenaltyPoints: Number.isFinite(result[4])
+        ? (result[4] as number)
+        : null,
+    };
+    summaries.set(key, summary);
     return summary;
   };
   return {

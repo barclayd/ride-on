@@ -1,6 +1,6 @@
 /**
  * A framework-level error carrying an HTTP status + machine-readable code.
- * Caught centrally by the Hono `onError` handler in index.ts and rendered
+ * Caught centrally by the Worker adapter in app.ts and rendered
  * as `{ error: { code, message } }`.
  */
 export class AppError extends Error {

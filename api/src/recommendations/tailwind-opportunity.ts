@@ -1,4 +1,5 @@
 import type { Route } from '../routes/model.ts';
+import { tailwindPriority } from '../worker/wasm.ts';
 import type { Preferences } from './input.ts';
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -65,14 +66,9 @@ export const tailwindOpportunity = (
     totals.distance > 0 ? totals.alignment / totals.distance : 0;
   const opposition =
     totals.distance > 0 ? totals.opposition / totals.distance : 0;
-  // Useful forward wind ramps from 5 to 8 km/h. A majority must benefit;
-  // the consistency multiplier grows smoothly from 50% to 60% effective coverage.
-  const consistency = clamp((alignment - 0.5) / 0.1);
-  // Tolerate a brief opposing section, then taper away by 30% strong headwind.
-  const opposingLimit = clamp((0.3 - opposition) / 0.2);
   const enabled = wind.preferTailwind && wind.prioritiseTailwindOpportunities;
   const points = enabled
-    ? round(5 * directionality * alignment * consistency * opposingLimit)
+    ? tailwindPriority(directionality, alignment, opposition)
     : 0;
   return {
     enabled,

@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "api/src/**"
+      - "api/rust/**"
       - "!api/src/**/*.d.ts"
       - "api/migrations/**"
       - "api/package.json"

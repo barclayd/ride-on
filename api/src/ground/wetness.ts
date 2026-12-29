@@ -1,4 +1,5 @@
-import { DAY, dateKey, HOUR, hourFloor } from './contracts.ts';
+import { groundTimeline } from '../worker/wasm.ts';
+import { DAY, dayStart, HOUR, hourFloor } from './contracts.ts';
 import type { collectGroundEvidence } from './service.ts';
 
 export type GroundEvidence = Awaited<ReturnType<typeof collectGroundEvidence>>;
@@ -44,86 +45,86 @@ export type WetnessSnapshot = {
   snowInWindow: boolean;
 };
 
-const advance = (
-  storage: number,
-  rain: number,
-  et0: number,
-  scenario: (typeof WETNESS_MODEL.scenarios)[keyof typeof WETNESS_MODEL.scenarios],
-) =>
-  Math.min(
-    WETNESS_MODEL.capacityMm,
-    Math.max(
-      0,
-      storage * 2 ** (-1 / scenario.drainageHalfLifeHours) +
-        rain -
-        scenario.et0Factor * et0,
-    ),
-  );
+// Keep the coefficients with the public model description. Compute retention
+// once, using the same arithmetic as the stored calibration reports.
+const model = new Float64Array([
+  WETNESS_MODEL.backgroundHours,
+  WETNESS_MODEL.capacityMm,
+  WETNESS_MODEL.thawLookbackHours,
+  ...Object.values(WETNESS_MODEL.scenarios).flatMap((s) => [
+    s.initialMm,
+    2 ** (-1 / s.drainageHalfLifeHours),
+    s.et0Factor,
+  ]),
+]);
 
-/** One pass per cell; sections share snapshots. No I/O, clock or route facts. */
+/** One dense buffer per cell. Index zero is the first completed background
+ * hour. A missing hour retains its day flags, never an invented dry reading. */
 const buildTimeline = (
   cell: EvidenceCell,
   issuedAt: number,
   through: number,
   evidenceAvailableAt: number,
 ) => {
-  const start = hourFloor(issuedAt) - WETNESS_MODEL.backgroundHours * HOUR;
-  const hours = new Map(cell.hours.map((h) => [Date.parse(h.end), h]));
-  const days = new Map(cell.days.map((day) => [day.date, day]));
   const snapshots = new Map<number, WetnessSnapshot>();
-  let lower = WETNESS_MODEL.scenarios.lower.initialMm as number;
-  let central = WETNESS_MODEL.scenarios.central.initialMm as number;
-  let upper = WETNESS_MODEL.scenarios.upper.initialMm as number;
-  let completeHours = 0;
-  let forecastHours = 0;
-  let staleHours = 0;
-  let futureRetrievalHours = 0;
-  let lastFreeze = -Infinity;
-  let snowInWindow = false;
-  for (let end = start + HOUR; end <= through; end += HOUR) {
-    const hour = hours.get(end);
-    const day = days.get(dateKey(end));
-    const futureRetrieval =
-      !!day?.retrievedAt && Date.parse(day.retrievedAt) > evidenceAvailableAt;
-    const complete =
-      !!day?.retrievedAt &&
-      !!hour &&
-      hour.rainMm !== null &&
-      hour.referenceEt0Mm !== null &&
-      hour.temperatureC !== null &&
-      hour.snowfallCm !== null &&
-      hour.precipitationMm !== null;
-    if (complete) completeHours++;
-    if (complete && hour?.basis === 'forecast') forecastHours++;
-    if (day?.stale) staleHours++;
-    if (futureRetrieval) futureRetrievalHours++;
-    // Missing/stale evidence invalidates the estimate below. Never substitute
-    // zero rainfall or interpret a failed refresh as evidence of firm ground.
-    if (complete && !day?.stale && !futureRetrieval && hour) {
-      const rain = hour.rainMm as number;
-      const et0 = hour.referenceEt0Mm as number;
-      lower = advance(lower, rain, et0, WETNESS_MODEL.scenarios.lower);
-      central = advance(central, rain, et0, WETNESS_MODEL.scenarios.central);
-      upper = advance(upper, rain, et0, WETNESS_MODEL.scenarios.upper);
-      if ((hour.temperatureC as number) <= 0) lastFreeze = end;
-      if ((hour.snowfallCm as number) > 0) snowInWindow = true;
+  const base = hourFloor(issuedAt);
+  if (through < base) return snapshots;
+  const count =
+    WETNESS_MODEL.backgroundHours + Math.floor((through - base) / HOUR);
+  const start = base - (WETNESS_MODEL.backgroundHours - 1) * HOUR;
+  const rows = new Float64Array(count * 3);
+  const retrieved = new Uint8Array(count);
+  for (const day of cell.days) {
+    const index = (dayStart(day.date) - start) / HOUR;
+    const flags =
+      (day.stale ? 4 : 0) |
+      (day.retrievedAt && Date.parse(day.retrievedAt) > evidenceAvailableAt
+        ? 8
+        : 0);
+    for (let i = Math.max(0, index); i < Math.min(count, index + 24); i++) {
+      retrieved[i] = Number(!!day.retrievedAt);
+      rows[i * 3 + 2] = flags;
     }
-    if (end >= hourFloor(issuedAt))
-      snapshots.set(end, {
-        lower,
-        central,
-        upper,
-        expectedHours: (end - start) / HOUR,
-        completeHours,
-        forecastHours,
-        staleHours,
-        futureRetrievalHours,
-        freezing: lastFreeze === end,
-        thawing:
-          lastFreeze < end &&
-          end - lastFreeze <= WETNESS_MODEL.thawLookbackHours * HOUR,
-        snowInWindow,
-      });
+  }
+  for (const hour of cell.hours) {
+    const i = (Date.parse(hour.end) - start) / HOUR;
+    if (!retrieved[i]) continue;
+    const offset = i * 3;
+    const flags = (rows[offset + 2] as number) & 12;
+    if (
+      hour.rainMm === null ||
+      hour.referenceEt0Mm === null ||
+      hour.temperatureC === null ||
+      hour.snowfallCm === null ||
+      hour.precipitationMm === null
+    ) {
+      rows[offset + 2] = flags;
+      continue;
+    }
+    rows[offset] = hour.rainMm;
+    rows[offset + 1] = hour.referenceEt0Mm;
+    rows[offset + 2] =
+      flags |
+      1 |
+      (hour.basis === 'forecast' ? 2 : 0) |
+      (hour.temperatureC <= 0 ? 16 : 0) |
+      (hour.snowfallCm > 0 ? 32 : 0);
+  }
+  const result = groundTimeline(rows, model);
+  for (let i = 0, end = base; i < result.length; i += 11, end += HOUR) {
+    snapshots.set(end, {
+      lower: result[i] as number,
+      central: result[i + 1] as number,
+      upper: result[i + 2] as number,
+      expectedHours: result[i + 3] as number,
+      completeHours: result[i + 4] as number,
+      forecastHours: result[i + 5] as number,
+      staleHours: result[i + 6] as number,
+      futureRetrievalHours: result[i + 7] as number,
+      freezing: !!result[i + 8],
+      thawing: !!result[i + 9],
+      snowInWindow: !!result[i + 10],
+    });
   }
   return snapshots;
 };

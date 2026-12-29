@@ -1,10 +1,9 @@
-import { Hono } from 'hono';
-import type { Bindings } from '../types.ts';
-
 // This page uses the same HttpOnly browser session as sign-in. The fragment never contains a token.
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Your tracked ride · Ride On</title><style>
 :root{font:17px/1.5 system-ui,sans-serif;color-scheme:light dark;accent-color:#248a3d}body{margin:0;background:Canvas;color:CanvasText}main{max-width:38rem;margin:3rem auto;padding:0 1.25rem}h1{font-size:2rem;line-height:1.15}h2{font-size:1.1rem}p{margin:.7rem 0}section{border-top:1px solid GrayText;padding:1rem 0}button{font:inherit;padding:.6rem 1rem;border-radius:.6rem;border:1px solid GrayText;background:ButtonFace;color:ButtonText;cursor:pointer;margin:.25rem .5rem .25rem 0}button:disabled{opacity:.5;cursor:default}a{color:LinkText}.muted{color:GrayText}.score{font-size:2.5rem;font-weight:700}li{margin:.6rem 0}[hidden]{display:none!important}button:focus-visible,a:focus-visible{outline:3px solid Highlight;outline-offset:3px}@media(prefers-color-scheme:dark){:root{accent-color:#30d158}}
 </style><script src="/notifications/page.js" defer></script></head><body><main><p class="muted">Ride On</p><h1>Your tracked ride</h1><p id="status" role="status" aria-live="polite">Loading your latest update…</p><div id="login" hidden><p>Sign in with the account that tracks this ride.</p><div id="providers"></div></div><div id="ride" hidden><p id="departure"></p><p id="lifecycle"></p><section><h2 id="assessment">Conditions</h2><p class="score" id="score"></p><p id="delta"></p><p id="minimums"></p><ul id="failures"></ul><p id="checked" class="muted"></p></section><section id="alternative" hidden><h2>Best assessed option</h2><p id="option"></p></section><section><h2>Recent alerts</h2><ul id="updates"></ul></section><button id="refresh" type="button">Check for changes</button><button id="stop" type="button">Stop tracking</button></div><p><a href="https://cycle.travel/user/journeys" rel="noreferrer">Open your cycle.travel journeys</a></p></main></body></html>`;
+
+export { html as browserHtml };
 
 // Kept as a separate same-origin script so the page needs no inline-script CSP exception.
 export const browserScript = `
@@ -101,21 +100,3 @@ const start = () => {
 window.addEventListener('hashchange', start);
 start();
 `;
-export const browserNotificationRoutes = () => {
-  const app = new Hono<Bindings>();
-  app.get('/notifications/open', (c) => {
-    c.header(
-      'Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-    );
-    c.header('Referrer-Policy', 'no-referrer');
-    c.header('X-Content-Type-Options', 'nosniff');
-    return c.html(html);
-  });
-  app.get('/notifications/page.js', (c) => {
-    c.header('Content-Type', 'text/javascript; charset=utf-8');
-    c.header('X-Content-Type-Options', 'nosniff');
-    return c.body(browserScript);
-  });
-  return app;
-};

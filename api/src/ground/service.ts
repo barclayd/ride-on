@@ -11,7 +11,7 @@ import {
   hourFloor,
 } from './contracts.ts';
 import { routeExposure } from './spatial.ts';
-import { summarizeHours } from './summary.ts';
+import { summarizeHistory } from './summary.ts';
 
 export const MAX_GROUND_CELLS = 12;
 export const missingHour = (end: number, nowMs: number): GroundHour => ({
@@ -179,10 +179,12 @@ export const collectGroundEvidence = async (
           stale: !!day && Date.parse(day.refreshAt) <= nowMs,
         };
       }),
-      history: [24, 72, 168, 336, 672].map((count) => ({
-        hours: count,
-        ...summarizeHours(hours, asOf, count),
-      })),
+      history: summarizeHistory(hours, asOf, [24, 72, 168, 336, 672]).map(
+        (summary) => ({
+          hours: summary.rain.expectedHours,
+          ...summary,
+        }),
+      ),
       hours,
     });
   }

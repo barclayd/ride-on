@@ -25,17 +25,3 @@ export const readAlerts = (json: string | null | undefined): Alerts =>
   json
     ? alertsSchema.parse(JSON.parse(json))
     : { triggers: { ...allAlertTriggers } };
-
-export const standardEnabled = (standard: string, triggers: AlertTriggers) => {
-  switch (standard) {
-    case 'maximumPrecipitationProbability':
-    case 'maximumPrecipitationRateMmH':
-      return triggers.rain;
-    case 'maximumGustKph':
-      return triggers.wind;
-    case 'minimumTemperatureC':
-      return triggers.cold;
-    default:
-      return true;
-  }
-};

@@ -2,6 +2,7 @@
   "name": "ride-on-api",
   "account_id": "3343118697a4beccae42090c4520cd29",
   "main": "src/index.ts",
+  "build": { "command": "bash rust/build.sh", "watch_dir": "rust/src" },
   "workers_dev": true,
   "routes": [{ "pattern": "api.ride-on.cc", "custom_domain": true }],
   "compatibility_date": "2026-10-09",

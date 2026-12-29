@@ -105,6 +105,14 @@ test('varied windy feedback learns a bounded wind correction without inventing r
   const rows = Array.from({ length: 40 }, (_, i) =>
     example(i % 2 ? 1 : 0, i % 2 ? 1 : 5),
   );
+  // Original prefix-by-prefix fit, frozen before the incremental Rust port.
+  expect(evaluateLearning(rows)).toEqual({
+    kind: 'retrospective-walk-forward',
+    prospectiveForecastValidation: false,
+    evaluatedRideCount: 35,
+    baselineMeanAbsoluteError: 41.142857142857146,
+    personalisedMeanAbsoluteError: 40.037500725744806,
+  });
   const profile = learnComfort(rows);
   expect(
     profile.factors.find((f) => f.factor === 'wind')?.adjustmentPoints,

@@ -11,14 +11,13 @@ import type {
   LocationForecastResult,
 } from '../weather/contracts.ts';
 import { descriptorKey, weatherDescriptors } from '../weather/descriptors.ts';
+import { TemperatureChart } from '../worker/wasm.ts';
 import { compileTemperature } from './temperature.ts';
 import { compileSeries } from './weather-sampling.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const tenth = (value: number) => Math.round(value * 10) / 10;
-const rounded = (value: number | null) =>
-  value === null ? null : tenth(value);
 
 /** JAG/TI wind chill at rest; no rider airflow or humidity/heat-index term. */
 export const windChillC = (airC: number, windKph: number) => {
@@ -199,6 +198,37 @@ export type TemperaturePoint = [
   usualC: number | null,
 ];
 
+export const createTemperatureChart = (
+  route: Route,
+  weather: ReadonlyMap<string, DisplayWeather>,
+) => {
+  const geometry: number[] = [];
+  const sites = new Map<DisplayWeather, number>();
+  for (const leg of route.legs) {
+    const site = weather.get(leg.weatherLocationId);
+    if (site && !sites.has(site)) sites.set(site, sites.size);
+    geometry.push(
+      leg.fromM,
+      leg.toM,
+      site ? (sites.get(site) ?? Infinity) : Infinity,
+    );
+  }
+  const chart = new TemperatureChart(geometry, route.distanceM);
+  try {
+    for (const site of sites.keys())
+      chart.addSite(
+        site.air.column,
+        site.feelsLike.column,
+        site.feelsLikeBasis === 'derived',
+        site.hasFeelsLike,
+      );
+    return chart;
+  } catch (error) {
+    chart.free();
+    throw error;
+  }
+};
+
 /** Materialize only returned departures. Work is bounded by route sections and
  * hourly knots, not all searched slots or every second of a ride. */
 export const temperatureAlongRideFor = (
@@ -209,173 +239,52 @@ export const temperatureAlongRideFor = (
   usual: UsualClimate,
   timeZone: string,
   hour = createLocalHourLookup(),
+  prepared?: TemperatureChart,
 ) => {
-  const duration = finish - departure;
-  const sections = route.legs.map((leg) => ({
-    start: departure + (duration * leg.fromM) / route.distanceM,
-    end: departure + (duration * leg.toM) / route.distanceM,
-    weather: weather.get(leg.weatherLocationId),
-  }));
-  const hasFeelsLike = sections.some(
-    (section) => section.weather?.hasFeelsLike,
-  );
-  type Section = (typeof sections)[number];
-  type Reading = {
-    at: number;
-    air: number | null;
-    feels: number | null;
-    basis: DisplayWeather['feelsLikeBasis'] | null;
-  };
-  const reading = (section: Section | undefined, at: number): Reading => ({
-    at,
-    air: section?.weather?.air.at(at) ?? null,
-    feels: section?.weather?.feelsLike.at(at) ?? null,
-    basis: section?.weather?.feelsLikeBasis ?? null,
-  });
-  const readings = new Map<number, Reading>();
-  const put = (point: Reading) => readings.set(point.at, point);
-  let index = 0;
-  const at = (time: number) => {
-    while (
-      index + 1 < sections.length &&
-      (sections[index]?.end ?? Infinity) <= time
-    )
-      index++;
-    const section = sections[index];
-    return reading(
-      time === finish
-        ? sections.at(-1)
-        : section && section.start <= time && time < section.end
-          ? section
-          : undefined,
-      time,
-    );
-  };
+  const chart = prepared ?? createTemperatureChart(route, weather);
+  let trace: Float64Array;
+  try {
+    trace = chart.trace(departure, finish);
+  } finally {
+    if (!prepared) chart.free();
+  }
   const regular: ValuePoint[] = [];
-  for (let time = departure; time < finish; time += 10 * MINUTE) {
-    put(at(time));
+  if (usual) {
+    for (let at = departure; at < finish; at += 10 * MINUTE) {
+      regular.push({
+        at,
+        value: usualTemperatureAt(at, usual, timeZone, hour),
+      });
+    }
     regular.push({
-      at: time,
-      value: usual ? usualTemperatureAt(time, usual, timeZone, hour) : null,
+      at: finish,
+      value: usualTemperatureAt(finish, usual, timeZone, hour),
     });
   }
-  put(at(finish));
-  regular.push({
-    at: finish,
-    value: usual ? usualTemperatureAt(finish, usual, timeZone, hour) : null,
-  });
-  const extrema: Partial<
-    Record<'airMin' | 'airMax' | 'feelsMin' | 'feelsMax', Reading>
-  > = {};
-  const bases = new Set<DisplayWeather['feelsLikeBasis']>();
-  // One break per contiguous gap, regardless of how many route legs it spans.
-  const missingMask = (point: Reading) =>
-    Number(point.air === null) +
-    2 * Number(point.feels === null && hasFeelsLike);
-  let previous: Reading | undefined;
-  let airIntegral = 0;
-  let airComplete = true;
-  // Walk only knots inside each section. Fold the trapezoids directly
-  // instead of allocating a list of readings for every leg.
-  const times: number[] = [];
-  for (const section of sections) {
-    times.length = 0;
-    const { start, end, weather: site } = section;
-    if (site) {
-      for (const series of [site.air, site.feelsLike]) {
-        for (
-          let i = series.indexAt(start);
-          i < series.sampleTimes.length;
-          i++
-        ) {
-          const knot = series.sampleTimes[i];
-          if (knot === undefined || knot >= end) break;
-          if (knot > start) times.push(knot);
-        }
-      }
-    }
-    if (times.length > 1) times.sort((a, b) => a - b);
-    times.push(end);
-    let last: Reading | undefined;
-    let area = 0,
-      span = 0;
-    const take = (value: Reading) => {
-      if (last) {
-        if (last.air === null || value.air === null) airComplete = false;
-        else {
-          const dt = value.at - last.at;
-          area += ((last.air + value.air) / 2) * dt;
-          span += dt;
-        }
-      }
-      last = value;
-      // Keep the outgoing section's left limit distinct from the entering section
-      // at a discontinuity. The at-most-1ms offset is only a chart timestamp.
-      const point =
-        value.at === section.end && section.end < finish
-          ? {
-              ...value,
-              at: value.at - Math.min(1, (section.end - section.start) / 2),
-            }
-          : value;
-      if (point.feels !== null && point.basis) bases.add(point.basis);
-      for (const [field, min, max] of [
-        ['air', 'airMin', 'airMax'],
-        ['feels', 'feelsMin', 'feelsMax'],
-      ] as const) {
-        const v = point[field];
-        if (v === null) continue;
-        if (v < (extrema[min]?.[field] ?? Infinity)) extrema[min] = point;
-        if (v > (extrema[max]?.[field] ?? -Infinity)) extrema[max] = point;
-      }
-      const mask = missingMask(point);
-      const before = previous ? missingMask(previous) : 0;
-      if (mask !== before) {
-        if (previous && mask !== 0) put(previous);
-        put(point);
-      }
-      previous = point;
-    };
-    take(reading(section, start));
-    let left = start;
-    for (const right of times) {
-      if (right === left) continue;
-      // A missing reading between two exact samples must break the trace.
-      const mid = reading(section, (left + right) / 2);
-      if (mid.air === null || mid.feels === null) take(mid);
-      take(reading(section, right));
-      left = right;
-    }
-    if (span <= 0) airComplete = false;
-    else airIntegral += (area / span) * (end - start);
+  const usualMean = timeWeightedMean(regular);
+  const airMean = trace[0] ?? NaN;
+  const bases = [null, 'provider', 'derived', 'mixed'] as const;
+  const points: TemperaturePoint[] = [];
+  for (let i = 2; i < trace.length; i += 3) {
+    const at = trace[i] ?? NaN;
+    const air = trace[i + 1] ?? NaN;
+    const feels = trace[i + 2] ?? NaN;
+    points.push([
+      (at - departure) / MINUTE,
+      Number.isNaN(air) ? null : tenth(air),
+      Number.isNaN(feels) ? null : tenth(feels),
+      usual ? tenth(usualTemperatureAt(at, usual, timeZone, hour)) : null,
+    ]);
   }
-  for (const point of Object.values(extrema)) put(point);
-  const usualMean = usual ? timeWeightedMean(regular) : null;
   return {
-    points: [...readings.values()]
-      .sort((a, b) => a.at - b.at)
-      .map(
-        (point): TemperaturePoint => [
-          (point.at - departure) / MINUTE,
-          rounded(point.air),
-          rounded(point.feels),
-          usual
-            ? tenth(usualTemperatureAt(point.at, usual, timeZone, hour))
-            : null,
-        ],
-      ),
-    feelsLikeBasis:
-      bases.size === 0
-        ? null
-        : bases.size === 1
-          ? ([...bases][0] ?? null)
-          : ('mixed' as const),
+    points,
+    feelsLikeBasis: bases[trace[1] ?? 0] ?? null,
     usual: usual
       ? {
           ...usual,
           differenceC:
-            airComplete && usualMean !== null && duration > 0
-              ? tenth(airIntegral / duration - usualMean)
+            Number.isFinite(airMean) && usualMean !== null && finish > departure
+              ? tenth(airMean - usualMean)
               : null,
         }
       : null,

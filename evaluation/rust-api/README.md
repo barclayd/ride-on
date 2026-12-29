@@ -12,6 +12,10 @@ the integration harness. Unmatched subrequests fail the run.
 
 ## Reproduce
 
+This experiment instruments the original TypeScript scoring loop. Use commit
+`3f94842` in a separate checkout to reproduce it. For the current Rust Worker
+comparison, follow [the new benchmark instructions](../../docs/rust-api.md).
+
 Use an Apple Silicon Mac or another little-endian machine with Node 25.6.1,
 Bun, Rust 1.91.1 and the `wasm32-unknown-unknown` target. Install the API
 dependencies from the lockfile. Run from the repository root.

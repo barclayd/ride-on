@@ -5,15 +5,13 @@ import type {
   LocationForecastResult,
 } from '../weather/contracts.ts';
 import { intersectIntervals } from '../weather/coverage.ts';
+import { dayAvailability, mergeRouteDays } from '../worker/wasm.ts';
 import { planDepartures } from './daylight.ts';
-import {
-  ALGORITHM_VERSION,
-  orderDepartures,
-  standardsStatusFor,
-} from './engine.ts';
+import { ALGORITHM_VERSION, standardsStatusFor } from './engine.ts';
 import type { RecommendationInput } from './input.ts';
 import { createComparisonCache } from './prepared-weather.ts';
 import type { DailyResult, RouteResult } from './presentation.ts';
+import { addRankingKey, indexed, rankedRoutes } from './scoring-ranking.ts';
 
 export const mergeDays = (
   daily: readonly DailyResult[],
@@ -26,57 +24,45 @@ export const mergeDays = (
       list.push(route);
       grouped.set(route.routeId, list);
     }
-  const evaluated = [...grouped.values()].flatMap((variants) => {
-    const candidates = variants
-      .flatMap((r) => (r.best ? [r.best, ...r.alternatives] : []))
-      .sort(orderDepartures);
-    const best = candidates[0] ?? null;
-    const representative =
-      variants.find((r) => best && r.best?.departureAt === best.departureAt) ??
-      [...variants]
-        .filter((r) => r.partialAssessment)
-        .sort(
-          (a, b) =>
-            (b.partialAssessment?.weatherScore ?? 0) -
-              (a.partialAssessment?.weatherScore ?? 0) ||
-            (a.partialAssessment?.departureAt ?? '').localeCompare(
-              b.partialAssessment?.departureAt ?? '',
-            ),
-        )[0] ??
-      variants.find((r) => r.status === 'unassessable') ??
-      variants[0];
-    if (!representative) return [];
-    const sum = (
-      field:
-        | 'departuresTested'
-        | 'departuresAssessed'
-        | 'departuresUnknown'
-        | 'departuresStandardsUnknown'
-        | 'departuresWeatherAssessed',
-    ) => variants.reduce((n, r) => n + r[field], 0);
-    return [
-      {
-        ...representative,
-        best,
-        alternatives: candidates.slice(1, 4),
-        departuresTested: sum('departuresTested'),
-        departuresAssessed: sum('departuresAssessed'),
-        departuresUnknown: sum('departuresUnknown'),
-        departuresStandardsUnknown: sum('departuresStandardsUnknown'),
-        departuresWeatherAssessed: sum('departuresWeatherAssessed'),
-        assessedDepartures: variants.flatMap((r) => r.assessedDepartures),
-        issues: [...new Set(variants.flatMap((r) => r.issues))],
-        warnings: [...new Set(variants.flatMap((r) => r.warnings))],
-      },
-    ];
+  const evaluated = [...grouped.values()].map((variants) => {
+    const days: number[] = [];
+    const candidates: NonNullable<RouteResult['best']>[] = [];
+    const keys: number[] = [];
+    for (const variant of variants) {
+      const { best, partialAssessment: partial } = variant;
+      days.push(
+        best ? Date.parse(best.departureAt) : NaN,
+        partial?.weatherScore ?? NaN,
+        partial ? Date.parse(partial.departureAt) : NaN,
+        Number(variant.status === 'unassessable'),
+        variant.departuresTested,
+        variant.departuresAssessed,
+        variant.departuresUnknown,
+        variant.departuresStandardsUnknown,
+        variant.departuresWeatherAssessed,
+      );
+      if (best) candidates.push(best, ...variant.alternatives);
+    }
+    for (const candidate of candidates) addRankingKey(keys, candidate);
+    const selected = mergeRouteDays(days, keys);
+    const representative = indexed(variants, selected[0]);
+    return {
+      ...representative,
+      best: selected.length > 6 ? indexed(candidates, selected[6]) : null,
+      alternatives: Array.from(selected.subarray(7), (index) =>
+        indexed(candidates, index),
+      ),
+      departuresTested: selected[1] ?? 0,
+      departuresAssessed: selected[2] ?? 0,
+      departuresUnknown: selected[3] ?? 0,
+      departuresStandardsUnknown: selected[4] ?? 0,
+      departuresWeatherAssessed: selected[5] ?? 0,
+      assessedDepartures: variants.flatMap((r) => r.assessedDepartures),
+      issues: [...new Set(variants.flatMap((r) => r.issues))],
+      warnings: [...new Set(variants.flatMap((r) => r.warnings))],
+    };
   });
-  const ranked = evaluated
-    .filter((r) => r.best !== null)
-    .sort((a, b) =>
-      a.best && b.best
-        ? orderDepartures(a.best, b.best) || a.routeId.localeCompare(b.routeId)
-        : 0,
-    );
+  const ranked = rankedRoutes(evaluated);
   const status = standardsStatusFor(evaluated, configured);
   return {
     algorithmVersion: ALGORITHM_VERSION,
@@ -149,69 +135,56 @@ export const daySummary = (
       })
     )
       intervals = [];
-    const duration = plan.effectiveWindow
-      ? plan.effectiveWindow.end - plan.effectiveWindow.start
-      : 0;
-    const covered = intervals.reduce((n, i) => n + i.end - i.start, 0);
-    return {
-      routeId: route.id,
-      ...plan,
-      intervals,
-      full: duration > 0 && covered === duration,
-    };
+    return { routeId: route.id, ...plan, intervals };
   });
-  const relevant = windows.filter(
-    (w) => w.effectiveWindow && w.departures.length > 0,
+  const data: number[] = [];
+  for (const window of windows) {
+    data.push(
+      window.daylight?.start ?? Infinity,
+      window.daylight?.end ?? -Infinity,
+      window.effectiveWindow?.start ?? NaN,
+      window.effectiveWindow?.end ?? NaN,
+      window.departures.length,
+      window.intervals.length,
+    );
+    for (const { start, end } of window.intervals) data.push(start, end);
+  }
+  let lastEvidence = -Infinity;
+  for (const intervals of evidence.values())
+    for (const interval of intervals)
+      lastEvidence = Math.max(lastEvidence, interval.end);
+  const summary = dayAvailability(
+    data,
+    forecasts.length > 0,
+    forecasts.some((f) => f.status !== 'unavailable'),
+    lastEvidence,
   );
-  const any = relevant.some((w) => w.intervals.length);
-  const full = relevant.length > 0 && relevant.every((w) => w.full);
-  const lastEvidence = Math.max(
-    -Infinity,
-    ...[...evidence.values()].flat().map((i) => i.end),
+  const reason = indexed(
+    [
+      'available',
+      'partial_coverage',
+      'no_feasible_departure',
+      'no_remaining_window',
+      'not_evaluated',
+      'provider_unavailable',
+      'outside_forecast_horizon',
+      'missing_data',
+    ] as const,
+    summary[0],
   );
-  const firstNeeded = Math.min(
-    Infinity,
-    ...relevant.map((w) => w.effectiveWindow?.start ?? Infinity),
-  );
+  const cutoff = summary[1] ?? NaN;
+  const daylightStart = summary[2] ?? NaN;
+  const daylightEnd = summary[3] ?? NaN;
+  const until = Number.isFinite(cutoff) ? new Date(cutoff).toISOString() : null;
   const best = result.rankings[0]?.best ?? null;
-  const daylightStart = Math.max(
-    -Infinity,
-    ...windows.map((w) => w.daylight?.start ?? Infinity),
-  );
-  const daylightEnd = Math.min(
-    Infinity,
-    ...windows.map((w) => w.daylight?.end ?? -Infinity),
-  );
-  const reason = full
-    ? 'available'
-    : any
-      ? 'partial_coverage'
-      : !relevant.length
-        ? windows.some((w) => w.effectiveWindow)
-          ? 'no_feasible_departure'
-          : 'no_remaining_window'
-        : !forecasts.length
-          ? 'not_evaluated'
-          : forecasts.every((r) => r.status === 'unavailable')
-            ? 'provider_unavailable'
-            : Number.isFinite(lastEvidence) && lastEvidence <= firstNeeded
-              ? 'outside_forecast_horizon'
-              : 'missing_data';
-  // A cutoff is meaningful only for a contiguous covered prefix for every route.
-  const prefixes = relevant.filter(
-    (w) =>
-      w.intervals.length === 1 &&
-      w.intervals[0]?.start === w.effectiveWindow?.start,
-  );
-  const until =
-    !full && any && prefixes.length === relevant.length
-      ? new Date(
-          Math.min(...prefixes.map((w) => w.intervals[0]?.end ?? Infinity)),
-        ).toISOString()
-      : null;
   return {
     date: input.date,
-    availability: full ? 'full' : any ? 'partial' : 'none',
+    availability:
+      reason === 'available'
+        ? 'full'
+        : reason === 'partial_coverage'
+          ? 'partial'
+          : 'none',
     availabilityReason: reason,
     availabilityBasis: 'required_windows_for_feasible_routes',
     until,

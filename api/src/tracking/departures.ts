@@ -9,6 +9,7 @@ import type {
   RouteResult,
 } from '../recommendations/presentation.ts';
 import type { Route } from '../routes/model.ts';
+import { betterDeparture as better } from '../worker/wasm.ts';
 import type { Candidate, RouteBest, Snapshot } from './model.ts';
 import type { TrackingRow } from './store.ts';
 
@@ -26,15 +27,7 @@ export const betterDeparture = <T extends RouteBest['candidate']>(
   pinned: RouteBest['candidate'] | null,
   best: T | null,
   at: string,
-) =>
-  pinned &&
-  best &&
-  best.departureAt !== pinned.departureAt &&
-  best.departureAt > at &&
-  ['meets', 'not_configured'].includes(best.standards.status) &&
-  (best.score - pinned.score >= 5 || pinned.standards.status === 'below')
-    ? best
-    : null;
+) => (better(pinned, best, at) ? best : null);
 
 export type TrackedDeparture = {
   trackedRideId: string;

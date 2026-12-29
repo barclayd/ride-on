@@ -80,7 +80,7 @@ export function plan(paths, manual = false) {
   const client = files.includes('api/contracts/client.d.ts');
   const assets = touches(map);
 
-  const workerConfig = all || workflow('worker-deploy') || config('api/');
+  const workerConfig = all || workflow('worker-deploy') || config('api/') || touches('api/rust/');
   const database = touches('api/migrations/');
   const api = workerConfig || touches('api/src/');
   const contracts = api || touches('api/contracts/', 'api/scripts/contracts.ts', fixtures);

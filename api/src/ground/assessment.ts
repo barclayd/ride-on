@@ -1,4 +1,5 @@
 import type { Route } from '../routes/model.ts';
+import { groundDistances } from '../worker/wasm.ts';
 import { DAY, dateKey, dayStart, HOUR, hourFloor } from './contracts.ts';
 import { routeExposure } from './spatial.ts';
 import {
@@ -77,13 +78,32 @@ export const assessGround = (
     ),
     routes: routes.map((route) => {
       const exposure = routeExposure(route, false);
-      const sections = exposure.sections.map((section) => {
+      // One buffer keeps the distance calculations independent of display fields.
+      const distances = new Float64Array(exposure.sections.length * 6);
+      const sections = exposure.sections.map((section, index) => {
         const arrival =
           departure +
           ((section.fromM + section.toM) / 2 / (speedKph * 1000)) * HOUR;
         const cutoff = hourFloor(arrival);
         const snapshot = timelines.get(section.cellId)?.get(cutoff);
         const material = materialFor(section.surface);
+        const estimate = estimateGround(snapshot, material);
+        const offset = index * 6;
+        distances[offset] = section.fromM;
+        distances[offset + 1] = section.toM;
+        distances[offset + 2] =
+          (material === 'unresolved' ? 1 : 0) |
+          (estimate.status === 'freeze-thaw-uncertain' ? 2 : 0) |
+          (!timelines.has(section.cellId) ? 4 : 0);
+        distances[offset + 3] = estimate.range
+          ? CONDITIONS.indexOf(estimate.range.lower)
+          : -1;
+        distances[offset + 4] = estimate.condition
+          ? CONDITIONS.indexOf(estimate.condition)
+          : -1;
+        distances[offset + 5] = estimate.range
+          ? CONDITIONS.indexOf(estimate.range.upper)
+          : -1;
         return {
           ...section,
           material,
@@ -99,34 +119,12 @@ export const assessGround = (
                 staleHours: snapshot.staleHours,
               }
             : null,
-          ...estimateGround(snapshot, material),
+          ...estimate,
         };
       });
-      const distanceWhere = (
-        matches: (s: (typeof sections)[number]) => boolean,
-      ) =>
-        sections.reduce(
-          (sum, s) => sum + (matches(s) ? s.toM - s.fromM : 0),
-          0,
-        );
-      const exposureM = distanceWhere(() => true);
-      const estimatedM = distanceWhere((s) => s.status === 'estimated');
-      let longest: { fromM: number; toM: number; distanceM: number } | null =
-        null;
-      let runStart = 0;
-      let runEnd = -1;
-      for (const section of sections) {
-        if (
-          section.status === 'estimated' &&
-          (section.condition === 'muddy' || section.condition === 'difficult')
-        ) {
-          if (runEnd !== section.fromM) runStart = section.fromM;
-          runEnd = section.toM;
-          const distanceM = runEnd - runStart;
-          if (!longest || distanceM > longest.distanceM)
-            longest = { fromM: runStart, toM: runEnd, distanceM };
-        } else runEnd = -1;
-      }
+      const totals = groundDistances(distances);
+      const exposureM = totals[0] as number;
+      const estimatedM = totals[1] as number;
       return {
         routeId: route.id,
         sourceHash: route.sourceHash,
@@ -145,48 +143,31 @@ export const assessGround = (
           estimatedM,
           unknownM: exposureM - estimatedM,
           excludedPavedOrNonCyclingM: route.distanceM - exposureM,
-          unresolvedMaterialM: distanceWhere(
-            (s) => s.material === 'unresolved',
-          ),
-          freezeThawUncertainM: distanceWhere(
-            (s) => s.status === 'freeze-thaw-uncertain',
-          ),
-          omittedCellM: distanceWhere((s) => !timelines.has(s.cellId)),
+          unresolvedMaterialM: totals[2] as number,
+          freezeThawUncertainM: totals[3] as number,
+          omittedCellM: totals[4] as number,
           estimatedFractionOfExposure: exposureM
             ? estimatedM / exposureM
             : null,
         },
         estimatedDistanceM: Object.fromEntries(
-          CONDITIONS.map((condition) => [
+          CONDITIONS.map((condition, i) => [
             condition,
-            distanceWhere(
-              (s) => s.status === 'estimated' && s.condition === condition,
-            ),
+            totals[5 + i] as number,
           ]),
         ),
         muddyOrDifficultM: {
-          // Scenario bounds apply only to sections with a known surface response.
-          // Unknown/unassessed distance is reported separately, never set to firm.
-          lowerScenario: distanceWhere(
-            (s) =>
-              s.status === 'estimated' &&
-              !!s.range &&
-              CONDITIONS.indexOf(s.range.lower) >= 2,
-          ),
-          centralScenario: distanceWhere(
-            (s) =>
-              s.status === 'estimated' &&
-              !!s.condition &&
-              CONDITIONS.indexOf(s.condition) >= 2,
-          ),
-          upperScenario: distanceWhere(
-            (s) =>
-              s.status === 'estimated' &&
-              !!s.range &&
-              CONDITIONS.indexOf(s.range.upper) >= 2,
-          ),
+          lowerScenario: totals[9] as number,
+          centralScenario: totals[10] as number,
+          upperScenario: totals[11] as number,
         },
-        longestEstimatedMuddyStretch: longest,
+        longestEstimatedMuddyStretch: totals[14]
+          ? {
+              fromM: totals[12] as number,
+              toM: totals[13] as number,
+              distanceM: totals[14] as number,
+            }
+          : null,
         sections,
       };
     }),

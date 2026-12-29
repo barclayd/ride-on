@@ -38,13 +38,15 @@ Read `../docs/weather-provider-choices.md` for the public Apple Weather / Met Of
 
 ```sh
 bun install --frozen-lockfile
+rustup target add wasm32-unknown-unknown
+bun run build:rust      # compile the Worker and generate local bindings
 bun run migrate:local   # initialize/update local D1
 bun run dev:session     # create a 24-hour local D1 session (never production)
 bun run dev             # local Workers runtime
-bun run check           # types + lint + unit + MSW 3 Workers integration tests
+bun run check           # Rust build, format, tests, types, lint, contracts and integration
 bun run test:unit       # Bun unit tests
 bun run test:integration # Node 24+; real Workers/D1/KV, mocked HTTP boundary
-bun run build:check     # bundle only; no deployment
+bun run build:check     # run the Wrangler bundle against local D1
 bun run bindings        # regenerate Env after wrangler.jsonc changes
 bun run lint:fix
 ```
@@ -53,8 +55,9 @@ bun run lint:fix
 
 - `src/strava/`: owner-bound handoff, live cycling history and date-only activity history and temporary matching evidence through Stitch’s private named service binding. Grouped `/history` APIs, D1 import/push outboxes and the shared monitoring queue are documented in `../docs/strava.md`. Dan chose date-only retention and confirmation for uncertain matches: clear 90%+ matches log automatically, while 50–89%, ambiguous, mixed-direction and incomplete matches remain suggestions until confirmed; preserve source deletion, disconnect cleanup, and seven-day evidence expiry.
 
-- `src/app.ts`: HTTP composition; `createApp` accepts test dependencies. `src/index.ts` owns Worker lifecycle exports.
-- `src/schemas/`, `src/http/`, `contracts/`: API-owned schemas, route registration and generated portable contracts. See `docs/protocol.md` for explicit coverage and parser compatibility.
+- `rust/src/lib.rs` and `router.rs` dispatch requests. `jobs.rs` handles scheduled and queue events. See [the Rust Worker guide](../docs/rust-api.md) for the implementation boundaries, build, benchmarks and parity checks.
+- `src/app.ts` supplies request-local bindings from `src/worker/`. `createApp` accepts test dependencies. `src/index.ts` exports the Worker entry points.
+- `src/schemas/`, `src/http/`, `contracts/`: API-owned schemas, OpenAPI metadata and generated portable contracts. See `docs/protocol.md` for explicit coverage and parser compatibility.
 - `src/identity/`: Better Auth Google/Apple/passkeys, session-only access, stable owner bindings and PKCE browser handoff. See `../docs/authentication.md`.
 - `src/agents/`: shared MCP/HTTP agent operations. `/agent/v1/*` uses scoped account API keys; `/mcp` stays OAuth-only. Key management requires account sessions. See `../docs/agent-api.md`. App APIs remain session-only; key management is backend-only apart from the isolated phone approval flow for internal setup.
 - `src/body.ts`, `request.ts`, `errors.ts`: bounded input and errors.
