@@ -168,7 +168,7 @@ const menu = (
 const times = (values: string[]) =>
   values.map((value) => ({ value, label: value }));
 /** Native radios, so arrow keys move the choice. */
-const segments = (
+export const segments = (
   name: string,
   options: Option[],
   value: string | null,
@@ -192,7 +192,7 @@ const segments = (
     ))}
   </fieldset>
 );
-const stepper = (
+export const stepper = (
   [less, more]: [string, string],
   step: (by: -1 | 1) => void,
 ) => (
