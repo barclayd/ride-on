@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API `2026-12-29` adds [route deletion](#delete-a-route) and starts [date-based releases](#api-release-versions).
+
 API v0.56.0 adds [`GET /routes/<id>/gpx`](#download-a-route-as-gpx), which downloads a saved route's track as a GPX file. `get_route_file` returns the same file to agents.
 
 API v0.55.0 adds [route elevation](#route-elevation): 100 heights along a saved route, for drawing its profile. Scores and `ascentM` don't use them.
@@ -593,6 +595,22 @@ Content-Disposition: attachment; filename="route.gpx"; filename*=UTF-8''Dales%20
 - `404 GEOMETRY_UNAVAILABLE` means the route has no stored line. Its `geometryStatus` in
   `GET /routes` says so in advance.
 
+## Delete a route
+
+`DELETE /routes/<id>` requires the owner's session and returns 204 with no body.
+Missing routes, including previously deleted ones, and routes owned by someone
+else return `404 ROUTE_NOT_FOUND`.
+Agents cannot delete routes. Importing the same source again creates a new ID.
+
+Deletion stops active tracking for this route and keeps the tracking history.
+If shortlisted, the route is removed in the same transaction. The remaining
+order is preserved, `updatedAt` is refreshed and the shortlist version advances
+once. Deleting an unselected route leaves the shortlist unchanged.
+
+Score baselines, score changes and matched Strava ride dates for the route are
+removed. Manual ride logs retain their snapshots and still count towards
+Recently Ridden. The saved line is kept while another route or log uses it.
+
 ## Saved shortlist
 
 The library contains imported rides; the shortlist contains the small set the rider
@@ -1083,8 +1101,8 @@ If the fixed slot cannot be assessed, `best` and `betterDeparture` are null,
 `status` is `unavailable`, and `reasonCode` is `forecast_unavailable`,
 `pinned_departure_no_longer_fits`, `route_unavailable` or `missing_elevation`.
 The marker retains the slot and current estimated finish. No other departure
-replaces it. A deleted tracked route can still return this unavailable entry;
-other missing route IDs retain the ordinary 404 behavior.
+replaces it. Deleting a route stops tracking. Older active records with a
+missing route can still return `route_unavailable`. Other missing IDs return 404.
 
 Ranking order, `recommendation`, `minimumStandardsStatus`, route verdict and
 coverage counts treat the fixed departure as that route's only candidate.
@@ -1800,6 +1818,9 @@ arrived in v0.10.0 with algorithm `comfort-v0.8`. Ride history and recent-route
 preferences are v0.11.0 (`comfort-v0.9`). Planned snapshots, next-window suggestions
 and route-history summaries are v0.12.0. Safari extension sign-in is v0.13.0;
 the single Met Office choice is v0.14.0 (algorithm unchanged at `comfort-v0.9`).
+
+### API release versions
+
 `GET /health` reports the running API `version`, `algorithmVersion` and Git
 `revision` (null for an untagged local/manual build). From `2026-12-29`, the API
 version is the UTC release date (`YYYY-MM-DD`). Further API releases that day

@@ -1,6 +1,6 @@
 # Ride tracking API
 
-API v0.40.0. Scoring remains `comfort-v0.17`. Tracking saves **one active plan per account**, preserves the recommendation the rider accepted, and supports explicit refreshes plus [scheduled monitoring and Apple push delivery](ride-monitoring.md). Tracking is separate from completed rides (`/rides`).
+Tracking saves **one active plan per account**, preserves the recommendation the rider accepted, and supports explicit refreshes plus [scheduled monitoring and Apple push delivery](ride-monitoring.md). Tracking is separate from completed rides (`/rides`).
 
 ## Client flow
 
@@ -174,7 +174,7 @@ Plans become inactive at their current estimated finish without requiring a sche
 
 `DELETE /tracked-rides/{id}?permanent=true` erases an **inactive** plan and its assessments. Active plans return `409 TRACKING_ACTIVE`; stop first. Repeated erasure returns 204. Minimal opaque action tombstones remain to prevent replay resurrection. Shared routes, geometry and completed rides are untouched.
 
-Removing a route from the shortlist does not stop tracking. A missing/deleted library course does not delete the plan or its history; refresh reports `route_unavailable`. Sign-out does not remove account-owned plans.
+Removing a route from the shortlist leaves tracking active. [Deleting it from the library](api.md#delete-a-route) stops tracking with `endedReason: "stopped"` and keeps the baseline and assessments. Old references for the deleted route cannot start another tracked ride. For older active records whose course is missing, refresh still reports `route_unavailable`. Sign-out does not remove account-owned plans.
 
 There is no account-deletion endpoint in the current API. A future account-erasure implementation must include all `tracking_*` tables and `tracked_rides` using the stable owner ID before removing its identity binding, including action tombstones and transient references. Do not cascade route deletion into retained tracking history.
 
