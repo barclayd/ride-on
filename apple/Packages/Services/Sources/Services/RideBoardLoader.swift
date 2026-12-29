@@ -383,10 +383,7 @@ extension RideBoardLoader {
         var timeZone: String?
     }
 
-    struct SelectionResponse: Decodable, Sendable {
-        struct Selection: Decodable, Sendable { var routeIds: [String]; var version: Int? }
-        var selection: Selection
-    }
+    typealias SelectionResponse = RouteSelectionResponse
 
     struct UserResponse: Decodable, Sendable {
         struct User: Decodable, Sendable { var id: String?; var version: Int; var settings: Settings? }

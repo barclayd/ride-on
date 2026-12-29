@@ -178,10 +178,7 @@ public struct FixtureHealthStore: HealthStoreProviding {
     }
 }
 
-/// Deterministic Strava fake: an actor (not a struct) since it has to track
-/// "connected" state across calls the same way the real token-backed live
-/// client does — a plain struct's state wouldn't survive between calls on
-/// the shared `AppServices.fixtures` instance.
+/// Deterministic Strava connection for fixture onboarding and import tests.
 public actor FixtureStravaClient: StravaClientProtocol {
     private var connectedFlag = false
 

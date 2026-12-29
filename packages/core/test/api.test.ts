@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { ApiError, createApi } from '../src/api';
+import contract from '../../../api/contracts/openapi.json';
+import { ApiError, createApi, productionApiUrl } from '../src/api';
 
 const fetched = spyOn(globalThis, 'fetch');
 afterEach(() => fetched.mockReset());
@@ -23,6 +24,10 @@ const sent = () => {
     headers: init?.headers,
   };
 };
+
+test('production clients use the server published in OpenAPI', () => {
+  expect(contract.servers[0]?.url).toBe(productionApiUrl);
+});
 
 test('a read carries the token, and a refreshed one is kept', async () => {
   answer(Response.json({ ok: 1 }, { headers: { 'set-auth-token': 'new' } }));

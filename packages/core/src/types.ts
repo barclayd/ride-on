@@ -1,9 +1,11 @@
-import type { components } from '../../../api/contracts/client';
+import type { components, operations } from '../../../api/contracts/client';
 
-// Live API contracts (v0.12.0): api/src/recommendations/input.ts, docs/api.md and docs/ride-history.md.
-// Fields the extension needs but the API lacks are in docs/extension-api-brief-v2.md, -v3.md and -v4.md.
-
-type SurfaceInput = components['schemas']['SurfaceInput'];
+// OpenAPI covers the route library. Forecast and tracking types follow docs/api.md.
+export type SelectionUpdate =
+  operations['updateSelection']['requestBody']['content']['application/json'];
+export type PlanUpdate =
+  operations['putRoutePlan']['requestBody']['content']['application/json'];
+export type RoutePlan = components['schemas']['RoutePlan'];
 
 export type Climbing = 'flatter' | 'neutral' | 'hillier';
 export type Distance = { minKm: number; maxKm: number };
@@ -121,25 +123,11 @@ export type SettingsPatch = {
   weatherProviderId?: string;
 };
 
-export type RouteSummary = {
-  id: string;
-  name: string;
-  distanceM: number;
-  source: { providerId: string; externalId: string } | null;
-  version: number;
-  updatedAt: string;
-  surfaceSummary?: {
-    status: 'complete' | 'partial' | 'unavailable';
-    pavedM: number;
-    unpavedM: number;
-    nonCyclingM: number;
-    unknownM: number;
-    classifiedFraction: number;
-    unpavedFraction: number | null;
-    source: SurfaceInput['source'] | null;
-    capturedAt: string | null;
-  };
-};
+// Cached extension routes can predate the surface summary.
+export type RouteSummary = Pick<
+  components['schemas']['RouteSummary'],
+  'id' | 'name' | 'distanceM' | 'source' | 'version' | 'updatedAt'
+> & { surfaceSummary?: components['schemas']['SurfaceSummary'] };
 export type Selection = components['schemas']['SelectionResponse']['selection'];
 
 export type Standard =

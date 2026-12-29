@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// API sessions use the existing iOS App Group's keychain so the share extension
-/// can import into the signed-in account. Strava and macOS retain their own store.
+/// can import into the signed-in account. macOS retains its own store.
 public enum KeychainStore {
     private static func query(_ account: String) -> [String: Any] {
         var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,

@@ -12,6 +12,7 @@ import {
   type RideSummary,
   type RouteSummary,
   type Selection,
+  type SelectionUpdate,
   type SettingsPatch,
   type User,
   type WeatherProvider,
@@ -614,7 +615,7 @@ const writeSelection = async (change: (routeIds: string[]) => string[]) => {
       body: {
         expectedVersion: selection.version,
         routeIds: change(selection.routeIds),
-      },
+      } satisfies SelectionUpdate,
     });
   const { selection } = await readState();
   let result: { selection: Selection };

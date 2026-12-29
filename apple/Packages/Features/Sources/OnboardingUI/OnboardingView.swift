@@ -15,7 +15,6 @@ import SharedUI
 /// reactively swaps to `RootView` with no relaunch needed.
 public struct OnboardingView: View {
     @Environment(PreferencesStore.self) private var preferencesStore
-    @Environment(\.services) private var services
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var step = 0
@@ -121,23 +120,18 @@ public struct OnboardingView: View {
     }
 
     private func connectStrava() {
-        // The old direct-token client is retained for fixture tests only. Live
-        // connections require a Ride On login and are managed in Preferences.
+        // Live connections require a signed-in account and are managed in Preferences.
         guard FixtureWorld.isEnabled else { return }
         isConnectingStrava = true
         Task {
-            try? await StravaConnect.connect(using: services.strava)
-            let connected = await services.strava.isConnected()
-            let routes = connected ? ((try? await services.strava.importedRoutes()) ?? []) : []
+            let client = FixtureStravaClient()
+            try? await client.exchangeToken(code: "fixture-auth-code")
+            let connected = await client.isConnected()
+            let routes = connected ? ((try? await client.importedRoutes()) ?? []) : []
             isConnectingStrava = false
             isStravaConnected = connected
             if !routes.isEmpty {
-                // ponytail: a static "connected" preset, not the real
-                // `SpeedModelDerivation` from 3 months of activity history
-                // (`StravaActivitySyncService`, You → Speed & Climbing) —
-                // that fetch is too slow to block an onboarding step on.
-                // Just makes the prefill UX real end-to-end; the real
-                // derivation runs post-onboarding on demand.
+                // Only the fixture flow prefills example speeds.
                 preferencesStore.preferences.speedKphBySurface = [
                     .paved: 27, .busyRoad: 24, .unpaved: 18, .path: 15,
                 ]

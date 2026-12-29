@@ -5,7 +5,7 @@ import Domain
 
 /// End-to-end check of `SnapshotProjection` against a REAL `MKMapSnapshotter`
 /// render (needs network for map tiles, so skipped unless
-/// RUN_LIVE_SNAPSHOT_TEST=1 — same pattern as LiveClassifyIntegrationTests).
+/// RUN_LIVE_SNAPSHOT_TEST=1 — same pattern as LiveAPIContractTests).
 ///
 /// Exists because the projection has failed twice in ways an offline test
 /// can't see: image point-space vs pixel-space confusion, and macOS's

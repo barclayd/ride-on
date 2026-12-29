@@ -1,5 +1,9 @@
 import { addDays } from '@ride-on/core/format';
-import type { NextWindow, NextWindows } from '@ride-on/core/types';
+import type {
+  NextWindow,
+  NextWindows,
+  SelectionUpdate,
+} from '@ride-on/core/types';
 import { TypedEventTarget } from 'remix/component';
 import {
   api,
@@ -816,7 +820,10 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       api('/api/route-selection', {
         method: 'PUT',
         headers: json,
-        body: JSON.stringify({ expectedVersion: this.#version, routeIds }),
+        body: JSON.stringify({
+          expectedVersion: this.#version,
+          routeIds,
+        } satisfies SelectionUpdate),
       });
     let response = await put(this.shortlist);
     if (response.status === 409) {

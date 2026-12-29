@@ -39,6 +39,7 @@ test('a refreshed token becomes the session cookie and never reaches the browser
     headers: { 'cf-connecting-ip': '192.0.2.1' },
   });
   const response = await callApi(api, from, '/auth/me', 'old');
+  expect(sent?.url).toBe('https://api.ride-on.cc/auth/me');
   expect(sent?.headers.get('Authorization')).toBe('Bearer old');
   expect(sent?.headers.get('cf-connecting-ip')).toBe('192.0.2.1');
   expect(response.headers.has('set-auth-token')).toBe(false);

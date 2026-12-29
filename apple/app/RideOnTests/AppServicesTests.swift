@@ -16,8 +16,14 @@ final class AppServicesTests: XCTestCase {
 
         let rides = try await services.health.recentCyclingRides(since: .distantPast)
         XCTAssertEqual(rides, [])
+    }
 
-        let routes = try await services.strava.importedRoutes()
+    func testFixtureStravaConnection() async throws {
+        let client = FixtureStravaClient()
+        try await client.exchangeToken(code: "fixture-auth-code")
+        let connected = await client.isConnected()
+        XCTAssertTrue(connected)
+        let routes = try await client.importedRoutes()
         XCTAssertEqual(routes.first?.name, FixtureWorld.sampleRoute.name)
     }
 }

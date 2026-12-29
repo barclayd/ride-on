@@ -1,3 +1,6 @@
+// The deployed release is identified by GET /health. Its date never goes in the URL.
+export const productionApiUrl = 'https://api.ride-on.cc';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
