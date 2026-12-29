@@ -1,13 +1,14 @@
 import SwaggerParser from '@apidevtools/swagger-parser';
 import openapiTS, { astToString } from 'openapi-typescript';
 import { createApp } from '../src/app.ts';
+import { API_VERSION } from '../src/version.ts';
 
 const app = createApp({ log: false });
 const document = app.getOpenAPI31Document({
   openapi: '3.1.0',
   info: {
     title: 'Ride On API',
-    version: '0.56.0',
+    version: API_VERSION,
     description:
       'Library, shortlist and profile contracts. See coverage.json and docs/protocol.md for the remaining API surface.',
   },

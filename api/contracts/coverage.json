@@ -1,5 +1,6 @@
 {
   "documented": [
+    "DELETE /routes/{id}",
     "DELETE /users/me/pause",
     "GET /health",
     "GET /route-selection",

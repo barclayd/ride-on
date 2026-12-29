@@ -23,6 +23,7 @@ export {
 import type { ListRoutesQuery } from '../schemas/library-input.ts';
 export type RouteStore = Readonly<{
   save: (ownerId: string, route: Route) => Promise<void>;
+  delete: (ownerId: string, id: string, now: string) => Promise<boolean>;
   getMany: (
     ownerId: string,
     ids: readonly string[],
@@ -86,6 +87,43 @@ export const createD1RouteStore = (db: D1Database): RouteStore => ({
         JSON.stringify(route),
       )
       .run();
+  },
+  delete: async (ownerId, id, now) => {
+    // Retained tracking history and selections have no route foreign key.
+    // Guard both so a missing route is a no-op even for legacy records.
+    const owned =
+      'EXISTS (SELECT 1 FROM routes WHERE owner_id = ?1 AND id = ?2)';
+    const results = await db.batch([
+      db
+        .prepare(`UPDATE tracked_rides
+        SET state = 'inactive', ended_at = ?3, ended_reason = 'stopped',
+            version = version + 1, lease_token = NULL, lease_until = NULL
+        WHERE owner_id = ?1 AND route_id = ?2 AND state = 'active' AND ${owned}`)
+        .bind(ownerId, id, now),
+      db
+        .prepare(`UPDATE route_selections SET version = version + 1,
+        selection_json = json_set(selection_json, '$.version', version + 1, '$.updatedAt', ?3,
+          '$.routeIds', json((SELECT json_group_array(value) FROM
+            (SELECT value FROM json_each(selection_json, '$.routeIds') WHERE value <> ?2 ORDER BY key))))
+        WHERE owner_id = ?1 AND ${owned}
+          AND EXISTS (SELECT 1 FROM json_each(selection_json, '$.routeIds') WHERE value = ?2)`)
+        .bind(ownerId, id, now),
+      db
+        .prepare(`DELETE FROM ride_geometries WHERE owner_id = ?1
+        AND source_hash = (SELECT json_extract(route_json, '$.sourceHash') FROM routes
+          WHERE owner_id = ?1 AND id = ?2)
+        AND NOT EXISTS (SELECT 1 FROM rides r
+          WHERE r.owner_id = ?1 AND r.source_hash = ride_geometries.source_hash)
+        AND NOT EXISTS (SELECT 1 FROM routes o WHERE o.owner_id = ?1 AND o.id <> ?2
+          AND json_extract(o.route_json, '$.sourceHash') = ride_geometries.source_hash)`)
+        .bind(ownerId, id),
+      db
+        .prepare(
+          'DELETE FROM routes WHERE owner_id = ? AND id = ? RETURNING id',
+        )
+        .bind(ownerId, id),
+    ]);
+    return results.at(-1)?.results.length === 1;
   },
   getMany: async (ownerId, ids) => {
     if (!ids.length) return [];
