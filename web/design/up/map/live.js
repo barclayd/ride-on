@@ -4,7 +4,7 @@
 // RideOnLive.mount(el, { pad, onHover(keys, x, y), onSelect(keys), onScrub(t), onReady() }) resolves to
 // { set(state), fit(key, pad, ms), project(key, t) }. state: { colors: { key: '#hex' }, sel, hover,
 // wind: [[t|c|h|l, from, to], …] as fractions or null, scrub: fraction or null, pin: the scrubbed
-// point's label, hide: no lines at all }.
+// point's label, hide: no lines at all, gone: keys of deleted routes }.
 // fit('gb') rests on Great Britain.
 (() => {
   const before = 'roads_labels_minor'
@@ -108,7 +108,8 @@
       set(next) {
         const key = JSON.stringify(next)
         if (key === last.key) return
-        const { colors, sel: chosen, hover, wind, scrub, pin: label, hide } = next
+        const { colors, sel: chosen, hover, wind, scrub, pin: label, hide, gone = [] } = next
+        for (const id of ['routes-hit', 'routes-casing', 'routes-line']) map.setFilter(id, ['!', ['in', ['get', 'id'], ['literal', gone]]])
         for (const id of ['routes-hit', 'routes-casing', 'routes-line', 'top-casing', 'top-line']) map.setLayoutProperty(id, 'visibility', hide ? 'none' : 'visible')
         for (const r of routes)
           map.setFeatureState({ source: 'routes', id: r.key }, { c: colors[r.key] || UNSCORED, on: !!colors[r.key], dim: !!chosen && chosen !== r.key, sel: chosen === r.key })
