@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+The [Rust Worker](rust-api.md) keeps the public API and scoring versions unchanged. The revision in `GET /health` identifies the deployed build.
+
 API `2026-12-29.2` adds [planned rides](#planned-rides) and [display-only recommendations](#display-only-recommendations).
 
 API `2026-12-29` adds [route deletion](#delete-a-route) and starts [date-based releases](#api-release-versions).
@@ -38,7 +40,7 @@ API v0.38.0 adds per-ride alert switches, a 50% rain warning, feels-like cold wa
 
 API v0.37.0 adds [Chrome Web Push and Safari companion delivery](ride-monitoring.md#chrome-and-safari-delivery-api-v0370), transport-specific readiness and an authenticated browser view for notification taps. Monitoring policy and scoring are unchanged.
 
-Implemented on 9 October, calibrated and first deployed on 10 October 2026. TypeScript, Hono and Cloudflare Workers;
+The original TypeScript and Hono service first deployed on 10 October 2026.
 D1 stores route facts, source identities, shortlists, ride history and user profiles, KV caches forecasts, and a deterministic evaluator ranks
 route/departure combinations. This replaces the legacy classification and Strava
 OAuth endpoints. The existing app clients have not yet been migrated.
@@ -1936,7 +1938,7 @@ the initial deployment. Network wait is separate from CPU time. The full compari
 workload requires Workers Paid limits, particularly for weather subrequests.
 No subscription or plan was changed. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
 
-CI selects checks for each pull request with Node 24 and Bun 1.4.0.
+CI uses Node 24, Bun 1.4.0 and Rust with the `wasm32-unknown-unknown` target for the Worker.
 Merging Worker source, migrations, dependency or build configuration changes
 to main applies pending D1 migrations and publishes the Worker. Deploys reuse
 successful checks for the same merge tree or run the full suite. Deployment uses
@@ -1952,7 +1954,7 @@ makes the workflow fail visibly. Use `gh workflow run worker-deploy.yml --ref ma
 to retry a deployment; manual runs on other branches are skipped. Production
 deployments are serialized and an in-progress deployment is not cancelled.
 
-For an authorized manual deployment from `api/`:
+For an authorized manual deployment from `api/`, install Rust and run `rustup target add wasm32-unknown-unknown` first.
 
 ```sh
 bun run check

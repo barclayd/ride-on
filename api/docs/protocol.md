@@ -1,9 +1,9 @@
 # Wire contracts
 
-The API continues to run on Cloudflare Workers with Bun tooling. It retains its
-D1/KV/R2/Queues, service bindings, production IDs, migrations and compatibility
-date. This change moves source from `worker/` to `api/`; it does not change the
-public service URL or deploy resources.
+The [Rust API](../../docs/rust-api.md) runs as WebAssembly in the same
+Cloudflare Worker. D1, KV, queues, service bindings, migrations, compatibility
+date and public URLs stay the same. Run `bun run build:rust` after installing
+dependencies and whenever Rust changes. Wrangler runs this step automatically.
 
 ## API releases
 
@@ -23,39 +23,37 @@ and rejects stale output. It is part of `bun run check`.
 The 21 covered operations include health, profiles, pausing and resuming,
 shortlists, planned rides, source discovery, GPX import and upload, library listing, route
 deletion and reads of route details, surface, geometry, elevation and GPX.
-`coverage.json` derives its documented and remaining-handler lists from the router.
+`coverage.json` derives its documented and remaining-handler lists from the Rust router.
 It is not a claim that all existing API operations are described by OpenAPI.
 
 Recommendation, tracking, history, push and integration endpoints retain their
-existing handlers, validators and protocol documentation. Better Auth owns its
+existing validators and protocol documentation. Better Auth owns its
 `/api/auth/*` protocol. Their next contract extraction should preserve those
 boundaries rather than representing them as unconstrained generated DTOs.
 The account-key management and `/agent/v1/*` endpoints are documented in
 [the agent HTTP API](../../docs/agent-api.md), outside this generated contract.
-The HTTP agent and MCP transports share strict schemas and handlers in
-`src/agents/service.ts`; their score outputs and cross-transport imports are
+The HTTP agent and MCP transports share schemas in `src/agents/service.ts` and operations in
+`rust/src/agents.rs`. Their score outputs and cross-transport imports are
 checked for parity in the Workers integration suite.
 See [the API reference](../../docs/api.md), [authentication](../../docs/authentication.md),
 [tracking](../../docs/ride-tracking-api.md) and [Strava](../../docs/strava.md).
 
 ## Registration and validation
 
-`createRoute` descriptors are passed to `registerRoute`, which registers both
-OpenAPI metadata and the actual method/path/handler on OpenAPIHono. Existing
-handlers still use `readJsonBody`/`validateInput` with the **same schema instance**
-used in the descriptor. This deliberately retains bounded byte reads, fatal
-UTF-8 handling, media checks and existing error messages; it does not add a
-second automatic JSON read. Queries preserve the existing first-value semantics.
-Authenticated middleware remains before parsing. Raw/multipart GPX keeps its
-original 5 MB/5.1 MB limits and XML-specific validation. JSON route imports keep
-the 6 MB outer limit; ordinary JSON bodies keep the 64 KB default.
+Register each operation in `rust/src/router.rs`, including the appropriate
+access policy, and dispatch it in `rust/src/lib.rs`. Document covered operations
+with `createRoute` descriptors in `src/http/library.ts`. The registry is used for
+OpenAPI generation. Rust selects the operation, byte limit and schema, and the
+Worker adapter invokes the shared Zod schema through `validateInput`. Each body
+is read once with fatal UTF-8 decoding. Queries preserve first-value semantics.
+Authentication runs before parsing on protected routes. Raw and multipart GPX
+retain their respective 5 MB and 5.1 MB limits. JSON route imports keep the
+6 MB limit. Ordinary JSON bodies default to 64 KB.
 
 Response types are not automatically runtime-validated by Hono. The real
 Workers/D1 integration harness validates covered responses against their
 registered Zod schemas. The contract tests also validate portable JSON Schema,
-including null/omitted required keys, numeric bounds and error envelopes. All
-300 existing integration scenarios remain relevant, including endpoints outside
-the new generated contract.
+including null/omitted required keys, numeric bounds and error envelopes. The integration suite also covers endpoints outside the generated contract.
 
 With `@hono/zod-openapi` 1.6.3, `.nullable()` on the named `Pause` schema
 widens the shared component. `User.pause` uses an explicit union with null so
