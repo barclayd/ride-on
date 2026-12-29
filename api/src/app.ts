@@ -71,6 +71,11 @@ import { importGpx } from './routes/gpx.ts';
 import { gpxDisposition, routeGpx } from './routes/gpx-file.ts';
 import { importSourceRoute } from './routes/import.ts';
 import {
+  deleteRoutePlan,
+  listRoutePlans,
+  putRoutePlan,
+} from './routes/plans.ts';
+import {
   createD1RouteSelectionStore,
   type RouteSelectionStore,
   updateSelectionSchema,
@@ -87,6 +92,7 @@ import {
   storedRouteSummary,
 } from './routes/store.ts';
 import { surfaceSummary } from './routes/surface.ts';
+import { routePlanInputSchema } from './schemas/route-plans.ts';
 import { stravaHistoryRoutes } from './strava/history-routes.ts';
 import { stravaPublicRoutes, stravaRoutes } from './strava/routes.ts';
 import { exactDepartureInput, pinDeparture } from './tracking/departures.ts';
@@ -233,6 +239,8 @@ export const createApp = (
     '/route-sources',
     '/route-imports',
     '/route-selection',
+    '/route-plans',
+    '/route-plans/*',
     '/recommendations',
     '/recommendations/*',
     '/weather-providers',
@@ -446,6 +454,37 @@ export const createApp = (
       );
     }
     return c.json({ selection });
+  });
+  const planTimeZone = async (env: Env, owner: string) =>
+    (await users(env).get(owner))?.settings.timeZone ??
+    defaultSettings.timeZone;
+  registerRoute(app, libraryRoutes.plans, async (c) => {
+    const owner = c.get('ownerId');
+    const today = localDate(now(), await planTimeZone(c.env, owner));
+    const plans = await listRoutePlans(
+      c.env.ROUTES_DB,
+      owner,
+      today.toString(),
+    );
+    return c.json({ plans });
+  });
+  registerRoute(app, libraryRoutes.putPlan, async (c) => {
+    const owner = c.get('ownerId');
+    const routeId = validateInput(z.uuid(), c.req.param('routeId'));
+    const input = await readJsonBody(c, routePlanInputSchema);
+    const plan = await putRoutePlan(
+      c.env.ROUTES_DB,
+      owner,
+      { routeId, ...input },
+      now(),
+      await planTimeZone(c.env, owner),
+    );
+    return c.json({ plan });
+  });
+  registerRoute(app, libraryRoutes.deletePlan, async (c) => {
+    const routeId = validateInput(z.uuid(), c.req.param('routeId'));
+    await deleteRoutePlan(c.env.ROUTES_DB, c.get('ownerId'), routeId);
+    return c.body(null, 204);
   });
   registerRoute(app, libraryRoutes.routes, async (c) => {
     const query = validateInput(listRoutesSchema, c.req.query());
