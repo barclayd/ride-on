@@ -11,7 +11,6 @@ import {
   Settings,
   Sparkles,
   TriangleAlert,
-  Umbrella,
 } from 'lucide-static';
 import {
   clientEntry,
@@ -22,6 +21,7 @@ import {
 } from 'remix/component';
 import { board } from './board.ts';
 import { foot } from './credits.tsx';
+import { dayButton } from './days.tsx';
 import { DetailView } from './detail.tsx';
 import { editView, question } from './edit.tsx';
 import { colour, ICONS, icon, TONES } from './icons.tsx';
@@ -178,11 +178,7 @@ export const Panel = clientEntry(
         return view(
           board.selected,
           1,
-          <DetailView
-            id={board.selected}
-            focus={shown}
-            footer={list?.footer ?? null}
-          />,
+          <DetailView id={board.selected} focus={shown} />,
         );
       }
       if (page && user) {
@@ -515,7 +511,8 @@ export const DayStrip = clientEntry(
 
     return () => {
       const waiting = !board.failed && (!board.library || board.asking);
-      if (!started || board.page === 'library') return null;
+      // A ride has its own week, so there's only ever one set of days to choose from.
+      if (!started || board.selected || board.page === 'library') return null;
       if (!board.days.length && !waiting) return null;
       const today = board.recs
         ? localDate(new Date(), board.recs.timeZone)
@@ -524,25 +521,7 @@ export const DayStrip = clientEntry(
       return (
         <>
           <p class="sr">{summary}</p>
-          {tiles.map((tile) => (
-            <button
-              key={tile.date}
-              class={`day${tile.selected ? ' sel' : ''}${tile.kind === 'off' ? ' off' : ''}`}
-              type="button"
-              aria-pressed={tile.selected}
-              aria-label={tile.label}
-              disabled={tile.kind === 'off'}
-              mix={on('click', () => board.chooseDay(tile.date))}
-            >
-              <span class="day-n">{tile.name}</span>
-              <span class="track">
-                <span class="dbar" style={{ height: `${tile.height}px` }} />
-              </span>
-              <span class={tile.gold ? 'day-s gold' : 'day-s'}>
-                {tile.kind === 'rain' ? icon(Umbrella) : tile.text}
-              </span>
-            </button>
-          ))}
+          {tiles.map((tile) => dayButton(tile, (day) => board.chooseDay(day)))}
         </>
       );
     };
@@ -574,7 +553,9 @@ export const Overlays = clientEntry(
       const { ask, library, pop, toast, recs } = board;
       const pill = !library
         ? !board.failed && 'Loading your routes…'
-        : board.asking && !board.quiet && 'Checking the forecast…';
+        : (board.selected
+            ? board.rideAsking && (board.rideStale || !board.rideRecs)
+            : board.asking && !board.quiet) && 'Checking the forecast…';
       const ranking = (id: string) =>
         recs?.rankings.find((r) => r.routeId === id) ??
         recs?.unranked.find((r) => r.routeId === id);

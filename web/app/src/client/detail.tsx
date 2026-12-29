@@ -1,3 +1,4 @@
+import { localDate } from '@ride-on/core/format';
 import type { Rain } from '@ride-on/core/rain';
 import type { TemperaturePanel } from '@ride-on/core/temperature';
 import type { WindEffect, WindStretch } from '@ride-on/core/types';
@@ -5,6 +6,7 @@ import {
   CalendarPlus,
   ChevronDown,
   ChevronLeft,
+  ChevronsUpDown,
   CircleMinus,
   CirclePause,
   Clock,
@@ -28,6 +30,7 @@ import { type Handle, on, type RemixNode, ref } from 'remix/component';
 import { board } from './board.ts';
 import { ics } from './calendar.ts';
 import { foot, mark } from './credits.tsx';
+import { dayButton } from './days.tsx';
 import {
   type Detail,
   detail,
@@ -37,9 +40,10 @@ import {
   type StateIcon,
 } from './detail.ts';
 import { colour, ICONS, icon, TONES } from './icons.tsx';
-import { Resume } from './prefs.tsx';
+import { Resume, segments, stepper } from './prefs.tsx';
 import { BOX, EFFECTS, profile, spot, WIDTH } from './profile.ts';
-import type { Panel } from './view.ts';
+import { browserToday, footerOf } from './view.ts';
+import { stepWindow, type When } from './when.ts';
 
 const NOTES: Record<NoteIcon, string> = {
   limit: TriangleAlert,
@@ -652,31 +656,90 @@ const scoredTop = (id: string, scored: Scored) => (
         </div>
       )}
     </div>
-    {section(
-      'Departure',
-      <>
-        <div class="dtiles">
-          {scored.departures.map((tile, i) => (
-            <button
-              key={i}
-              class={tile.selected ? 'dtile sel' : 'dtile'}
-              type="button"
-              aria-pressed={tile.selected}
-              mix={on('click', () => board.depart(i))}
-            >
-              <span class="sub">{tile.day}</span>
-              <b>{tile.time}</b>
-              <span class="dscore">
-                <span class={tile.gold ? 'gold' : undefined}>{tile.score}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-        <div class="sub note-u">{scored.departuresNote}</div>
-      </>,
-    )}
   </>
 );
+
+/** When to Ride (SPEC §7.9): this ride's own days, starts and window. */
+const whenCard = (
+  when: When,
+  departures: Scored['departures'],
+  open: boolean,
+  toggle: () => void,
+) => {
+  const ends = (side: 'start' | 'end', name: string) => (
+    <div class="wown">
+      <span>{name}</span>
+      <b>{when.own[side]}</b>
+      {stepper([`${name}, earlier`, `${name}, later`], (by) =>
+        board.chooseRideWindow(stepWindow(when.own, side, by)),
+      )}
+    </div>
+  );
+  return (
+    <div class="when">
+      {section(
+        'When to Ride',
+        <div class="card">
+          <fieldset class="rweek" aria-label="This ride's best score each day">
+            {when.tiles.map((tile) =>
+              dayButton(tile, (day) => board.chooseRideDay(day)),
+            )}
+          </fieldset>
+          {departures.length > 0 && (
+            <div class="dtiles">
+              {departures.map((tile, i) => (
+                <button
+                  key={i}
+                  class={tile.selected ? 'dtile sel' : 'dtile'}
+                  type="button"
+                  aria-pressed={tile.selected}
+                  mix={on('click', () => board.depart(i))}
+                >
+                  <b>{tile.time}</b>
+                  <span class="dscore">
+                    <span class={tile.gold ? 'gold' : undefined}>
+                      {tile.score}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div class="wtime">
+            <button
+              class="wt"
+              type="button"
+              aria-expanded={open}
+              mix={on('click', toggle)}
+            >
+              <span>Ride window</span>
+              <span class="menu">
+                {when.text}
+                {icon(ChevronsUpDown)}
+              </span>
+            </button>
+            {open &&
+              segments('Ride window', when.modes, when.mode, (mode) =>
+                board.chooseRideWindow(
+                  mode === 'own'
+                    ? when.own
+                    : mode === 'daylight'
+                      ? 'daylight'
+                      : null,
+                ),
+              )}
+            {open && when.mode === 'own' && (
+              <>
+                {ends('start', 'Leave after')}
+                {ends('end', 'Back by')}
+              </>
+            )}
+          </div>
+        </div>,
+      )}
+    </div>
+  );
+};
 
 const scoredRest = (scored: Scored) => (
   <>
@@ -723,11 +786,11 @@ export function DetailView(
     id: string;
     /** Opened from the list, so the keyboard goes with it. */
     focus: boolean;
-    footer: Panel['footer'];
   }>,
 ) {
   let scrolled = false;
   let calendar = false;
+  let timing = false;
 
   const actions = (d: Detail) => (
     <div class="list acts">
@@ -814,16 +877,30 @@ export function DetailView(
   );
 
   return () => {
-    const { id, focus, footer } = handle.props;
-    const { library } = board;
+    const { id, focus } = handle.props;
+    const { library, rideRecs, rideDay, user } = board;
+    const now = new Date();
     const route = library?.routes.find((r) => r.id === id);
     const d =
       route &&
       detail({
         route,
         listed: board.shortlist.includes(id),
-        recs: board.recs,
-        recsFailed: board.recsFailed && !board.asking,
+        recs: rideRecs,
+        recsFailed: board.rideFailed,
+        pick: board.ridePick,
+        when:
+          user && rideDay
+            ? {
+                week: board.week,
+                day: rideDay,
+                window: board.rideWindow,
+                usual: user.settings.planning.window,
+                today: rideRecs
+                  ? localDate(now, rideRecs.timeZone)
+                  : browserToday(),
+              }
+            : null,
         paused: board.paused,
         departure: board.departure,
         lastRidden: board.lastRidden.get(id) ?? null,
@@ -852,7 +929,7 @@ export function DetailView(
           <span class="ph-sp" />
         </div>
         <div
-          class={board.stale ? 'panel-s stale' : 'panel-s'}
+          class={board.rideStale ? 'panel-s stale' : 'panel-s'}
           tabindex={-1}
           mix={on('scroll', (event) => {
             const past = event.currentTarget.scrollTop > 40;
@@ -898,6 +975,17 @@ export function DetailView(
                       Try Again
                     </button>
                   )}
+                  {d.state.tryDaylight && (
+                    <button
+                      class="btn tint"
+                      type="button"
+                      mix={on('click', () =>
+                        board.chooseRideWindow('daylight'),
+                      )}
+                    >
+                      Try Any Daylight
+                    </button>
+                  )}
                   {d.state.icon === 'route' && (
                     <button
                       class="btn tint"
@@ -919,6 +1007,11 @@ export function DetailView(
                 </div>
               )}
               {d.scored && scoredTop(id, d.scored)}
+              {d.when &&
+                whenCard(d.when, d.scored?.departures ?? [], timing, () => {
+                  timing = !timing;
+                  handle.update();
+                })}
               <Along
                 id={id}
                 metres={d.metres}
@@ -926,7 +1019,15 @@ export function DetailView(
               />
               {d.scored && scoredRest(d.scored)}
               {actions(d)}
-              {d.scored && footer && foot(footer)}
+              {d.scored &&
+                rideRecs &&
+                foot(
+                  footerOf(
+                    rideRecs,
+                    board.saved && rideRecs === board.recs,
+                    now,
+                  ),
+                )}
             </>
           )}
         </div>

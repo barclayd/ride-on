@@ -168,14 +168,16 @@ export const FIRST_DISTANCE = (u: Show) =>
     : { minKm: 30, maxKm: 60 };
 
 const pad = (value: number) => String(value).padStart(2, '0');
-const minutes = (time: string) =>
+export const minutes = (time: string) =>
   Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-const time = (at: number) => `${pad(Math.floor(at / 60))}:${pad(at % 60)}`;
+export const time = (at: number) =>
+  `${pad(Math.floor(at / 60))}:${pad(at % 60)}`;
 const GAP = 60;
-const FIRST = 5 * 60;
-const LAST = 21 * 60;
-const TIMES = Array.from({ length: (LAST - FIRST) / 15 + 1 }, (_, i) =>
-  time(FIRST + i * 15),
+/** The earliest start and latest finish a rider can choose. */
+export const EARLIEST = 5 * 60;
+export const LATEST = 21 * 60;
+const TIMES = Array.from({ length: (LATEST - EARLIEST) / 15 + 1 }, (_, i) =>
+  time(EARLIEST + i * 15),
 );
 export type Window = { start: string; end: string };
 const withOwn = (times: string[], own: string) =>
@@ -183,12 +185,12 @@ const withOwn = (times: string[], own: string) =>
 /** Times to leave after and be back by: every quarter of an hour, and the rider's own. */
 export const leaveTimes = (own: string) =>
   withOwn(
-    TIMES.filter((t) => minutes(t) <= LAST - GAP),
+    TIMES.filter((t) => minutes(t) <= LATEST - GAP),
     own,
   );
 export const backTimes = (own: string) =>
   withOwn(
-    TIMES.filter((t) => minutes(t) >= FIRST + GAP),
+    TIMES.filter((t) => minutes(t) >= EARLIEST + GAP),
     own,
   );
 /** Moving one end moves the other when there'd be less than an hour between them. */

@@ -632,6 +632,18 @@ const needs = (minutes: number) => {
   return `Needs about ${[h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ')}`;
 };
 
+/** When an answer was made, and whose forecast it's from. */
+export const footerOf = (
+  recs: Recommendations,
+  saved: boolean,
+  now: Date,
+): NonNullable<Panel['footer']> => ({
+  updated: `Updated ${saved ? ago(recs.generatedAt, now) : clock(recs.generatedAt, recs.timeZone)}`,
+  attribution: (recs.weather?.attribution ?? []).filter(
+    ({ url }) => url !== MET_OFFICE,
+  ),
+});
+
 /** Everything the panel shows, in the prototype's order: best pick, shortlist, doesn't fit, library. */
 export const panel = ({
   routes,
@@ -786,12 +798,7 @@ export const panel = ({
     library,
     count: `${shortlist.length} of ${MAX}`,
     libraryCount: routeCount(rest),
-    footer: recs && {
-      updated: `Updated ${saved ? ago(recs.generatedAt, now) : clock(recs.generatedAt, recs.timeZone)}`,
-      attribution: (recs.weather?.attribution ?? []).filter(
-        ({ url }) => url !== MET_OFFICE,
-      ),
-    },
+    footer: recs && footerOf(recs, saved, now),
   };
 };
 
