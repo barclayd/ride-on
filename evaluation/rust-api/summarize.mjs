@@ -35,7 +35,7 @@ function load(file) {
   );
   return data;
 }
-const http = load('http'),
+const http = load(process.argv[3] ?? 'http'),
   cpu = load('cpu'),
   native = load('native');
 const sorted = (a) => a.toSorted((a, b) => a - b);
