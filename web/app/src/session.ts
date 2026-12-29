@@ -1,3 +1,4 @@
+import { productionApiUrl } from '@ride-on/core/api';
 import { createCookie } from 'remix/cookie';
 
 // SPEC §11.2. Both are host-only, HttpOnly and never reach JavaScript.
@@ -78,7 +79,7 @@ export const callApi = async (
   if (ip) headers.set('cf-connecting-ip', ip);
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const response = await api.fetch(
-    new Request(new URL(path, 'https://api.ride-on.cc'), {
+    new Request(new URL(path, productionApiUrl), {
       ...init,
       headers,
       redirect: 'manual',

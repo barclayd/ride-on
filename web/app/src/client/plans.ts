@@ -2,6 +2,7 @@
 // and view.ts puts them on the page.
 
 import { shortDate } from '@ride-on/core/format';
+import type { RoutePlan } from '@ride-on/core/types';
 import {
   type PlanningWindow,
   plannedFor,
@@ -10,7 +11,7 @@ import {
 import { orUsual, type RideWindow, sameWindow } from './when.ts';
 
 /** The API keeps one for each shortlisted ride: a day, and a window that's null for the usual one. */
-export type Plan = { routeId: string; date: string; window: RideWindow };
+export type Plan = Pick<RoutePlan, 'routeId' | 'date' | 'window'>;
 /** A plan with the newest answer for its own day and window. */
 export type Planned = Plan & {
   recs: Recommendations | null;

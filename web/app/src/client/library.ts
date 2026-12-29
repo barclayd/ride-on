@@ -1,20 +1,24 @@
+import type { PlanUpdate, RoutePlan } from '@ride-on/core/types';
 import type { components } from '../../../../api/contracts/client';
 import type { LibraryGeometry, Line } from '../geometry.ts';
 import { cached, saveHeights, saveLines } from './geometry-cache.ts';
 import type { Plan } from './plans.ts';
 
-export type LibraryRoute = {
-  id: string;
-  name: string;
-  version: number;
-  distanceM: number;
-  /** Null until the route has elevation. */
-  ascentM: number | null;
-  geometryStatus: 'available' | 'unavailable';
-  createdAt: string;
-  /** Where it was imported from; null for a GPX upload. */
-  source: { providerId: string; externalId: string } | null;
-  surfaceSummary: { unpavedFraction: number | null } | null;
+export type LibraryRoute = Pick<
+  components['schemas']['RouteSummary'],
+  | 'id'
+  | 'name'
+  | 'version'
+  | 'distanceM'
+  | 'ascentM'
+  | 'geometryStatus'
+  | 'createdAt'
+  | 'source'
+> & {
+  surfaceSummary: Pick<
+    components['schemas']['SurfaceSummary'],
+    'unpavedFraction'
+  > | null;
 };
 export type Selection = Pick<
   components['schemas']['SelectionResponse']['selection'],
@@ -59,7 +63,7 @@ export const get = async <T>(path: string, signal?: AbortSignal) => {
 };
 
 export const loadPlans = async () =>
-  (await get<{ plans: Plan[] }>('/api/route-plans')).plans;
+  (await get<{ plans: RoutePlan[] }>('/api/route-plans')).plans;
 
 /** Plans a ride for a day and a window, or takes its plan away. The last change wins. */
 export const savePlan = async (id: string, plan: Plan | null) => {
@@ -69,7 +73,10 @@ export const savePlan = async (id: string, plan: Plan | null) => {
       ? {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ date: plan.date, window: plan.window }),
+          body: JSON.stringify({
+            date: plan.date,
+            window: plan.window,
+          } satisfies PlanUpdate),
         }
       : { method: 'DELETE' },
   );

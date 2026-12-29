@@ -1,7 +1,8 @@
+import { productionApiUrl } from '@ride-on/core/api';
 import { defineConfig } from 'wxt';
 
 // Tests build against a local mock API; real builds use production.
-const apiUrl = process.env.WXT_API_URL ?? 'https://api.ride-on.cc';
+const apiUrl = process.env.WXT_API_URL ?? productionApiUrl;
 
 export default defineConfig({
   imports: false,
