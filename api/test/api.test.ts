@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { createApp } from '../src/index.ts';
 import { ALGORITHM_VERSION } from '../src/recommendations/engine.ts';
 import type { Env } from '../src/types.ts';
+import { API_VERSION } from '../src/version.ts';
 
 const env = {} as Env;
 test('health identifies the deployed build without authentication or weather calls', async () => {
@@ -9,6 +10,10 @@ test('health identifies the deployed build without authentication or weather cal
     recordRecommendation: async () => null,
     log: false,
   });
+  expect(API_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(?:\.(?:[2-9]|[1-9]\d+))?$/);
+  expect(new Date(API_VERSION.slice(0, 10)).toISOString().slice(0, 10)).toBe(
+    API_VERSION.slice(0, 10),
+  );
   for (const tag of [undefined, '', 'synthetic-commit-sha']) {
     const response = await app.request('/health', {}, {
       ...(tag === undefined
@@ -25,7 +30,7 @@ test('health identifies the deployed build without authentication or weather cal
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect((await response.json()) as Record<string, unknown>).toEqual({
       ok: true,
-      version: '0.56.0',
+      version: API_VERSION,
       algorithmVersion: ALGORITHM_VERSION,
       revision: tag || null,
     });

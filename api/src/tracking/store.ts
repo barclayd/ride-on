@@ -266,6 +266,7 @@ export const createTracking = async (
   const reference = await db
     .prepare(`SELECT r.candidate_json, c.context_json FROM tracking_recommendations r
     JOIN tracking_contexts c ON c.owner_id = r.owner_id AND c.id = r.context_id
+    JOIN routes ON routes.owner_id = r.owner_id AND routes.id = json_extract(r.candidate_json, '$.routeId')
     WHERE r.owner_id = ? AND r.id = ? AND r.departure_at > ? AND c.expires_at > ?`)
     .bind(owner, input.recommendationRef, now, now)
     .first<{ candidate_json: string; context_json: string }>();
@@ -307,12 +308,15 @@ export const createTracking = async (
           .bind(token, owner, id, owner, key)
       : db
           .prepare(`UPDATE tracking_accounts SET mutation_token = ? WHERE owner_id = ? AND version = ? AND active_id IS ?
+          AND EXISTS (SELECT 1 FROM routes WHERE owner_id = ? AND id = ?)
           AND NOT EXISTS (SELECT 1 FROM tracking_actions WHERE owner_id = ? AND action_key = ?)`)
           .bind(
             token,
             owner,
             input.expectedTrackingVersion,
             input.replaceTrackedRideId,
+            owner,
+            baseline.pick.routeId,
             owner,
             key,
           ),

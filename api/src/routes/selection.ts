@@ -28,24 +28,33 @@ export const createD1RouteSelectionStore = (
       : { version: 0, routeIds: [], updatedAt: null };
   },
   update: async (ownerId, selection, expectedVersion) => {
+    // A library delete can race even the first selection of a route, when no
+    // selection version has changed. Check ownership inside the write.
+    const allOwned = `NOT EXISTS (
+      SELECT 1 FROM json_each(?3, '$.routeIds') r
+      WHERE NOT EXISTS (SELECT 1 FROM routes WHERE owner_id = ?1 AND id = r.value)
+    )`;
     // RETURNING counts the selection itself, independently of cleanup triggers.
     // D1 meta.changes includes their deletes and is not a reliable CAS result.
     const result =
       expectedVersion === 0
         ? await db
             .prepare(
-              'INSERT INTO route_selections (owner_id, version, selection_json) VALUES (?, ?, ?) ON CONFLICT(owner_id) DO NOTHING RETURNING owner_id',
+              `INSERT INTO route_selections (owner_id, version, selection_json)
+               SELECT ?1, ?2, ?3 WHERE ${allOwned}
+               ON CONFLICT(owner_id) DO NOTHING RETURNING owner_id`,
             )
             .bind(ownerId, selection.version, JSON.stringify(selection))
             .first<{ owner_id: string }>()
         : await db
             .prepare(
-              'UPDATE route_selections SET version = ?, selection_json = ? WHERE owner_id = ? AND version = ? RETURNING owner_id',
+              `UPDATE route_selections SET version = ?2, selection_json = ?3
+               WHERE owner_id = ?1 AND version = ?4 AND ${allOwned} RETURNING owner_id`,
             )
             .bind(
+              ownerId,
               selection.version,
               JSON.stringify(selection),
-              ownerId,
               expectedVersion,
             )
             .first<{ owner_id: string }>();

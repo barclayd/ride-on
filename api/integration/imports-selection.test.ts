@@ -783,3 +783,95 @@ integration(
     assert.equal(invalid.status, 400);
   },
 );
+
+integration(
+  'deleting a route only updates its owner’s shortlist and frees the source for reimport',
+  async (h) => {
+    const { route } = await readImport(await importRide(h));
+    const path = `/routes/${route.id}`;
+    const remove = () => h.send(path, { method: 'DELETE' });
+    const missing = async (response: Awaited<ReturnType<typeof remove>>) => {
+      assert.equal(response.status, 404);
+      assert.equal(
+        z
+          .object({ error: z.object({ code: z.string() }) })
+          .parse(await response.json()).error.code,
+        'ROUTE_NOT_FOUND',
+      );
+    };
+    assert.equal(
+      (await h.send(path, { method: 'DELETE', token: null })).status,
+      401,
+    );
+    await missing(await h.send(path, { method: 'DELETE', token: BOB_TOKEN }));
+    const db = await h.runtime.getD1Database('ROUTES_DB');
+    await db
+      .prepare(`INSERT INTO routes(owner_id,id,name,created_at,route_json)
+    SELECT 'bob',id,name,created_at,route_json FROM routes WHERE owner_id='alice' AND id=?`)
+      .bind(route.id)
+      .run();
+    assert.equal((await select(h, [route.id], 0, BOB_TOKEN)).status, 200);
+    const a = await upload(h, 'First');
+    const b = await upload(h, 'Last');
+    assert.equal((await select(h, [b.id, route.id, a.id])).status, 200);
+    const at = '2026-10-09T13:00:00.000Z';
+    await h.restart({ TEST_NOW: at });
+    const deleted = await remove();
+    assert.equal(deleted.status, 204);
+    assert.equal(await deleted.text(), '');
+    await missing(await remove());
+    await missing(await h.send(path));
+    assert.equal((await h.send(path, { token: BOB_TOKEN })).status, 200);
+    assert.deepEqual(
+      (
+        await readSelection(
+          await h.send('/route-selection', { token: BOB_TOKEN }),
+        )
+      ).routeIds,
+      [route.id],
+    );
+    assert.deepEqual(await readSelection(await h.send('/route-selection')), {
+      version: 2,
+      updatedAt: at,
+      routeIds: [b.id, a.id],
+    });
+    assert.equal((await select(h, [a.id], 1)).status, 409);
+    const again = await readImport(await importRide(h));
+    assert.equal(again.outcome, 'created');
+    assert.notEqual(again.route.id, route.id);
+    assert.equal(
+      (await h.send(`/routes/${again.route.id}`, { method: 'DELETE' })).status,
+      204,
+    );
+    assert.equal(
+      (await readSelection(await h.send('/route-selection'))).version,
+      2,
+    );
+  },
+);
+
+integration(
+  'concurrent deletes change the version once and selection writes cannot bring a route back',
+  async (h) => {
+    const a = await upload(h);
+    await select(h, [a.id]);
+    const remove = (id: string) =>
+      h.send(`/routes/${id}`, { method: 'DELETE' });
+    const pair = await Promise.all([remove(a.id), remove(a.id)]);
+    assert.deepEqual(pair.map((r) => r.status).sort(), [204, 404]);
+    const empty = await readSelection(await h.send('/route-selection'));
+    assert.equal(empty.version, 2);
+    assert.deepEqual(empty.routeIds, []);
+    const b = await upload(h);
+    const [write, deletion] = await Promise.all([
+      select(h, [b.id], 2),
+      remove(b.id),
+    ]);
+    assert.equal(deletion.status, 204);
+    assert.ok([200, 404].includes(write.status));
+    const after = await readSelection(await h.send('/route-selection'));
+    assert.deepEqual(after.routeIds, []);
+    assert.equal(after.version, write.status === 200 ? 4 : 2);
+    assert.equal((await select(h, [b.id], after.version)).status, 404);
+  },
+);

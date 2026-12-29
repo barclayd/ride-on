@@ -109,6 +109,7 @@ import {
   putPause,
   readPause,
 } from './users/pause.ts';
+import { API_VERSION } from './version.ts';
 import { type ForecastCache, forecastCache } from './weather/cache.ts';
 import { weatherProviderIdForPolicy } from './weather/choices.ts';
 import type { ForecastProvider } from './weather/contracts.ts';
@@ -200,7 +201,7 @@ export const createApp = (
   registerRoute(app, libraryRoutes.health, (c) =>
     c.json({
       ok: true,
-      version: '0.56.0',
+      version: API_VERSION,
       algorithmVersion: ALGORITHM_VERSION,
       revision: c.env.CF_VERSION_METADATA?.tag || null,
     }),
@@ -422,30 +423,28 @@ export const createApp = (
   );
   registerRoute(app, libraryRoutes.updateSelection, async (c) => {
     const input = await readJsonBody(c, updateSelectionSchema);
-    const routes = await store(c.env).getMany(c.get('ownerId'), input.routeIds);
-    if (routes.length !== input.routeIds.length)
-      throw new AppError(
-        404,
-        'ROUTE_NOT_FOUND',
-        'One or more routes were not found.',
-      );
+    const owner = c.get('ownerId');
     const selection = {
       routeIds: input.routeIds,
       version: input.expectedVersion + 1,
       updatedAt: now().toISOString(),
     };
     if (
-      !(await selections(c.env).update(
-        c.get('ownerId'),
-        selection,
-        input.expectedVersion,
-      ))
-    )
+      !(await selections(c.env).update(owner, selection, input.expectedVersion))
+    ) {
+      const routes = await store(c.env).getMany(owner, input.routeIds);
+      if (routes.length !== input.routeIds.length)
+        throw new AppError(
+          404,
+          'ROUTE_NOT_FOUND',
+          'One or more routes were not found.',
+        );
       throw new AppError(
         409,
         'SELECTION_VERSION_CONFLICT',
         'Your selection has changed. Read GET /route-selection and reconcile before retrying.',
       );
+    }
     return c.json({ selection });
   });
   registerRoute(app, libraryRoutes.routes, async (c) => {
@@ -470,6 +469,12 @@ export const createApp = (
     if (!record)
       throw new AppError(404, 'ROUTE_NOT_FOUND', 'The route was not found.');
     return c.json({ route: storedRouteSummary(record) });
+  });
+  registerRoute(app, libraryRoutes.deleteRoute, async (c) => {
+    const id = validateInput(z.uuid(), c.req.param('id'));
+    if (!(await store(c.env).delete(c.get('ownerId'), id, now().toISOString())))
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'The route was not found.');
+    return c.body(null, 204);
   });
   registerRoute(app, libraryRoutes.surface, async (c) => {
     const id = validateInput(z.uuid(), c.req.param('id'));

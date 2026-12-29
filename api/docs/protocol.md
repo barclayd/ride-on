@@ -5,6 +5,13 @@ D1/KV/R2/Queues, service bindings, production IDs, migrations and compatibility
 date. This change moves source from `worker/` to `api/`; it does not change the
 public service URL or deploy resources.
 
+## API releases
+
+Set `API_VERSION` in `src/version.ts` to the UTC release date (`YYYY-MM-DD`).
+For subsequent releases that day, append `.2`, `.3` and so on. Regenerate the
+contracts and add a release entry in `docs/api.md` at the repository root.
+Use the Git revision from `/health` to identify the exact build of a release.
+
 ## Generated coverage
 
 `bun run contracts:generate` produces `contracts/openapi.json`, the type-only
@@ -13,9 +20,10 @@ fixtures into the Swift Networking test bundle. `bun run contracts:check`
 validates OpenAPI 3.1 with Swagger Parser, runs the intended TypeScript generator
 and rejects stale output. It is part of `bun run check`.
 
-The generated contract currently covers 15 operations: health; create/read/edit
-profile; pause/resume; read/edit shortlist; source discovery; GPX import/upload;
-library listing; route detail, surface and geometry reads. `coverage.json`
+The 18 covered operations include health, profiles, pausing and resuming,
+shortlists, source discovery, GPX import and upload, library listing, route
+deletion and reads of route details, surface, geometry, elevation and GPX.
+`coverage.json`
 derives its documented and remaining-handler lists from the actual app/router.
 It is not a claim that all existing API operations are described by OpenAPI.
 

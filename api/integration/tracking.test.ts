@@ -705,3 +705,27 @@ integration(
     assert.deepEqual(defaulted.ride.baseline, created.ride.baseline);
   },
 );
+
+integration(
+  'route deletion stops tracking, preserves history and invalidates old references',
+  async (h) => {
+    const route = await setup(h);
+    const ref = first((await recommend(h, [route.id])).rankings).best
+      .recommendationRef;
+    const saved = await json<Mutation>(await track(h, ref));
+    assert.equal(
+      (await h.send(`/routes/${route.id}`, { method: 'DELETE' })).status,
+      204,
+    );
+    const stopped = await json<Mutation>(
+      await h.send(`/tracked-rides/${saved.ride.id}`),
+    );
+    assert.equal(stopped.ride.state, 'inactive');
+    assert.equal(stopped.ride.endedReason, 'stopped');
+    assert.equal(stopped.ride.version, saved.ride.version + 1);
+    assert.equal(stopped.activeTrackedRideId, null);
+    assert.equal(stopped.trackingVersion, saved.trackingVersion + 1);
+    assert.deepEqual(stopped.ride.baseline, saved.ride.baseline);
+    assert.equal((await track(h, ref, stopped.trackingVersion)).status, 422);
+  },
+);
