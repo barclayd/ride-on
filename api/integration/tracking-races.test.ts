@@ -20,6 +20,7 @@ for (const change of [
   'replace',
   'preferences',
   'route',
+  'delete route',
 ] as const)
   integration(`a delayed refresh cannot publish after ${change}`, async (h) => {
     const route = await setup(h),
@@ -82,6 +83,11 @@ for (const change of [
             })
           ).status,
           200,
+        );
+      } else if (change === 'delete route') {
+        assert.equal(
+          (await h.send(`/routes/${route.id}`, { method: 'DELETE' })).status,
+          204,
         );
       } else if (change === 'route') await editRoute(h, route.id);
       else {

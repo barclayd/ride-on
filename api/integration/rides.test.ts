@@ -714,3 +714,38 @@ integration(
     );
   },
 );
+
+integration(
+  'route deletion only drops geometry once no other route or logged ride needs it',
+  async (h) => {
+    const db = await h.runtime.getD1Database('ROUTES_DB');
+    const lines = () =>
+      db
+        .prepare(
+          "SELECT count(*) AS n FROM ride_geometries WHERE owner_id = 'alice'",
+        )
+        .first<number>('n');
+    const remove = async (id: string) => {
+      assert.equal(
+        (await h.send(`/routes/${id}`, { method: 'DELETE' })).status,
+        204,
+      );
+    };
+    const a = await upload(h);
+    const b = await upload(h);
+    assert.equal(await lines(), 1);
+    await remove(a.id);
+    assert.equal(await lines(), 1);
+    await remove(b.id);
+    assert.equal(await lines(), 0);
+    const saved = await upload(h);
+    const entry = rideSchema.parse(await (await log(h, saved.id)).json()).ride;
+    await remove(saved.id);
+    assert.equal(await lines(), 1);
+    const retained = rideSchema.parse(
+      await (await h.send(`/rides/${entry.id}`)).json(),
+    ).ride;
+    assert.deepEqual(retained, entry);
+    assert.equal(retained.geometryStatus, 'available');
+  },
+);
