@@ -250,7 +250,7 @@ integration(
 );
 
 integration(
-  'setup starts and polling are bounded and reject unsupported fields',
+  'setup starts and polling are bounded per minute and reject unsupported fields',
   async (h) => {
     const setup = await start(h);
     assert.equal(
@@ -284,9 +284,14 @@ integration(
     );
     for (let index = 0; index < 30; index++)
       assert.equal((await poll(h, setup.key)).status, 200);
+    await h.restart({ TEST_NOW: '2026-10-09T12:00:59.999Z' });
     const limited = await poll(h, setup.key);
     assert.equal(limited.status, 429);
     assert.equal(limited.headers.get('Retry-After'), '60');
+
+    await h.restart({ TEST_NOW: '2026-10-09T12:01:00.000Z' });
+    assert.equal((await poll(h, setup.key)).status, 200);
+    await start(h);
   },
 );
 

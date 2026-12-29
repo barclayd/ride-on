@@ -217,10 +217,13 @@ export const createApp = (
   app.get('/.well-known/apple-app-site-association', (c) =>
     c.json({ webcredentials: { apps: ['R2GGK3VN2C.com.danbarclay.rideon'] } }),
   );
-  app.route('/', identityRoutes());
+  // Both sets of limits share auth_browser_limits. Session and credential
+  // expiry still use the identity provider's real clock.
+  const rateLimitMinute = () => Math.floor(now().getTime() / 60_000);
+  app.route('/', identityRoutes(rateLimitMinute));
   app.route('/', mcpRoutes(dependencies));
   app.route('/', apiKeyRoutes());
-  app.route('/', keyRequestRoutes());
+  app.route('/', keyRequestRoutes(rateLimitMinute));
   app.route('/', agentApiRoutes(dependencies));
   app.route('/', browserNotificationRoutes());
   app.route('/', stravaPublicRoutes());

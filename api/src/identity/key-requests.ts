@@ -59,17 +59,17 @@ const throttle = async (
   c: Context<Bindings>,
   action: string,
   maximum: number,
+  rateLimitMinute: () => number,
 ) => {
   const key = await hashKey(
     `key-setup:${action}:${c.req.header('cf-connecting-ip') ?? 'unknown'}`,
   );
-  const window = Math.floor(Date.now() / 60_000);
   const db = c.env.ROUTES_DB;
   const row = await db
     .prepare(`INSERT INTO auth_browser_limits (key, window, count) VALUES (?, ?, 1)
     ON CONFLICT (key) DO UPDATE SET window = MAX(window, excluded.window),
     count = CASE WHEN window >= excluded.window THEN count + 1 ELSE 1 END RETURNING count`)
-    .bind(key, window)
+    .bind(key, rateLimitMinute())
     .first<{ count: number }>();
   if (!row || row.count > maximum)
     throw new AppError(
@@ -99,7 +99,7 @@ const status = (row: KeyRequest) =>
 // This is an internal API-key pairing protocol, not an OAuth device grant.
 // The computer generates and durably saves its random key before starting.
 // The phone approves its hash; neither a session nor a secret crosses devices.
-export const keyRequestRoutes = () => {
+export const keyRequestRoutes = (rateLimitMinute: () => number) => {
   const app = new Hono<Bindings>();
   app.use('/auth/api-key-requests*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
@@ -107,7 +107,7 @@ export const keyRequestRoutes = () => {
     await next();
   });
   app.post('/auth/api-key-requests', async (c) => {
-    await throttle(c, 'start', 5);
+    await throttle(c, 'start', 5, rateLimitMinute);
     const credential = await proof(c);
     const input = await readJsonBody(c, createKeySchema);
     const db = c.env.ROUTES_DB.withSession('first-primary');
@@ -117,7 +117,7 @@ export const keyRequestRoutes = () => {
         .bind(Date.now() - DAY),
       db
         .prepare('DELETE FROM auth_browser_limits WHERE window < ?')
-        .bind(Math.floor(Date.now() / 60_000) - 10),
+        .bind(rateLimitMinute() - 10),
       db
         .prepare(`INSERT INTO agent_key_requests (id, key_id, token_hash, prefix, name, scopes, expires_in_days, status, expires_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, 'pending', ?
@@ -160,7 +160,7 @@ export const keyRequestRoutes = () => {
     );
   });
   app.post('/auth/api-key-requests/status', async (c) => {
-    await throttle(c, 'poll', 30);
+    await throttle(c, 'poll', 30, rateLimitMinute);
     const credential = await proof(c);
     await readJsonBody(c, z.strictObject({}));
     const row = await readProof(c, credential.hash);
@@ -185,7 +185,7 @@ export const keyRequestRoutes = () => {
     });
   });
   app.post('/auth/api-key-requests/decision', async (c) => {
-    await throttle(c, 'decision', 30);
+    await throttle(c, 'decision', 30, rateLimitMinute);
     const account = await requireSession(
       c.req.raw,
       createIdentity(c.env),
@@ -268,7 +268,7 @@ export const keyRequestRoutes = () => {
   });
   app.get('/auth/agents/key', async (c) => {
     agentPageHeaders(c);
-    await throttle(c, 'page', 60);
+    await throttle(c, 'page', 60, rateLimitMinute);
     const id = validateInput(requestId, c.req.query('request'));
     const row = await readRequest(c, id);
     const footer = html`<p class="muted">Only approve a setup you requested. The agent’s name is supplied by the requesting computer.</p>`;
