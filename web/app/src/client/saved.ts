@@ -1,5 +1,6 @@
 import { write } from './geometry-cache.ts';
 import type { LibraryRoute } from './library.ts';
+import type { Plan } from './plans.ts';
 import type { User } from './prefs.ts';
 import { bestDay, type DaySummary, type Recommendations } from './view.ts';
 
@@ -15,6 +16,9 @@ export type Visit = {
   version: number;
   /** The day strip, from the newest answer. */
   days: DaySummary[];
+  plans?: Plan[];
+  /** Planned rides' answers, each under what it was for. */
+  planAnswers?: [string, Recommendations][];
 };
 /** `key` says what the answer was for (`scoringKey` in prefs.ts). */
 export type Answer = { key: string; recs: Recommendations };
