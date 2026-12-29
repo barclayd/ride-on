@@ -71,6 +71,11 @@ import { importGpx } from './routes/gpx.ts';
 import { gpxDisposition, routeGpx } from './routes/gpx-file.ts';
 import { importSourceRoute } from './routes/import.ts';
 import {
+  deleteRoutePlan,
+  listRoutePlans,
+  putRoutePlan,
+} from './routes/plans.ts';
+import {
   createD1RouteSelectionStore,
   type RouteSelectionStore,
   updateSelectionSchema,
@@ -87,6 +92,7 @@ import {
   storedRouteSummary,
 } from './routes/store.ts';
 import { surfaceSummary } from './routes/surface.ts';
+import { routePlanInputSchema } from './schemas/route-plans.ts';
 import { stravaHistoryRoutes } from './strava/history-routes.ts';
 import { stravaPublicRoutes, stravaRoutes } from './strava/routes.ts';
 import { exactDepartureInput, pinDeparture } from './tracking/departures.ts';
@@ -233,6 +239,8 @@ export const createApp = (
     '/route-sources',
     '/route-imports',
     '/route-selection',
+    '/route-plans',
+    '/route-plans/*',
     '/recommendations',
     '/recommendations/*',
     '/weather-providers',
@@ -446,6 +454,37 @@ export const createApp = (
       );
     }
     return c.json({ selection });
+  });
+  const planTimeZone = async (env: Env, owner: string) =>
+    (await users(env).get(owner))?.settings.timeZone ??
+    defaultSettings.timeZone;
+  registerRoute(app, libraryRoutes.plans, async (c) => {
+    const owner = c.get('ownerId');
+    const today = localDate(now(), await planTimeZone(c.env, owner));
+    const plans = await listRoutePlans(
+      c.env.ROUTES_DB,
+      owner,
+      today.toString(),
+    );
+    return c.json({ plans });
+  });
+  registerRoute(app, libraryRoutes.putPlan, async (c) => {
+    const owner = c.get('ownerId');
+    const routeId = validateInput(z.uuid(), c.req.param('routeId'));
+    const input = await readJsonBody(c, routePlanInputSchema);
+    const plan = await putRoutePlan(
+      c.env.ROUTES_DB,
+      owner,
+      { routeId, ...input },
+      now(),
+      await planTimeZone(c.env, owner),
+    );
+    return c.json({ plan });
+  });
+  registerRoute(app, libraryRoutes.deletePlan, async (c) => {
+    const routeId = validateInput(z.uuid(), c.req.param('routeId'));
+    await deleteRoutePlan(c.env.ROUTES_DB, c.get('ownerId'), routeId);
+    return c.body(null, 204);
   });
   registerRoute(app, libraryRoutes.routes, async (c) => {
     const query = validateInput(listRoutesSchema, c.req.query());
@@ -760,11 +799,13 @@ export const createApp = (
       Promise.all(
         raw.routeIds.map((id) => store(c.env).get(c.get('ownerId'), id)),
       ),
-      (dependencies.activeTracking ?? activeTracking)(
-        c.env.ROUTES_DB,
-        c.get('ownerId'),
-        startedAt.toISOString(),
-      ),
+      raw.displayOnly
+        ? null
+        : (dependencies.activeTracking ?? activeTracking)(
+            c.env.ROUTES_DB,
+            c.get('ownerId'),
+            startedAt.toISOString(),
+          ),
     ]);
     const records = loaded.filter((r) => r !== null);
     const routes = records.map((r) => r.route);
@@ -918,91 +959,93 @@ export const createApp = (
           }
         : undefined,
     );
-    const refs = await issueReferences(
-      c.env.ROUTES_DB,
-      c.get('ownerId'),
-      contextFor(
+    // Display requests keep score changes but consume no tracking or feedback quota.
+    let refs = new Map<string, string>();
+    const dayRefs = new Map<string, Map<string, string>>();
+    let recommendationId: string | null = null;
+    if (!raw.displayOnly) {
+      const context = contextFor(
         comparison,
         inputs.filter((i) => selection.dates.includes(i.date)),
         records,
         startedAt.toISOString(),
         scopedEvaluation,
-      ),
-      [...evaluation.rankings, ...evaluation.unranked].flatMap((r) =>
-        [
-          ...(r.best && !r.trackedDeparture ? [r.best] : []),
-          ...r.alternatives,
-          ...(r.betterDeparture ? [r.betterDeparture] : []),
-        ].map((candidate) => ({
-          routeId: r.routeId,
-          candidate,
-        })),
-      ),
-    );
-    const fixedBest = evaluation.rankings.find((r) => r.trackedDeparture)?.best;
-    if (tracked && pinnedInput && fixedBest) {
-      const pinnedRefs = await issueReferences(
+      );
+      refs = await issueReferences(
         c.env.ROUTES_DB,
         c.get('ownerId'),
-        {
-          ...contextFor(
-            comparison,
-            inputs.filter((i) => selection.dates.includes(i.date)),
-            records,
-            startedAt.toISOString(),
-            scopedEvaluation,
-          ),
-          pinnedInput,
-          assessmentFreshUntil: comparison.pinnedRefreshAt,
-        },
-        [{ routeId: tracked.route_id, candidate: fixedBest }],
-      );
-      for (const [key, value] of pinnedRefs) refs.set(key, value);
-    }
-    const dayRefs = new Map<string, Map<string, string>>();
-    for (const item of comparison.comparisons) {
-      const best = item.result.rankings[0];
-      dayRefs.set(
-        item.input.date,
-        await issueReferences(
-          c.env.ROUTES_DB,
-          c.get('ownerId'),
-          contextFor(
-            comparison,
-            [item.input],
-            records,
-            startedAt.toISOString(),
-            item.result,
-          ),
-          best?.best ? [{ routeId: best.routeId, candidate: best.best }] : [],
+        context,
+        [...evaluation.rankings, ...evaluation.unranked].flatMap((r) =>
+          [
+            ...(r.best && !r.trackedDeparture ? [r.best] : []),
+            ...r.alternatives,
+            ...(r.betterDeparture ? [r.betterDeparture] : []),
+          ].map((candidate) => ({
+            routeId: r.routeId,
+            candidate,
+          })),
         ),
       );
+      const fixedBest = evaluation.rankings.find(
+        (r) => r.trackedDeparture,
+      )?.best;
+      if (tracked && pinnedInput && fixedBest) {
+        const pinnedRefs = await issueReferences(
+          c.env.ROUTES_DB,
+          c.get('ownerId'),
+          {
+            ...context,
+            pinnedInput,
+            assessmentFreshUntil: comparison.pinnedRefreshAt,
+          },
+          [{ routeId: tracked.route_id, candidate: fixedBest }],
+        );
+        for (const [key, value] of pinnedRefs) refs.set(key, value);
+      }
+      for (const item of comparison.comparisons) {
+        const best = item.result.rankings[0];
+        dayRefs.set(
+          item.input.date,
+          await issueReferences(
+            c.env.ROUTES_DB,
+            c.get('ownerId'),
+            contextFor(
+              comparison,
+              [item.input],
+              records,
+              startedAt.toISOString(),
+              item.result,
+            ),
+            best?.best ? [{ routeId: best.routeId, candidate: best.best }] : [],
+          ),
+        );
+      }
+      recommendationId = await (
+        dependencies.recordRecommendation ?? recordRecommendation
+      )(c.env.ROUTES_DB, c.get('ownerId'), startedAt.toISOString(), {
+        schemaVersion: 1,
+        algorithmVersion: ALGORITHM_VERSION,
+        routes: routes.map((route) => ({
+          id: route.id,
+          sourceHash: route.sourceHash,
+        })),
+        dates: selectedDates,
+        preferences: input.preferences,
+        timeZone: input.timeZone,
+        riding: input.riding,
+        history: comparison.history,
+        weather: comparison.weather,
+        rankings: evaluation.rankings.map((r) => ({
+          routeId: r.routeId,
+          rank: r.rank,
+          best: r.best,
+        })),
+        unranked: evaluation.unranked.map((r) => ({
+          routeId: r.routeId,
+          best: r.best,
+        })),
+      });
     }
-    const recommendationId = await (
-      dependencies.recordRecommendation ?? recordRecommendation
-    )(c.env.ROUTES_DB, c.get('ownerId'), startedAt.toISOString(), {
-      schemaVersion: 1,
-      algorithmVersion: ALGORITHM_VERSION,
-      routes: routes.map((route) => ({
-        id: route.id,
-        sourceHash: route.sourceHash,
-      })),
-      dates: selectedDates,
-      preferences: input.preferences,
-      timeZone: input.timeZone,
-      riding: input.riding,
-      history: comparison.history,
-      weather: comparison.weather,
-      rankings: evaluation.rankings.map((r) => ({
-        routeId: r.routeId,
-        rank: r.rank,
-        best: r.best,
-      })),
-      unranked: evaluation.unranked.map((r) => ({
-        routeId: r.routeId,
-        best: r.best,
-      })),
-    });
     return c.json({
       ...evaluation,
       recommendationId,

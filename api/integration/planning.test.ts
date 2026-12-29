@@ -763,16 +763,9 @@ integration(
   'Met Office multi-day searches also reuse one snapshot and clip to actual hourly evidence',
   async (h) => {
     h.use(
-      metOffice(({ request }) => {
-        const data = hourlyForecast(request, { lastHour: 71 });
-        for (const feature of data.features)
-          feature.properties.timeSeries.forEach((row, hour) => {
-            row.time = new Date(
-              Date.parse('2026-10-10T00:00:00Z') + hour * 3600000,
-            ).toISOString();
-          });
-        return HttpResponse.json(data);
-      }),
+      metOffice(({ request }) =>
+        HttpResponse.json(hourlyForecast(request, { lastHour: 71 })),
+      ),
     );
     const route = await upload(h);
     const policy = {

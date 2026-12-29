@@ -83,14 +83,17 @@ test('API requires one date selection and bounded opt-in previews', () => {
     {},
     { date: '2026-10-10', days: { kind: 'preset', preset: 'next' } },
     { date: '2026-10-10', previewDays: 8 },
+    { date: '2026-10-10', displayOnly: 'true' },
   ])
     expect(
       recommendationApiRequestSchema.safeParse({ routeIds, ...input }).success,
     ).toBe(false);
-  expect(
-    recommendationApiRequestSchema.parse({ routeIds, date: '2026-10-10' })
-      .previewDays,
-  ).toBeUndefined();
+  const request = recommendationApiRequestSchema.parse({
+    routeIds,
+    date: '2026-10-10',
+  });
+  expect(request.previewDays).toBeUndefined();
+  expect(request.displayOnly).toBe(false);
 });
 test('separate dates must be real, ordered, unique and within one seven-day span', () => {
   for (const dates of [
