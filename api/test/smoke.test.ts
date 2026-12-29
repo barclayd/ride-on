@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { ALGORITHM_VERSION } from '../src/recommendations/engine.ts';
+import { API_VERSION } from '../src/version.ts';
 
 const url = process.env.WORKER_URL;
 const liveTest = url ? test : test.skip;
@@ -14,7 +15,7 @@ liveTest('deployed API identifies the recommendation build', async () => {
   };
   expect(health).toMatchObject({
     ok: true,
-    version: '0.56.0',
+    version: API_VERSION,
     algorithmVersion: ALGORITHM_VERSION,
   });
   if (process.env.EXPECTED_REVISION)

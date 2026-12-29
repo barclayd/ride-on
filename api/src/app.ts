@@ -109,6 +109,7 @@ import {
   putPause,
   readPause,
 } from './users/pause.ts';
+import { API_VERSION } from './version.ts';
 import { type ForecastCache, forecastCache } from './weather/cache.ts';
 import { weatherProviderIdForPolicy } from './weather/choices.ts';
 import type { ForecastProvider } from './weather/contracts.ts';
@@ -200,7 +201,7 @@ export const createApp = (
   registerRoute(app, libraryRoutes.health, (c) =>
     c.json({
       ok: true,
-      version: '0.56.0',
+      version: API_VERSION,
       algorithmVersion: ALGORITHM_VERSION,
       revision: c.env.CF_VERSION_METADATA?.tag || null,
     }),

@@ -1801,7 +1801,13 @@ preferences are v0.11.0 (`comfort-v0.9`). Planned snapshots, next-window suggest
 and route-history summaries are v0.12.0. Safari extension sign-in is v0.13.0;
 the single Met Office choice is v0.14.0 (algorithm unchanged at `comfort-v0.9`).
 `GET /health` reports the running API `version`, `algorithmVersion` and Git
-`revision` (null for an untagged local/manual build). The canonical custom domain is
+`revision` (null for an untagged local/manual build). From `2026-12-29`, the API
+version is the UTC release date (`YYYY-MM-DD`). Further API releases that day
+append `.2`, `.3` and so on. OpenAPI `info.version` uses the same value. This
+identifies the release without changing URLs or requiring a version header.
+The algorithm, schema versions and optimistic write counters remain independent.
+
+The canonical custom domain is
 `https://api.ride-on.cc`. Both Met Office credentials and `AUTH_CONFIG_JSON` are
 Worker secrets. Apple Weather uses the separate `APPLE_WEATHER_CONFIG_JSON` secret.
 The obsolete `API_KEYS_JSON` secret is no longer used. Provider

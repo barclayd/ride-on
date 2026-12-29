@@ -5,6 +5,13 @@ D1/KV/R2/Queues, service bindings, production IDs, migrations and compatibility
 date. This change moves source from `worker/` to `api/`; it does not change the
 public service URL or deploy resources.
 
+## API releases
+
+Set `API_VERSION` in `src/version.ts` to the UTC release date (`YYYY-MM-DD`).
+For subsequent releases that day, append `.2`, `.3` and so on. Regenerate the
+contracts and add a release entry in `docs/api.md` at the repository root.
+Use the Git revision from `/health` to identify the exact build of a release.
+
 ## Generated coverage
 
 `bun run contracts:generate` produces `contracts/openapi.json`, the type-only
