@@ -1,5 +1,8 @@
 # Should Ride On move scoring to Rust?
 
+See the [current API comparison](rust-api-comparison.md) for the Rust,
+packed JavaScript and TypeScript benchmarks against `comfort-v0.24`.
+
 The Worker uses TypeScript throughout. The optimised implementation cut the
 median warm request for 12 routes over five days from **2,529 ms to 258 ms**
 in local workerd. The scoring rules and API response stayed the same.

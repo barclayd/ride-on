@@ -1,5 +1,8 @@
 # Rust scoring and native containers
 
+See the [current API comparison](rust-api-comparison.md) for the Rust,
+packed JavaScript and TypeScript benchmarks against `comfort-v0.24`.
+
 The [full scoring benchmark on Cloudflare](../evaluation/native-scoring/README.md)
 compares one, two and four native threads with the same Rust engine in Wasm.
 
