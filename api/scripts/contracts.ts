@@ -10,7 +10,7 @@ const document = app.getOpenAPI31Document({
     title: 'Ride On API',
     version: API_VERSION,
     description:
-      'Library, shortlist and profile contracts. See coverage.json and docs/protocol.md for the remaining API surface.',
+      'Library, shortlist, route plan and profile contracts. See coverage.json and docs/protocol.md for the remaining API surface.',
   },
   servers: [{ url: 'https://api.ride-on.cc' }],
 });

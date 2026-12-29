@@ -1,6 +1,6 @@
 # Ride tracking API
 
-Tracking saves **one active plan per account**, preserves the recommendation the rider accepted, and supports explicit refreshes plus [scheduled monitoring and Apple push delivery](ride-monitoring.md). Tracking is separate from completed rides (`/rides`).
+Tracking saves **one active plan per account**, preserves the recommendation the rider accepted, and supports explicit refreshes plus [scheduled monitoring and Apple push delivery](ride-monitoring.md). Tracking is separate from completed rides (`/rides`) and [planned days and windows](api.md#planned-rides) (`/route-plans`).
 
 ## Client flow
 
@@ -14,7 +14,9 @@ All endpoints require the existing owner-bound session. Dates/times are UTC ISO 
 
 ## Recommendation references
 
-References are attached to `/recommendations` ranking `best`, each `alternatives[]` candidate, `betterDeparture`, and `days[].best`, and to `/recommendations/next-windows` `windows[].best`. Unranked partial assessments cannot be tracked.
+For browsing, `POST /recommendations` accepts [`displayOnly: true`](api.md#display-only-recommendations). It leaves the tracked ride untouched and scores the requested dates without fixing a departure. It issues no tracking references or feedback snapshot, including for daily previews. Request a regular recommendation to start tracking.
+
+By default, references are attached to `/recommendations` ranking `best`, each `alternatives[]` candidate, `betterDeparture`, and `days[].best`, and to `/recommendations/next-windows` `windows[].best`. Unranked partial assessments cannot be tracked.
 
 The server persists the actual assessment before exposing a reference. Clients cannot submit scores or conditions. Each reference binds the owner, route/version, exact departure, original resolved preferences (including request overrides), weather provenance and original comparison scope. Main rankings retain the original selected dates; day-strip picks use their own day; each next-window pick uses that search's dates and window. Preview dates never enlarge the main scope.
 

@@ -1,5 +1,7 @@
 # Ride On API MVP
 
+API `2026-12-29.2` adds [planned rides](#planned-rides) and [display-only recommendations](#display-only-recommendations).
+
 API `2026-12-29` adds [route deletion](#delete-a-route) and starts [date-based releases](#api-release-versions).
 
 API v0.56.0 adds [`GET /routes/<id>/gpx`](#download-a-route-as-gpx), which downloads a saved route's track as a GPX file. `get_route_file` returns the same file to agents.
@@ -602,7 +604,8 @@ Missing routes, including previously deleted ones, and routes owned by someone
 else return `404 ROUTE_NOT_FOUND`.
 Agents cannot delete routes. Importing the same source again creates a new ID.
 
-Deletion stops active tracking for this route and keeps the tracking history.
+Deletion clears the route's [planned ride](#planned-rides), stops active
+tracking for the route and keeps the tracking history.
 If shortlisted, the route is removed in the same transaction. The remaining
 order is preserved, `updatedAt` is refreshed and the shortlist version advances
 once. Deleting an unselected route leaves the shortlist unchanged.
@@ -675,6 +678,53 @@ Verified provider interfaces (10 October 2026):
   documents publishing courses **to** Garmin Connect. It does not establish a general
   API for reading a person's existing saved courses; exported GPX is the supported
   import path here. Account discovery remains separate work.
+
+## Planned rides
+
+A plan saves a day and a riding window for one shortlisted route. Every route
+on the shortlist can have one. Plans have no fixed departure or alerts. They
+are independent of the account's [tracked ride](ride-tracking-api.md).
+All three operations require the owner's session.
+
+`PUT /route-plans/<routeId>` creates or replaces a plan. Both fields are required.
+
+```json
+{ "date": "2026-12-31", "window": null }
+```
+
+The response is HTTP 200. The last write wins, with no version check.
+
+```json
+{
+  "plan": {
+    "routeId": "138a6c23-8fa8-4db1-840a-80d117994a63",
+    "date": "2026-12-31",
+    "window": null,
+    "updatedAt": "2026-12-29T12:00:00.000Z"
+  }
+}
+```
+
+- `window` can be `"daylight"`, a [clock window](#ride-time-windows) such as
+  `{ "start": "10:00", "end": "15:00" }`, or `null`. A null stays null so the
+  plan follows changes to `settings.planning.window`.
+- Choose today through six days ahead, inclusive, in the saved profile time
+  zone (default `Europe/London`). Other dates return `422 PLAN_DATE_OUT_OF_RANGE`.
+- Missing and unowned routes return `404 ROUTE_NOT_FOUND`. An owned route
+  outside the shortlist returns `422 ROUTE_NOT_SHORTLISTED`.
+
+`GET /route-plans` returns `{ "plans": [] }` or a list of the same plan objects,
+ordered by date then route ID. It hides past dates at local midnight.
+`DELETE /route-plans/<routeId>` returns 204 even if no plan exists.
+
+Removing or swapping out a route clears its plan immediately. Adding it back
+does not restore the plan. Pausing Ride On keeps plans intact.
+
+To show a planned ride's weather, request [display-only recommendations](#display-only-recommendations)
+for its route and day, regardless of the day selected elsewhere. Supply
+`riding.window` from the plan or, for a null window, from the current profile.
+A single-day `days` range also inherits the profile window when omitted.
+Saving a plan never changes the dates or windows of other requests.
 
 ## Recommend a route and departure
 
@@ -1076,9 +1126,29 @@ change that conclusion. If another route/departure lacks evidence, or a month
 rule is unresolved, return `unknown` instead. No feasible departure is distinct
 from bad weather. Missing data never becomes zero rain or zero wind.
 
+### Display-only recommendations
+
+Set `"displayOnly": true` on `POST /recommendations` to compare days or
+windows without pinning an active tracked departure. The flag defaults to false.
+
+```json
+{
+  "routeIds": ["138a6c23-8fa8-4db1-840a-80d117994a63"],
+  "days": { "kind": "dates", "dates": ["2026-12-31"] },
+  "displayOnly": true
+}
+```
+
+The response omits `trackedDeparture` and `betterDeparture`. It returns
+`recommendationId: null`, and candidates including alternatives and daily
+previews carry `recommendationRef: null` and `trackingAvailability: "unavailable"`.
+The API saves no tracking references, tracking contexts or feedback snapshots.
+Normal scoring, weather caching and [shortlist score changes](#persistent-score-changes-v0360)
+still apply. Request a regular recommendation before tracking or logging feedback.
+
 ### Fixed departures (v0.40.0)
 
-When the account has an active, not-yet-departed plan and its route is requested,
+By default, when the account has a tracked ride that has yet to depart and its route is requested,
 `POST /recommendations` fixes that route's top-level `best` to the accepted
 departure, even outside the requested dates or riding window. It assesses the
 current route with this request's effective preferences, overrides and provider.

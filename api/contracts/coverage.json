@@ -1,8 +1,10 @@
 {
   "documented": [
+    "DELETE /route-plans/{routeId}",
     "DELETE /routes/{id}",
     "DELETE /users/me/pause",
     "GET /health",
+    "GET /route-plans",
     "GET /route-selection",
     "GET /route-sources",
     "GET /routes",
@@ -16,6 +18,7 @@
     "POST /route-imports",
     "POST /routes",
     "POST /users",
+    "PUT /route-plans/{routeId}",
     "PUT /route-selection",
     "PUT /users/me/pause"
   ],

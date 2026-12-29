@@ -49,7 +49,9 @@ export const hourlyForecast = (
           timeSeries: Array.from({ length: last - first + 1 }, (_, index) => {
             const hour = first + index;
             return {
-              time: `2026-10-10T${String(hour).padStart(2, '0')}:00:00Z`,
+              time: new Date(Date.UTC(2026, 9, 10, hour))
+                .toISOString()
+                .replace('.000Z', 'Z'),
               significantWeatherCode: 3,
               screenTemperature: 18,
               feelsLikeTemperature: 17,

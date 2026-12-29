@@ -228,7 +228,10 @@ integration(
     temperature = 18;
     modelRunDate = '2026-10-09T19:00:00.000Z';
     await h.restart({ TEST_NOW: modelRunDate });
-    const updated = first((await recommend(h, [route.id])).rankings).best;
+    // Display-only requests still update the badge for the next ordinary request.
+    const updated = first(
+      (await recommend(h, [route.id], { displayOnly: true })).rankings,
+    ).best;
     const change = updated.scoreChange;
     assert.deepEqual(change, {
       from: Math.round(initial.score),

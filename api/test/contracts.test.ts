@@ -14,6 +14,7 @@ import {
   surfaceResponseSchema,
   userResponseSchema,
 } from '../src/schemas/library.ts';
+import { routePlanSchema } from '../src/schemas/route-plans.ts';
 import { updateSelectionSchema } from '../src/schemas/selection.ts';
 
 const document = createApp({ log: false }).getOpenAPI31Document({
@@ -81,6 +82,29 @@ describe('portable wire contracts', () => {
       }
     });
   }
+
+  test('plans require a date and an explicit window, including null for the profile', () => {
+    const validate = validator('RoutePlan');
+    const base = {
+      routeId: '138a6c23-8fa8-4db1-840a-80d117994a63',
+      date: '2026-10-09',
+      updatedAt: '2026-10-09T12:00:00.000Z',
+    };
+    for (const window of [null, 'daylight', { start: '10:00', end: '15:00' }]) {
+      const plan = { ...base, window };
+      expect(routePlanSchema.safeParse(plan).success).toBe(true);
+      expect(validate(plan)).toBe(true);
+    }
+    for (const plan of [
+      base,
+      { ...base, window: 'later' },
+      { ...base, window: null, date: '2026-10-32' },
+      { ...base, window: null, version: 1 },
+    ]) {
+      expect(routePlanSchema.safeParse(plan).success).toBe(false);
+      expect(validate(plan)).toBe(false);
+    }
+  });
 
   test('nullable named references keep null without weakening the shared schema', () => {
     const validate = validator('UserResponse');

@@ -16,6 +16,10 @@ import {
   listRoutesSchema,
   pauseInputSchema,
 } from '../schemas/library-input.ts';
+import {
+  routePlanInputSchema,
+  routePlanSchema,
+} from '../schemas/route-plans.ts';
 import { importRouteSchema } from '../schemas/route-sources.ts';
 import { updateSelectionSchema } from '../schemas/selection.ts';
 import { createUserSchema, updateUserSchema } from '../schemas/users.ts';
@@ -42,6 +46,7 @@ const errors = {
 };
 const security = [{ session: [] }];
 const params = z.object({ id: z.uuid() });
+const planParams = z.object({ routeId: z.uuid() });
 export const libraryRoutes = {
   health: createRoute({
     method: 'get',
@@ -101,6 +106,35 @@ export const libraryRoutes = {
     security,
     request: { body: body(updateSelectionSchema) },
     responses: { 200: json(selectionResponseSchema), ...errors },
+  }),
+  plans: createRoute({
+    method: 'get',
+    path: '/route-plans',
+    operationId: 'getRoutePlans',
+    security,
+    responses: {
+      200: json(z.object({ plans: z.array(routePlanSchema) })),
+      ...errors,
+    },
+  }),
+  putPlan: createRoute({
+    method: 'put',
+    path: '/route-plans/{routeId}',
+    operationId: 'putRoutePlan',
+    security,
+    request: { params: planParams, body: body(routePlanInputSchema) },
+    responses: { 200: json(z.object({ plan: routePlanSchema })), ...errors },
+  }),
+  deletePlan: createRoute({
+    method: 'delete',
+    path: '/route-plans/{routeId}',
+    operationId: 'deleteRoutePlan',
+    security,
+    request: { params: planParams },
+    responses: {
+      204: { description: 'No plan remains for the route' },
+      ...errors,
+    },
   }),
   sources: createRoute({
     method: 'get',
