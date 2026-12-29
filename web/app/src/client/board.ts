@@ -4,6 +4,7 @@ import { TypedEventTarget } from 'remix/component';
 import {
   api,
   cachedLibrary,
+  deleteRoute,
   get,
   keyOf,
   type Library,
@@ -13,6 +14,7 @@ import {
   loadProviders,
   type Provider,
   type Selection,
+  without,
 } from './library.ts';
 import {
   applyPatch,
@@ -52,7 +54,8 @@ type EventName =
   | 'hover'
   | 'select'
   | 'fit'
-  | 'scrub';
+  | 'scrub'
+  | 'tick';
 const json = { 'Content-Type': 'application/json' };
 const loadUser = () => get<{ user: User }>('/api/users/me');
 
@@ -60,7 +63,8 @@ const loadUser = () => get<{ user: User }>('/api/users/me');
  * The signed-in screen's state: the library, the shortlist and its scores. The panel, its overlays and
  * the map all use this one instance (Bun puts it in a chunk they share). Events: `change` for any
  * change, `library` when there are other routes, `shortlist` when the map has to recolour, `hover` when a route is pointed at, `select` when a
- * route's detail opens or closes, `fit` when the map should move to it, and `scrub` for a place on it.
+ * route's detail opens or closes, `fit` when the map should move to it, `scrub` for a place on it, and `tick`
+ * when a route is ticked for deleting.
  */
 class Board extends TypedEventTarget<Record<EventName, Event>> {
   library: Library | null = null;
@@ -97,7 +101,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   hovered: string | null = null;
   /** The route whose detail is open: `/routes/:id`. */
   selected: string | null = null;
-  /** The preferences page that's open: `/preferences…`. */
+  /** The preferences page that's open, `/preferences…`, or Edit Library, `/library`. */
   page: Page | null = null;
   /** The start its detail shows: 0 is the best, 1–3 the next ones. */
   departure = 0;
@@ -109,6 +113,12 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   lastRidden = new Map<string, string | null>();
   /** The full-shortlist sheet: the route going in and the one picked to make way. */
   pop: Swap | null = null;
+  /** The routes ticked in Edit Library. */
+  ticked = new Set<string>();
+  /** The routes the rider is being asked about deleting. */
+  ask: string[] | null = null;
+  /** They're on their way out of the API. */
+  deleting = false;
   toast: { text: string; undo: (() => void) | null } | null = null;
   #version = 0;
   #loading: Promise<void> | null = null;
@@ -123,6 +133,8 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   /** What the scores on show were for (`scoringKey`). */
   #scoredFor: string | null = null;
   #writes = Promise.resolve();
+  /** Deleted on this page, for an answer that was already on its way with them in it. */
+  #gone = new Set<string>();
   #queued = 0;
   #asked = 0;
   #toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -245,13 +257,17 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     });
   }
 
-  #setLibrary(library: Library) {
+  #setLibrary(found: Library) {
     const before = this.shortlist.join();
+    const library = without(found, this.#gone);
     // Heights that arrived while the library was loading stay.
     if (this.library)
       for (const [id, heights] of this.library.heights)
         if (!library.heights.has(id)) library.heights.set(id, heights);
     this.library = library;
+    this.ticked = new Set([...this.ticked].filter((id) => this.name(id)));
+    const ask = this.ask?.filter((id) => this.name(id));
+    this.ask = ask?.length ? ask : null;
     if (!this.#edited) this.#version = library.version;
     this.#emit('library');
     if (before !== library.shortlist.join())
@@ -337,20 +353,20 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     }).catch(() => {});
   }
 
-  /** What the URL opens: a route, if it's in the library, or a preferences page. */
+  /** What the URL opens: a route, if it's in the library, a preferences page, or Edit Library if it has any. */
   #linked() {
     const id = location.pathname.match(/^\/routes\/([^/]+)/)?.[1];
+    const page = pageOf(location.pathname);
     return {
       id: this.library?.routes.find((route) => route.id === id)?.id ?? null,
-      page: pageOf(location.pathname),
+      page: page === 'library' && !this.library?.routes.length ? null : page,
     };
   }
 
   /** Back and Forward (SPEC §4): the entry's own route and day. Its hash holds its camera. */
   #restore() {
     if (!this.library) return;
-    const { id, page } = this.#linked();
-    this.#open(id, page);
+    this.#openLinked();
     if (location.hash.length < 2) this.#emit('fit');
     const day = dayParam(location.search) ?? bestDay(this.days) ?? null;
     if (day === this.day) return;
@@ -373,9 +389,11 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.wind = false;
     this.scrub = null;
     this.pop = null;
+    this.ask = null;
+    this.ticked = new Set();
     this.hovered = null;
     this.#emit('hover', 'select', 'change');
-    if (page && !this.providers.length)
+    if (page && page !== 'library' && !this.providers.length)
       loadProviders().then(
         (providers) => {
           this.providers = providers;
@@ -415,7 +433,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.#emit('fit');
   }
 
-  /** Opens a preferences page. The map stays where it is. */
+  /** Opens a preferences page or Edit Library. The map stays where it is. */
   openPage(page: Page) {
     if (page === this.page) return;
     this.#go(pathOf(page));
@@ -646,7 +664,14 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       headers: json,
       body: JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+    if (!response.ok) {
+      const { error } = (await response.json().catch(() => ({}))) as {
+        error?: { code?: string };
+      };
+      throw new Error(`${path} answered ${response.status}`, {
+        cause: error?.code,
+      });
+    }
     return (await response.json()) as T;
   }
 
@@ -677,9 +702,9 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
    * Scores the current shortlist on the day on show. Only the latest answer counts. Without a day, the
    * first answer only finds the best one: a week's answer ranks each route once, on its own best day, so
    * the list needs a second. A `quiet` one moves to the new best day, unless the rider chose this one or
-   * has a route open.
+   * has a route open. `again` is the second try, after another device deleted one of the routes.
    */
-  async #recommend(quiet = false) {
+  async #recommend(quiet = false, again = false): Promise<void> {
     const asked = ++this.#asked;
     const routeIds = [...this.shortlist];
     const { made, saved } = this.#changes;
@@ -727,6 +752,11 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         saveAnswer(shown, { key, recs }, today).catch(() => {});
     } catch (error) {
       if (asked !== this.#asked) return;
+      if (!again && (error as Error).cause === 'ROUTE_NOT_FOUND') {
+        const found = await this.#catchUp();
+        if (asked !== this.#asked) return;
+        if (found) return this.#recommend(quiet, true);
+      }
       console.warn('Ride On: no recommendations', error);
       this.recsFailed = true;
       this.#missed = this.day;
@@ -741,6 +771,33 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     }
     this.asking = false;
     this.#emit('change');
+  }
+
+  /** Another device deleted a route, so the library and the shortlist are fetched again. */
+  async #catchUp() {
+    await this.#writes;
+    const library = await loadLibrary().catch(() => null);
+    if (!library) return false;
+    this.#adopt(library, library);
+    if (this.selected && !this.name(this.selected)) this.close();
+    return true;
+  }
+
+  /** Shows a newer library, with the API's shortlist unless this page has changed its own since. */
+  #adopt(
+    library: Library,
+    selection: { version: number; shortlist: string[] },
+  ) {
+    const ours = this.#queued > 0 || selection.version < this.#version;
+    if (!ours) this.#version = selection.version;
+    const there = new Set(library.routes.map((route) => route.id));
+    this.#setLibrary({
+      ...library,
+      version: this.#version,
+      shortlist: (ours ? this.shortlist : selection.shortlist).filter((id) =>
+        there.has(id),
+      ),
+    });
   }
 
   /** Puts new scores on show. */
@@ -797,6 +854,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       );
       return;
     }
+    this.ask = null;
     this.pop = { add: id, out: this.#lowest() };
     this.#emit('change');
   }
@@ -860,6 +918,85 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         this.#undoRecs,
       );
     });
+  }
+
+  /** Ticks or unticks a route in Edit Library, from its row or its line. */
+  tick(id: string) {
+    if (this.ask) return;
+    const ticked = new Set(this.ticked);
+    if (!ticked.delete(id)) ticked.add(id);
+    this.ticked = ticked;
+    this.#emit('tick', 'change');
+  }
+
+  askDelete(ids: string[]) {
+    if (this.deleting || !ids.length) return;
+    this.pop = null;
+    this.ask = ids;
+    this.#emit('change');
+  }
+
+  cancelAsk() {
+    if (this.deleting) return;
+    this.ask = null;
+    this.#emit('change');
+  }
+
+  /**
+   * Deletes the routes in question. There's no undo, so nothing changes until the API says they're gone
+   * (SPEC §7.10). Changes to the shortlist go first, as one that names a deleted route is refused.
+   */
+  deleteAsked() {
+    const ids = this.ask;
+    if (!ids || this.deleting) return;
+    this.deleting = true;
+    // An undo could put back a route that's going.
+    this.toast = null;
+    this.#emit('change');
+    this.#writes = this.#writes.then(async () => {
+      const name = this.name(ids[0] ?? '');
+      const waiting = [...ids];
+      const gone: string[] = [];
+      const next = async () => {
+        for (let id = waiting.shift(); id; id = waiting.shift())
+          try {
+            await deleteRoute(id);
+            gone.push(id);
+          } catch (error) {
+            console.warn('Ride On: route not deleted', error);
+          }
+      };
+      await Promise.all(Array.from({ length: 6 }, next));
+      if (gone.length) await this.#drop(gone);
+      this.deleting = false;
+      this.ask = null;
+      const left = ids.length - gone.length;
+      this.#showToast(
+        left
+          ? `Couldn't delete ${left} route${left === 1 ? '' : 's'}. Try again.`
+          : `Deleted ${ids.length === 1 ? name : `${ids.length} routes`}`,
+      );
+    });
+  }
+
+  /** Takes deleted routes off the page, and leaves a view that was about them. */
+  async #drop(ids: string[]) {
+    const { selection } = await get<{ selection: Selection }>(
+      '/api/route-selection',
+    ).catch(() => ({ selection: null }));
+    if (!this.library) return;
+    for (const id of ids) this.#gone.add(id);
+    const before = this.shortlist.join();
+    this.#adopt(this.library, {
+      version: selection?.version ?? this.#version,
+      shortlist: selection?.routeIds ?? this.shortlist,
+    });
+    const done = this.selected
+      ? !this.name(this.selected)
+      : this.page === 'library' && !this.ticked.size;
+    if (done) this.close();
+    if (this.shortlist.join() !== before) this.#recommend();
+    this.#keep();
   }
 
   undo() {

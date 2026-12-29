@@ -57,6 +57,13 @@ export const get = async <T>(path: string, signal?: AbortSignal) => {
   return (await response.json()) as T;
 };
 
+/** Deletes a route for good. A 404 counts: another device got there first. */
+export const deleteRoute = async (id: string) => {
+  const response = await api(`/api/routes/${id}`, { method: 'DELETE' });
+  if (!response.ok && response.status !== 404)
+    throw new Error(`routes answered ${response.status}`);
+};
+
 export const loadProviders = async () =>
   (await get<{ providers: Provider[] }>('/api/weather-providers')).providers;
 
@@ -101,6 +108,19 @@ export const cachedLibrary = async (
     version: selection.version,
     lines: byId(saved.lines),
     heights: byId(saved.heights),
+  };
+};
+
+/** A library without the routes that have been deleted. */
+export const without = (library: Library, gone: Set<string>): Library => {
+  const kept = <T>(entries: Map<string, T>) =>
+    new Map([...entries].filter(([id]) => !gone.has(id)));
+  return {
+    ...library,
+    routes: library.routes.filter(({ id }) => !gone.has(id)),
+    shortlist: library.shortlist.filter((id) => !gone.has(id)),
+    lines: kept(library.lines),
+    heights: kept(library.heights),
   };
 };
 

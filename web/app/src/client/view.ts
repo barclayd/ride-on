@@ -350,6 +350,57 @@ export const libraryFacts = (route: LibraryRoute, u: Show) => {
   ].join(' · ');
 };
 
+const routeCount = (n: number) => `${n} route${n === 1 ? '' : 's'}`;
+
+/** Edit Library (SPEC §7.10): every route, A to Z, with where it is. */
+export const editRows = (
+  routes: LibraryRoute[],
+  shortlist: string[],
+  query: string,
+  u: Show,
+) => {
+  const q = query.trim().toLowerCase();
+  return {
+    count: routeCount(routes.length),
+    rows: routes
+      .filter((route) => route.name.toLowerCase().includes(q))
+      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .map((route) => ({
+        id: route.id,
+        name: route.name,
+        facts: `${distance(route.distanceM, u)}${climb(route.ascentM, u)}`,
+        where: shortlist.includes(route.id)
+          ? 'On your shortlist'
+          : source(route),
+      })),
+  };
+};
+
+/** Edit Library's one button. */
+export const deleteText = (ticked: number) =>
+  ticked
+    ? `Delete ${ticked} Route${ticked === 1 ? '' : 's'}`
+    : 'Choose routes to delete';
+
+/** The question before deleting, and what goes and stays (SPEC §7.10). */
+export const askText = (routes: LibraryRoute[]) => {
+  const several = routes.length > 1;
+  const again =
+    routes.some((route) => route.source?.providerId === 'cycle-travel') &&
+    (several
+      ? 'Routes from cycle.travel stay there, so you can add them again.'
+      : 'It stays on cycle.travel, so you can add it again.');
+  return {
+    title: `Delete ${several ? routeCount(routes.length) : routes[0]?.name}?`,
+    text: [
+      `This removes ${several ? 'them' : 'it'} from Ride On on all your devices, and you can't undo it.`,
+      again,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
+};
+
 /** The routes while Ride On is paused (SPEC §7.5): still there to browse, with nothing scored. */
 export const pausedRoutes = (
   routes: LibraryRoute[],
@@ -367,15 +418,21 @@ export const pausedRoutes = (
       facts: libraryFacts(route, u),
     }));
   const listed = (row: { id: string }) => shortlist.includes(row.id);
-  return [
-    { title: 'Shortlist', rows: found.filter(listed) },
-    { title: 'Library', rows: found.filter((row) => !listed(row)) },
-  ]
-    .filter(({ rows }) => rows.length)
-    .map((section) => ({
-      ...section,
-      count: `${section.rows.length} route${section.rows.length === 1 ? '' : 's'}`,
-    }));
+  return (
+    [
+      { title: 'Shortlist', rows: found.filter(listed) },
+      { title: 'Library', rows: found.filter((row) => !listed(row)) },
+    ]
+      // The library is where routes are edited, so it stays when they're all on the shortlist.
+      .filter(
+        ({ title, rows }) =>
+          rows.length || (title === 'Library' && !q && routes.length),
+      )
+      .map((section) => ({
+        ...section,
+        count: routeCount(section.rows.length),
+      }))
+  );
 };
 
 export type PanelInput = {
@@ -728,7 +785,7 @@ export const panel = ({
     doesntFit,
     library,
     count: `${shortlist.length} of ${MAX}`,
-    libraryCount: `${rest} route${rest === 1 ? '' : 's'}`,
+    libraryCount: routeCount(rest),
     footer: recs && {
       updated: `Updated ${saved ? ago(recs.generatedAt, now) : clock(recs.generatedAt, recs.timeZone)}`,
       attribution: (recs.weather?.attribution ?? []).filter(

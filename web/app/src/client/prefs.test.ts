@@ -68,7 +68,7 @@ const recs = (...rankings: ReturnType<typeof ride>[]) =>
 
 describe('pages', () => {
   test('have a URL each', () => {
-    for (const page of ['home', 'temperature', 'wind'] as const)
+    for (const page of ['home', 'temperature', 'wind', 'library'] as const)
       expect(pageOf(pathOf(page))).toBe(page);
   });
 

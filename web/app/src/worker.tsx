@@ -49,6 +49,9 @@ router.map(routes, {
     async preferencesSection(context) {
       return showMap(context.request, context.url, context.render);
     },
+    async library(context) {
+      return showMap(context.request, context.url, context.render);
+    },
     signIn(context) {
       return context.render(
         <SignIn

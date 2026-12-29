@@ -3,6 +3,7 @@ import type { NextWindows } from '@ride-on/core/types';
 import type { LibraryRoute } from './library.ts';
 import { KM } from './units.ts';
 import {
+  askText,
   type Best,
   banner,
   bestDay,
@@ -11,6 +12,8 @@ import {
   dayName,
   dayParam,
   dayToShow,
+  deleteText,
+  editRows,
   failedText,
   isDue,
   libraryFacts,
@@ -499,6 +502,68 @@ test('while paused the routes stay to browse, with nothing scored', () => {
   expect(rest).toEqual([]);
   expect(only).toMatchObject({ title: 'Shortlist', count: '1 route' });
   expect(pausedRoutes(routes, [], 'nowhere', KM)).toEqual([]);
+  const everyId = routes.map(({ id }) => id);
+  expect(pausedRoutes(routes, everyId, '', KM)[1]).toMatchObject({
+    title: 'Library',
+    count: '0 routes',
+  });
+});
+
+test('Edit Library lists every route from A to Z, with where it is', () => {
+  const from = (providerId: string) => ({
+    source: { providerId, externalId: '1' } as LibraryRoute['source'],
+  });
+  const all = [
+    route('w', 'Windsor', 40_000, from('cycle-travel')),
+    route('b', 'Box Hill', 62_000),
+    route('a', 'ashdown', 80_000, { ascentM: null }),
+  ];
+  const { count, rows } = editRows(all, ['b'], '', KM);
+  expect(count).toBe('3 routes');
+  expect(rows).toEqual([
+    { id: 'a', name: 'ashdown', facts: '80.0 km', where: 'GPX upload' },
+    {
+      id: 'b',
+      name: 'Box Hill',
+      facts: '62.0 km · 120 m climb',
+      where: 'On your shortlist',
+    },
+    {
+      id: 'w',
+      name: 'Windsor',
+      facts: '40.0 km · 120 m climb',
+      where: 'cycle.travel',
+    },
+  ]);
+  const searched = editRows(all, [], ' WIND', KM);
+  expect(searched.rows.map(({ id }) => id)).toEqual(['w']);
+  expect(searched.count).toBe('3 routes');
+});
+
+test('the question names what goes, and what stays on cycle.travel', () => {
+  const mine = route('b', 'Box Hill', 62_000);
+  const theirs = route('w', 'Windsor', 40_000, {
+    source: {
+      providerId: 'cycle-travel',
+      externalId: '1',
+    } as LibraryRoute['source'],
+  });
+  expect(askText([mine])).toEqual({
+    title: 'Delete Box Hill?',
+    text: "This removes it from Ride On on all your devices, and you can't undo it.",
+  });
+  expect(askText([theirs]).text).toEndWith(
+    'It stays on cycle.travel, so you can add it again.',
+  );
+  expect(askText([mine, theirs])).toEqual({
+    title: 'Delete 2 routes?',
+    text: "This removes them from Ride On on all your devices, and you can't undo it. Routes from cycle.travel stay there, so you can add them again.",
+  });
+  expect([0, 1, 2].map(deleteText)).toEqual([
+    'Choose routes to delete',
+    'Delete 1 Route',
+    'Delete 2 Routes',
+  ]);
 });
 
 const reasoned = (

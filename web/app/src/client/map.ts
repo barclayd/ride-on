@@ -32,8 +32,8 @@ const padding = () =>
 
 const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
 
-// Paint comes from feature state, never a data rewrite: c is the route's identity colour and on says
-// it has one (it's shortlisted).
+// Paint comes from feature state, never a data rewrite: c is the route's colour and on says it has one
+// (it's shortlisted, or ticked in Edit Library).
 const state = (
   key: string,
   fallback: boolean | string,
@@ -53,6 +53,7 @@ const WIND: Record<WindEffect, string> = {
   light: '#8e8e93',
 };
 const INK = '#1c1c1e';
+const TICKED = '#d70015';
 const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
 const only = (ids: string[]): FilterSpecification => [
   'in',
@@ -205,14 +206,14 @@ const fly = (map: MapLibreMap) => {
   map.flyTo({ ...to, padding: NONE, duration: 700 });
 };
 
-/** Every route as one feature, shortlisted ones last so they draw over the grey ones and win a hover. */
+/** Every route as one feature, coloured ones last so they draw over the grey ones and win a hover. */
 const collection = (
   lines: Map<string, Line>,
-  slots: Map<string, number>,
+  colours: Map<string, string | undefined>,
 ): FeatureCollection => ({
   type: 'FeatureCollection',
   features: [...lines.keys()]
-    .sort((a, b) => Number(slots.has(a)) - Number(slots.has(b)))
+    .sort((a, b) => Number(colours.has(a)) - Number(colours.has(b)))
     .map((id) => ({
       type: 'Feature',
       geometry: { type: 'LineString', coordinates: lines.get(id) ?? [] },
@@ -238,10 +239,17 @@ function addRoutes(
 ) {
   // Read afresh each time: the API's library takes the place of the last visit's.
   const lines = () => board.library?.lines ?? new Map<string, Line>();
+  const editing = () => board.page === 'library';
+  const colours = (): Map<string, string | undefined> =>
+    new Map(
+      editing()
+        ? [...board.ticked].map((id) => [id, TICKED])
+        : [...board.slots].map(([id, slot]) => [id, HUES[slot]]),
+    );
   map.addSource('routes', {
     type: 'geojson',
     promoteId: 'id',
-    data: collection(lines(), board.slots),
+    data: collection(lines(), colours()),
   });
   const line = { type: 'line', source: 'routes', layout: round } as const;
   // routes-hit is 22px and invisible, so thin lines are easy to hover.
@@ -357,11 +365,8 @@ function addRoutes(
   /** The open route's line, when it has one to draw on. */
   let opened: { id: string; line: Line; along: number[] } | null = null;
   const paint = () => {
-    for (const [id, slot] of board.slots)
-      map.setFeatureState(
-        { source: 'routes', id },
-        { c: HUES[slot], on: true },
-      );
+    for (const [id, c] of colours())
+      map.setFeatureState({ source: 'routes', id }, { c, on: true });
     for (const id of lines().keys())
       map.setFeatureState(
         { source: 'routes', id },
@@ -381,12 +386,11 @@ function addRoutes(
     }
     const { id, line, along } = opened;
     const [start] = line;
-    const slot = board.slots.get(id);
     const marks = start
       ? [
           dot(start, {
             r: 7,
-            c: board.wind ? INK : slot === undefined ? UNSCORED : HUES[slot],
+            c: board.wind ? INK : (colours().get(id) ?? UNSCORED),
             stroke: '#fff',
           }),
         ]
@@ -426,32 +430,36 @@ function addRoutes(
     );
     mark();
   };
+  let edited = editing();
   const select = () => {
     const line = board.selected && lines().get(board.selected);
     opened =
       board.selected && line && line.length > 1
         ? { id: board.selected, line, along: measure(line) }
         : null;
-    paint();
+    if (edited === editing()) paint();
+    else redraw();
+    edited = editing();
     lift();
     wind();
     mark();
   };
-  select();
-  board.addEventListener('select', select, { signal });
   board.addEventListener('change', wind, { signal });
   board.addEventListener('scrub', mark, { signal });
   board.addEventListener('fit', () => fly(map), { signal });
-  // A shortlist change re-sorts the lines and repaints them from scratch, so a route that left drops its colour.
+  // A change of colours re-sorts the lines and repaints them from scratch, so a route that left drops its own.
   const redraw = () => {
     map.removeFeatureState({ source: 'routes' });
     map
       .getSource<GeoJSONSource>('routes')
-      ?.setData(collection(lines(), board.slots));
+      ?.setData(collection(lines(), colours()));
     paint();
     mark();
   };
+  select();
+  board.addEventListener('select', select, { signal });
   board.addEventListener('shortlist', redraw, { signal });
+  board.addEventListener('tick', redraw, { signal });
   board.addEventListener(
     'library',
     () => {
@@ -483,7 +491,7 @@ function addRoutes(
     },
     { signal },
   );
-  // Where lines overlap, a click opens the one that ranks highest.
+  // Where lines overlap, a click opens the one that ranks highest. In Edit Library it ticks the top one.
   map.on('click', ({ point: { x, y } }) => {
     const hits = map
       .queryRenderedFeatures(
@@ -495,7 +503,9 @@ function addRoutes(
       )
       .map((hit) => String(hit.properties.id));
     const best = board.recs?.rankings.find((r) => hits.includes(r.routeId));
-    const id = best?.routeId ?? hits[0];
-    if (id) board.select(id);
+    const id = editing() ? hits[0] : (best?.routeId ?? hits[0]);
+    if (!id) return;
+    if (editing()) board.tick(id);
+    else board.select(id);
   });
 }

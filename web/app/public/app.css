@@ -25,6 +25,9 @@ fieldset { border: 0; }
   .panel { inset: auto 0 0; width: auto; height: var(--panel-medium-detent); border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
   .day-strip { left: 16px; right: 16px; bottom: calc(var(--panel-medium-detent) + 18px); translate: none; width: auto; max-width: none; justify-content: space-between; }
   .shell:has(.pop) .day-strip { display: none; }
+  /* A pop-up takes the sheet's place, so the map stays in view above it. */
+  .panel { transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .shell:has(.pop) .panel { translate: 0 110%; visibility: hidden; transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.35s; }
   .osm { left: 16px; bottom: calc(var(--panel-medium-detent) + 14px); }
   .shell:has(.day) .osm { bottom: calc(var(--panel-medium-detent) + 122px); }
   /* A backdrop has MapLibre's own credits: at the top, as the card covers the foot of the map. */
@@ -67,6 +70,8 @@ fieldset { border: 0; }
 .card { position: relative; background: var(--surface); border-radius: var(--radius-card); padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
 .card.hover { box-shadow: inset 0 0 0 999px var(--fill-tertiary); }
 .list { background: var(--surface); border-radius: var(--radius-card); overflow: hidden; }
+.list > :first-child { border-start-start-radius: var(--radius-card); border-start-end-radius: var(--radius-card); }
+.list > :last-child { border-end-start-radius: var(--radius-card); border-end-end-radius: var(--radius-card); }
 .row { position: relative; display: flex; gap: 12px; padding: 12px 16px; }
 .row + .row::before { content: ""; position: absolute; top: 0; left: 64px; right: 0; border-top: 0.5px solid var(--separator); }
 .row.hover { background: var(--fill-tertiary); }
@@ -74,6 +79,7 @@ fieldset { border: 0; }
 .section-h { display: flex; align-items: baseline; justify-content: space-between; padding: 0 6px 8px; }
 .section-h h3 { margin: 0; font-size: var(--text-title3); font-weight: 700; }
 .section-h span { font-size: var(--text-footnote); color: var(--label-secondary); }
+.section-h .sh-r { display: inline-flex; align-items: baseline; gap: 12px; }
 
 /* A route's name is a link that covers its row, so all of it opens the route. */
 .open { color: inherit; text-decoration: none; outline: none; }
@@ -444,7 +450,7 @@ label.pblock { font-size: var(--text-body); gap: 8px; }
 
 /* Over the map: the forecast pill and the undo toast sit centred on the map's visible part. */
 .checkpill, .toast { position: absolute; left: calc(var(--panel-width) + var(--panel-inset) + (100% - var(--panel-width) - var(--panel-inset)) / 2); bottom: 116px; translate: -50% 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; font-size: var(--text-subheadline); font-weight: 500; white-space: nowrap; animation: fade-up 0.25s ease-out; }
-.toast { gap: 14px; padding-right: 6px; }
+.toast:has(.btn) { gap: 14px; padding-right: 6px; }
 .toast .btn { height: 30px; padding: 0 12px; font-size: var(--text-subheadline); }
 @keyframes fade-up { from { opacity: 0; translate: -50% 8px; } }
 .spin { animation: spin 1s linear infinite; }
@@ -465,6 +471,25 @@ label.pblock { font-size: var(--text-body); gap: 8px; }
 .pop-a { display: flex; gap: 8px; padding: 4px 4px 0; }
 .pop-a .btn { flex: 1; }
 
+/* Edit Library, and the question before deleting (SPEC §7.10) */
+.section-h .link { font-size: var(--text-subheadline); }
+.btn.done { padding: 0 16px; }
+.row.pick { cursor: pointer; }
+.row.pick :is(.name, .sub) { display: block; }
+.row > .radio { align-self: center; }
+.row.pick + .row.pick::before { left: 48px; }
+.row.pick:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.radio.del { background: var(--destructive); }
+.editbar { flex: none; padding: 10px 14px 14px; border-top: 0.5px solid var(--separator); }
+.editbar .btn { width: 100%; }
+.btn.del { background: var(--destructive); color: #fff; }
+.btn:disabled { color: var(--label-tertiary); cursor: default; }
+.pop.ask { gap: 16px; padding: 20px 14px 14px; }
+.pop.ask .pop-h { padding: 0 8px; }
+.pop.ask .pop-h h3 { margin-bottom: 8px; }
+.pop.ask .sub { line-height: 1.45; }
+.pop.ask .pop-a { padding: 0; }
+
 @media (max-width: 767px) {
   .checkpill, .toast { left: 50%; top: 112px; bottom: auto; }
   .pop { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: calc(100% - 64px); animation: sheet-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -473,6 +498,7 @@ label.pblock { font-size: var(--text-body); gap: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   .checkpill:not(.late), .toast, .pop { animation: none; }
+  .panel, .shell:has(.pop) .panel { transition: none; }
   .spin { animation-duration: 3s; }
 }
 
