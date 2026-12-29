@@ -123,11 +123,9 @@ targets:
             LSItemContentTypes: [com.garmin.fit]
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-        # `rideon://strava-callback` — Strava app-to-app OAuth return
-        # (StravaAuthCallbackRouter) on iOS; the web-based
-        # ASWebAuthenticationSession flow (both platforms) also redirects here.
+        # Ride links from widgets and Live Activities. OAuth uses HTTPS callbacks.
         CFBundleURLTypes:
-          - CFBundleURLName: com.danbarclay.rideon.strava
+          - CFBundleURLName: com.danbarclay.rideon.ride
             CFBundleURLSchemes: [rideon]
         # The tracked ride's Live Activity (RideLiveActivity, iOS only).
         NSSupportsLiveActivities: true

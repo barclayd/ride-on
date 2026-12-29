@@ -26,10 +26,6 @@ struct RideOnApp: App {
     @State private var rideRequest = RideRequest()
     @Environment(\.scenePhase) private var scenePhase
 
-    // Fixture-world gets fully-fixture services (deterministic E2E); every
-    // other launch gets `.live` (Phase 6: real WeatherKit/MapKit/HealthKit/
-    // Strava — signed with the real team on iOS; Mac Debug WeatherKit stays
-    // blocked on the PLA, see CLAUDE.md "Signing").
     private var services: AppServices { FixtureWorld.isEnabled ? .fixtures : .live }
 
     init() {
@@ -98,14 +94,10 @@ struct RideOnApp: App {
                 }
                 .sheet(item: $openedRoute) { RouteImportSheet(fileURL: $0.url) }
                 .onOpenURL { url in
-                    // Before Strava's router, which takes every rideon:// URL.
                     if let link = RideLink(url) {
                         rideRequest.open(link.pick, track: link.track)
                         return
                     }
-                    #if os(iOS)
-                    if StravaAuthCallbackRouter.shared.handle(url: url) { return }
-                    #endif
                     if url.isFileURL { openedRoute = OpenedRoute(url: url) }
                 }
         }

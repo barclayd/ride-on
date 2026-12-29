@@ -1,20 +1,6 @@
 import Foundation
 import Domain
 
-public struct StravaToken: Codable, Sendable, Hashable {
-    public var accessToken: String
-    public var refreshToken: String
-    public var expiresAt: Date
-    public var athleteID: Int?
-
-    public init(accessToken: String, refreshToken: String, expiresAt: Date, athleteID: Int? = nil) {
-        self.accessToken = accessToken
-        self.refreshToken = refreshToken
-        self.expiresAt = expiresAt
-        self.athleteID = athleteID
-    }
-}
-
 /// Google's encoded polyline algorithm: precision 5 is Strava's `map.summary_polyline`,
 /// 6 the Ride On API's `polyline6` geometry. No dependency; short enough to hand-roll.
 public enum PolylineDecoder {

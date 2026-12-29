@@ -3,16 +3,13 @@ import PlatformServices
 import Networking
 import Foundation
 
-/// Simple DI container — no framework, just a struct of protocols injected
-/// via `@Environment`. Swap `.fixtures` for `.live` once Phase 6 ships real
-/// WeatherKit/MapKit/HealthKit/Strava implementations.
+/// Platform services injected via the SwiftUI environment. Account connections
+/// and route imports use the signed-in Ride On API.
 public struct AppServices: Sendable {
     public var weather: any WeatherProviding
     public var eta: any ETAProviding
     public var location: any LocationProviding
     public var health: any HealthStoreProviding
-    public var strava: any StravaClientProtocol
-    public var classify: any ClassifyClient
     public var elevation: any ElevationClient
 
     public init(
@@ -20,16 +17,12 @@ public struct AppServices: Sendable {
         eta: any ETAProviding,
         location: any LocationProviding,
         health: any HealthStoreProviding,
-        strava: any StravaClientProtocol,
-        classify: any ClassifyClient,
         elevation: any ElevationClient
     ) {
         self.weather = weather
         self.eta = eta
         self.location = location
         self.health = health
-        self.strava = strava
-        self.classify = classify
         self.elevation = elevation
     }
 
@@ -38,8 +31,6 @@ public struct AppServices: Sendable {
         eta: FixtureETAProvider(),
         location: FixtureLocationProvider(),
         health: FixtureHealthStore(),
-        strava: FixtureStravaClient(),
-        classify: FixtureClassifyClient(),
         elevation: FixtureElevationClient()
     )
 
@@ -51,8 +42,6 @@ public struct AppServices: Sendable {
         eta: LiveETAProvider(),
         location: LiveLocationProvider(),
         health: Self.liveHealthStore,
-        strava: LiveStravaClient(),
-        classify: LiveClassifyClient(),
         elevation: LiveOpenMeteoElevationClient()
     )
 

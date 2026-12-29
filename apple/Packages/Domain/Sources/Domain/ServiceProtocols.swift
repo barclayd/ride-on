@@ -129,10 +129,7 @@ public struct StravaActivity: Sendable, Codable, Hashable, Identifiable {
     public var startDate: Date
     public var distanceKm: Double
     public var movingTimeSeconds: Double
-    /// Decoded from Strava's `map.summary_polyline` — coarse but enough for
-    /// `ActivityMatcher`'s overlap-based route matching (see
-    /// `LiveStravaClient`'s ponytail note on why this skips a per-activity
-    /// `/streams` call).
+    /// A summary polyline is sufficient for activity matching.
     public var coordinates: [Coordinate]
 
     public init(id: String, name: String, startDate: Date, distanceKm: Double, movingTimeSeconds: Double, coordinates: [Coordinate]) {
@@ -143,12 +140,6 @@ public struct StravaActivity: Sendable, Codable, Hashable, Identifiable {
         self.movingTimeSeconds = movingTimeSeconds
         self.coordinates = coordinates
     }
-}
-
-public enum StravaClientError: Error, Sendable {
-    case notConnected
-    case requestFailed(status: Int)
-    case invalidResponse
 }
 
 public protocol StravaClientProtocol: Sendable {
@@ -162,8 +153,7 @@ public protocol StravaClientProtocol: Sendable {
     func activityWebURL(activityID: String) -> URL
 }
 
-/// Result of a `/classify` call — the worker's response, translated into
-/// `Models` types.
+/// Surface classification used by the local import pipeline.
 public struct ClassifyResult: Sendable, Codable, Hashable {
     public var surfaces: SurfaceBreakdown
     public var suggestedType: SuggestedRouteType

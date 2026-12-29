@@ -20,7 +20,7 @@ Read `docs/architecture.md` for the dependency graph, compatibility baseline and
 - `apple/Packages/Features`: independent RideUI, RoutesUI, PreferencesUI and OnboardingUI products; SharedUI owns shared controls, map resources and snapshots
 - `apple/Packages/DesignSystem`: visual tokens; `Router`: tab identities
 - `apple/scripts/`: verification and device delivery
-- `api/`: Bun/Hono/Zod Cloudflare API, generated contracts and existing capability services; read `api/CLAUDE.md` and `api/docs/protocol.md`
+- `api/`: Rust/Wasm and TypeScript Cloudflare API, generated contracts and existing capability services; read `api/CLAUDE.md` and `api/docs/protocol.md`
 - `extension/`: WXT Chrome/Safari extension and existing Safari container
 - `web/`: web app, design source and handoff; `landing/`: marketing site
 - `packages/core`: `@ride-on/core`, the pure TypeScript the extension and web app share (forecast text, scores,
@@ -107,14 +107,11 @@ It fast-forwards `main` (or refuses a branch that's behind `origin/main`), close
 and runs through the Xcode app. Device builds can't use `xcodebuild` or the Xcode MCP: Xcode 27 keeps the Apple Account where only the app can
 see it, so they fail with "No Accounts" and can't add a new device to the provisioning profile.
 
-Worker commands: see `api/CLAUDE.md`. The API-first rebuild is implemented
-with `/routes`, `/recommendations`, `/users`, `/route-imports`, `/route-sources`
-and `/route-selection`; the API is deployed at
-`https://ride-on-api.barclaysd.workers.dev` (10 October 2026). The existing
-client `ClassifyService.swift` and Strava token transports still target legacy
-endpoints and need migration before using the rebuilt backend. The API algorithm
-is now the current product focus; the app package map below/above describes the
-existing client implementation, not the target business-logic ownership.
+Worker commands are in `api/CLAUDE.md`. Production clients use `https://api.ride-on.cc`.
+The web app reaches the same Worker through its `API` service binding. `GET /health`
+reports the date-based release in `version`. Use the stable paths in `docs/api.md`
+without adding the date to the URL. Apple imports GPX and FIT through `/route-imports`
+and manages Strava through `/connections/strava` with a signed-in Ride On session.
 
 ## Signing (real team: R2GGK3VN2C)
 
@@ -173,10 +170,8 @@ Routes, You, and the first-run onboarding flow are all built per DESIGN-SYSTEM.m
 Onboarding shows once on first launch (`PreferencesStore.hasCompletedOnboarding`);
 `--reset-onboarding` forces it back on for E2E (`RideOnUITests`'s
 `testOnboardingHappyPathThroughAllStepsLandsOnRide`/`testOnboardingSkipPathLandsOnRide`).
-Phase 6 (Integrations) is done: Strava OAuth (`ASWebAuthenticationSession` + app-to-app),
-route sync, activity-derived speed defaults, activity↔route matching with auto ride logs,
-HealthKit cycling-workout matching (iOS only), live WeatherKit, and MapKit ETAs are all
-wired behind the existing Services protocols, with FixtureWorld fakes so `RideOnUITests`
-stays deterministic. Live WeatherKit is verified end-to-end (real forecast returned on
-macOS with the entitled Debug build — see Signing section for the App Services gotcha).
+Strava OAuth uses the account connection in Preferences with an HTTPS callback.
+The server holds Strava credentials. The onboarding demo runs only in fixture world.
+HealthKit cycling-workout matching (iOS only), live WeatherKit and MapKit ETAs use
+the existing Services protocols, with FixtureWorld fakes for `RideOnUITests`.
 See the checklist for what's next (Phase 7 — polish & platform).

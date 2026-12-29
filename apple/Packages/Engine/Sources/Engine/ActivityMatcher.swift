@@ -3,9 +3,7 @@ import Domain
 
 /// Matches a Strava/HealthKit activity's GPS trace against a rider's saved
 /// routes by geometry overlap (`GPXGeometry.overlapFraction`) — same
-/// approach as the novelty factor's route-vs-route check. Pure/platform-free
-/// so both `LiveStravaClient`'s activity fetch and `LiveHealthKitStore`'s
-/// workout-route fetch (Services package) can share it.
+/// approach as the novelty factor's route-vs-route check.
 public enum ActivityMatcher {
     /// Minimum fraction of the activity's length that must run within
     /// `GPXGeometry`'s overlap threshold of a candidate route to count as a
