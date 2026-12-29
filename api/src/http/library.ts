@@ -137,6 +137,14 @@ export const libraryRoutes = {
     request: { params },
     responses: { 200: json(routeResponseSchema), ...errors },
   }),
+  deleteRoute: createRoute({
+    method: 'delete',
+    path: '/routes/{id}',
+    operationId: 'deleteRoute',
+    security,
+    request: { params },
+    responses: { 204: { description: 'Route deleted' }, ...errors },
+  }),
   geometry: createRoute({
     method: 'get',
     path: '/routes/{id}/geometry',
