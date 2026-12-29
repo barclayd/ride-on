@@ -19,6 +19,7 @@ import {
   Route,
   Sparkles,
   Thermometer,
+  Trash2,
   TriangleAlert,
   Waves,
   Wind,
@@ -795,13 +796,20 @@ export function DetailView(
       )}
       {d.listed && (
         <button
-          class="act danger"
+          class="act"
           type="button"
           mix={on('click', () => board.remove(d.id))}
         >
           {icon(CircleMinus)}Remove from shortlist
         </button>
       )}
+      <button
+        class="act danger"
+        type="button"
+        mix={on('click', () => board.askDelete([d.id]))}
+      >
+        {icon(Trash2)}Delete Route
+      </button>
     </div>
   );
 
