@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronsUpDown,
   CirclePause,
+  Clock,
   Clock2,
   Clock9,
   Cloud,
@@ -78,7 +79,7 @@ import {
   windFits,
 } from './prefs.ts';
 import { type Show, speedIn } from './units.ts';
-import { shownDay } from './view.ts';
+import { MET_OFFICE, retrievedText, shownDay } from './view.ts';
 
 type Fields<K extends keyof NonNullable<Patch['preferences']>> = NonNullable<
   NonNullable<Patch['preferences']>[K]
@@ -708,6 +709,7 @@ export function PreferencesView(
   const weather = ({ weatherProviderId }: User) => {
     const provider = weatherProviderId || 'custom';
     const known = board.providers.find(({ id }) => id === provider);
+    const retrieved = retrievedText(board.recs, new Date());
     return group(
       'Weather',
       <div class="list">
@@ -730,6 +732,12 @@ export function PreferencesView(
               }),
           ),
         )}
+        {retrieved &&
+          row(
+            tile(Clock, '#8e8e93'),
+            'Forecast Retrieved',
+            <span class="pv">{retrieved}</span>,
+          )}
       </div>,
       'Every score uses this forecast. Surface water and recent temperatures always come from Apple Weather.',
     );
@@ -913,9 +921,9 @@ const ABOUT = group(
       'Elevation, from the Copernicus DEM',
     )}
     {link(
-      'https://www.metoffice.gov.uk/',
+      MET_OFFICE,
       'Met Office',
-      'Weather. Contains Met Office data licensed under the Open Government Licence v3.0.',
+      'Powered by Met Office data. Contains Met Office data licensed under the Open Government Licence v3.0.',
     )}
     {link(
       'https://developer.apple.com/weatherkit/data-source-attribution/',
