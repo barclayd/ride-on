@@ -17,6 +17,7 @@ import {
 import { isGold, scoreWord } from '@ride-on/core/score';
 import type * as Core from '@ride-on/core/types';
 import type { LibraryRoute } from './library.ts';
+import type { Plan, Planned } from './plans.ts';
 import { climb, distance, height, type Show } from './units.ts';
 
 /** Core's conditions; a ride whose forecast has gaps comes with nulls. */
@@ -291,10 +292,11 @@ export const failureText = ({ standard, actual }: Failure, u: Show) => {
   }
 };
 
+/** Best available: every ride goes past a limit, or couldn't be checked against one. */
+export type Pill = 'Planned' | 'Best pick' | 'Best available';
 export type BestCard = {
   id: string;
-  /** Best available: every ride goes past a limit, or couldn't be checked against one. */
-  pick: 'Best pick' | 'Best available';
+  pick: Pill;
   day: string;
   name: string;
   dep: string;
@@ -358,8 +360,14 @@ export const editRows = (
   shortlist: string[],
   query: string,
   u: Show,
+  plans: Plan[] = [],
 ) => {
   const q = query.trim().toLowerCase();
+  const where = (route: LibraryRoute) => {
+    const plan = plans.find(({ routeId }) => routeId === route.id);
+    if (plan) return plannedFor(plan.date);
+    return shortlist.includes(route.id) ? 'On your shortlist' : source(route);
+  };
   return {
     count: routeCount(routes.length),
     rows: routes
@@ -369,9 +377,7 @@ export const editRows = (
         id: route.id,
         name: route.name,
         facts: `${distance(route.distanceM, u)}${climb(route.ascentM, u)}`,
-        where: shortlist.includes(route.id)
-          ? 'On your shortlist'
-          : source(route),
+        where: where(route),
       })),
   };
 };
@@ -383,8 +389,11 @@ export const deleteText = (ticked: number) =>
     : 'Choose routes to delete';
 
 /** The question before deleting, and what goes and stays (SPEC §7.10). */
-export const askText = (routes: LibraryRoute[]) => {
+export const askText = (routes: LibraryRoute[], plans: Plan[] = []) => {
   const several = routes.length > 1;
+  const plan = plans.find(({ routeId }) =>
+    routes.some((route) => route.id === routeId),
+  );
   const again =
     routes.some((route) => route.source?.providerId === 'cycle-travel') &&
     (several
@@ -394,6 +403,10 @@ export const askText = (routes: LibraryRoute[]) => {
     title: `Delete ${several ? routeCount(routes.length) : routes[0]?.name}?`,
     text: [
       `This removes ${several ? 'them' : 'it'} from Ride On on all your devices, and you can't undo it.`,
+      plan &&
+        (several
+          ? 'Any plans for them go too.'
+          : `Its plan for ${shortDate(plan.date)} goes too.`),
       again,
     ]
       .filter(Boolean)
@@ -449,6 +462,8 @@ export type PanelInput = {
   saved: boolean;
   /** Other times to ride, when nothing fits the rider's own. */
   next: Core.NextWindows | null;
+  /** They have their own day and window, so they leave the list's ranking (SPEC §7.9). */
+  planned?: Planned[];
   now: Date;
   query: string;
   units: Show;
@@ -476,6 +491,8 @@ export type Panel = {
   banner: Banner | null;
   noFit: { text: string; windows: WindowCard[] } | null;
   best: BestCard | null;
+  /** Planned rides, apart from the one on the card. */
+  planned: Row[];
   rows: Row[];
   doesntFit: DoesntFit[];
   library: LibraryRow[];
@@ -644,7 +661,50 @@ export const footerOf = (
   ),
 });
 
-/** Everything the panel shows, in the prototype's order: best pick, shortlist, doesn't fit, library. */
+export const plannedFor = (date: string) => `Planned for ${shortDate(date)}`;
+
+/** The list's pick: the API's, or the next in its order if that ride is planned. */
+export const pickOf = (
+  { rankings, recommendation }: Recommendations,
+  free: (id: string) => boolean,
+): Recommendations['recommendation'] => {
+  const rides = rankings.filter((r) => r.best && free(r.routeId));
+  const named = rides.find((r) => r.routeId === recommendation?.routeId);
+  const ride = named ?? rides[0];
+  if (!ride) return null;
+  const { status } = ride.verdict;
+  const good = named
+    ? recommendation?.kind === 'best_pick' && status !== 'below_minimums'
+    : status === 'meets';
+  return {
+    routeId: ride.routeId,
+    kind: good ? 'best_pick' : 'best_available',
+  };
+};
+
+const plannedScore = ({ recs, routeId }: Planned) =>
+  rankingOf(recs, routeId)?.best?.score ?? -1;
+/** Soonest first, then the better ride. */
+const inOrder = (planned: Planned[]) =>
+  planned.toSorted(
+    (a, b) => a.date.localeCompare(b.date) || plannedScore(b) - plannedScore(a),
+  );
+/** The forecast doesn't reach that day, so the answer has no routes in it. */
+export const isTooFar = (recs: Recommendations | null, date: string) =>
+  recs?.days.find((day) => day.date === date)?.availabilityReason ===
+  'outside_forecast_horizon';
+export const TOO_FAR = 'No forecast for this day yet';
+/** Why a planned ride has no score. */
+const plannedGap = ({ routeId, date, recs, missed }: Planned) => {
+  if (isTooFar(recs, date)) return TOO_FAR;
+  const verdict = rankingOf(recs, routeId)?.verdict;
+  if (verdict) return gapText(verdict);
+  return missed ? "Couldn't check the forecast" : 'Checking the forecast…';
+};
+const gapText = ({ code, reason }: Ranking['verdict']) =>
+  code === 'missing_elevation' ? 'Elevation unavailable' : reason;
+
+/** Everything the panel shows, in the prototype's order: best pick, planned, shortlist, doesn't fit, library. */
 export const panel = ({
   routes,
   shortlist,
@@ -654,6 +714,7 @@ export const panel = ({
   asking,
   saved,
   next,
+  planned = [],
   now,
   query,
   units,
@@ -665,58 +726,95 @@ export const panel = ({
   const match = (id: string, fallback?: string) =>
     !q || name(id, fallback).toLowerCase().includes(q);
   const listed = new Set(shortlist);
-  const ranked = (recs?.rankings ?? []).filter(
-    (r) => listed.has(r.routeId) && r.best,
-  );
-  const top =
-    ranked.find((r) => r.routeId === recs?.recommendation?.routeId) ??
-    ranked[0];
-  const best: BestCard | null =
-    recs && top?.best && match(top.routeId, top.routeName)
-      ? {
-          id: top.routeId,
-          pick:
-            recs.recommendation?.kind === 'best_available' ||
-            top.verdict.status === 'below_minimums'
-              ? 'Best available'
-              : 'Best pick',
-          day: dayName(top.best.date, localDate(now, recs.timeZone)),
-          name: name(top.routeId, top.routeName),
-          dep: span(top.best, recs),
-          facts: `↔ ${distance(top.distanceM, units)}${climb(top.ascentM, units)}`,
-          score: Math.round(top.best.score),
-          gold: isGold(top.best.score),
-          word: scoreWord(top.best.score),
-          chips: chips(top.best.conditions, units, top.best.standards.failures),
-          verdict: verdictLine(top, units),
-        }
-      : null;
+  const plans = inOrder(planned);
+  const free = (id: string) =>
+    listed.has(id) && !plans.some(({ routeId }) => routeId === id);
+  const card = (
+    answer: Recommendations | null,
+    id: string,
+    label: (best: Best) => Pick<BestCard, 'pick' | 'day'>,
+  ): BestCard | null => {
+    const r = rankingOf(answer, id);
+    if (!answer || !r?.best || !match(id, r.routeName)) return null;
+    return {
+      id,
+      ...label(r.best),
+      name: name(id, r.routeName),
+      dep: span(r.best, answer),
+      facts: `↔ ${distance(r.distanceM, units)}${climb(r.ascentM, units)}`,
+      score: Math.round(r.best.score),
+      gold: isGold(r.best.score),
+      word: scoreWord(r.best.score),
+      chips: chips(r.best.conditions, units, r.best.standards.failures),
+      verdict: verdictLine(r, units),
+    };
+  };
+  const scoredRow = (r: Ranking, best: Best, l1: string): Row => ({
+    id: r.routeId,
+    name: name(r.routeId, r.routeName),
+    score: String(Math.round(best.score)),
+    gold: isGold(best.score),
+    delta: '',
+    l1,
+    l2: [
+      distance(r.distanceM, units),
+      ...conditionsLine(best.conditions, units),
+    ].join(' · '),
+    below: r.verdict.status === 'below_minimums' ? belowText(best, units) : '',
+  });
+
+  // On its own day a planned ride leads the list, and the best pick goes back to being a row.
+  const day = shownDay(recs);
+  const lead = plans.find((p) => p.date === day && plannedScore(p) >= 0);
+  const top = !lead && recs ? pickOf(recs, free) : null;
+  const best = lead
+    ? card(lead.recs, lead.routeId, () => ({
+        pick: 'Planned',
+        day: shortDate(lead.date),
+      }))
+    : top &&
+      card(recs, top.routeId, ({ date }) => ({
+        pick: top.kind === 'best_pick' ? 'Best pick' : 'Best available',
+        day: dayName(date, localDate(now, recs?.timeZone ?? 'UTC')),
+      }));
+  const plannedRows = plans
+    .filter((plan) => plan !== lead && match(plan.routeId))
+    .map((plan): Row => {
+      const { recs, routeId, date } = plan;
+      const r = rankingOf(recs, routeId);
+      return recs && r?.best
+        ? scoredRow(r, r.best, `${shortDate(date)} · ${span(r.best, recs)}`)
+        : {
+            id: routeId,
+            name: name(routeId),
+            score: '–',
+            gold: false,
+            delta: '',
+            l1: shortDate(date),
+            l2: plannedGap(plan),
+            below: '',
+          };
+    });
 
   const rows: Row[] = [];
   const seen = new Set<string>();
-  for (const r of ranked) {
+  for (const r of recs?.rankings ?? []) {
+    if (!r.best || !recs || !free(r.routeId)) continue;
     seen.add(r.routeId);
-    if (r === top || !r.best || !recs || !match(r.routeId, r.routeName))
-      continue;
+    if (r.routeId === top?.routeId || !match(r.routeId, r.routeName)) continue;
     const by = r.best.scoreChange?.by ?? 0;
     rows.push({
-      id: r.routeId,
-      name: name(r.routeId, r.routeName),
-      score: String(Math.round(r.best.score)),
-      gold: isGold(r.best.score),
+      ...scoredRow(
+        r,
+        r.best,
+        `${scoreWord(r.best.score)} · ${span(r.best, recs)}`,
+      ),
       delta: by > 0 ? `▲ ${by}` : by < 0 ? `▼ ${-by}` : '',
-      l1: `${scoreWord(r.best.score)} · ${span(r.best, recs)}`,
-      l2: [
-        distance(r.distanceM, units),
-        ...conditionsLine(r.best.conditions, units),
-      ].join(' · '),
-      below:
-        r.verdict.status === 'below_minimums' ? belowText(r.best, units) : '',
     });
   }
   const doesntFit: DoesntFit[] = [];
   for (const r of recs?.unranked ?? []) {
-    if (!listed.has(r.routeId)) continue;
+    if (!free(r.routeId)) continue;
     seen.add(r.routeId);
     if (!match(r.routeId, r.routeName)) continue;
     const facts = `${distance(r.distanceM, units)}${climb(r.ascentM, units)}`;
@@ -747,10 +845,7 @@ export const panel = ({
         score: '–',
         gold: false,
         delta: '',
-        l1:
-          r.verdict.code === 'missing_elevation'
-            ? 'Elevation unavailable'
-            : r.verdict.reason,
+        l1: gapText(r.verdict),
         l2: distance(r.distanceM, units),
         below: '',
       });
@@ -758,7 +853,7 @@ export const panel = ({
   // Shortlisted but not in the answer yet: the first load, just added, or the forecast failed.
   for (const id of shortlist) {
     const route = byId.get(id);
-    if (seen.has(id) || !route || !match(id)) continue;
+    if (seen.has(id) || !free(id) || !route || !match(id)) continue;
     if (!checking.has(id) && recs) continue;
     rows.push({
       id,
@@ -793,6 +888,7 @@ export const panel = ({
       ? { text: noFitText(recs?.riding?.window, windows.length), windows }
       : null,
     best,
+    planned: plannedRows,
     rows,
     doesntFit,
     library,
@@ -862,6 +958,8 @@ export type DayTile = {
   /** The bar, in px: 26 at 100, and a 3px stub without a score. */
   height: number;
   selected: boolean;
+  /** The rides planned for it, each a dot in its route's colour. */
+  dots?: string[];
 };
 
 const dayTile = (
@@ -905,17 +1003,26 @@ export const strip = (
   days: DaySummary[],
   selected: string | null,
   today: string,
+  planned: { routeId: string; date: string; name: string }[] = [],
 ): { tiles: DayTile[]; summary: string } => {
   const best = days.find((day) => day.date === bestDay(days));
   const showing = selected && days.length ? longWeekday(selected) : null;
   return {
-    tiles: datesBetween(today, addDays(today, 6)).map((date) =>
-      dayTile(
+    tiles: datesBetween(today, addDays(today, 6)).map((date) => {
+      const tile = dayTile(
         date,
         days.find((day) => day.date === date),
         selected,
-      ),
-    ),
+      );
+      const rides = planned.filter((plan) => plan.date === date);
+      return rides.length
+        ? {
+            ...tile,
+            label: `${tile.label}${rides.map(({ name }) => `, ${name} planned`).join('')}`,
+            dots: rides.map(({ routeId }) => routeId),
+          }
+        : tile;
+    }),
     summary: [
       best?.quality != null &&
         `Best day: ${longWeekday(best.date)}, ${Math.round(best.quality)}.`,

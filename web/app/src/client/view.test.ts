@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { NextWindows } from '@ride-on/core/types';
 import type { LibraryRoute } from './library.ts';
+import type { Planned } from './plans.ts';
 import { KM } from './units.ts';
 import {
   askText,
@@ -540,6 +541,19 @@ test('Edit Library lists every route from A to Z, with where it is', () => {
   expect(searched.count).toBe('3 routes');
 });
 
+test('Edit Library and the question before deleting know which rides are planned', () => {
+  const mine = [route('b', 'Box Hill', 62_000), route('w', 'Windsor', 40_000)];
+  const plan = { routeId: 'b', date: '2026-10-25', window: null };
+  expect(
+    editRows(mine, ['b', 'w'], '', KM, [plan]).rows.map(({ where }) => where),
+  ).toEqual(['Planned for Sun 25 Oct', 'On your shortlist']);
+  expect(askText(mine.slice(0, 1), [plan]).text).toEndWith(
+    "and you can't undo it. Its plan for Sun 25 Oct goes too.",
+  );
+  expect(askText(mine, [plan]).text).toEndWith('Any plans for them go too.');
+  expect(askText(mine.slice(1), [plan]).text).not.toContain('plan');
+});
+
 test('the question names what goes, and what stays on cycle.travel', () => {
   const mine = route('b', 'Box Hill', 62_000);
   const theirs = route('w', 'Windsor', 40_000, {
@@ -812,4 +826,91 @@ test('a gust limit the ride goes past takes the wind chip', () => {
     'gusts 61 km/h',
     'Dry',
   ]);
+});
+
+const plan = (
+  routeId: string,
+  date: string,
+  extra: Partial<Planned> = {},
+): Planned => ({
+  routeId,
+  date,
+  window: null,
+  recs: null,
+  missed: false,
+  ...extra,
+});
+const onDay: Recommendations = {
+  ...recs,
+  days: [day('2026-10-31', 97, { selected: true })],
+};
+
+test('on its day a planned ride leads the list, and the best pick is a row again', () => {
+  const list = panel({
+    ...input,
+    recs: onDay,
+    planned: [plan('kl', '2026-10-31', { recs: onDay })],
+  });
+  expect(list.best).toMatchObject({
+    id: 'kl',
+    pick: 'Planned',
+    day: 'Sat 31 Oct',
+  });
+  expect(list.planned).toEqual([]);
+  expect(list.rows.map(({ id }) => id)).toEqual(['rp']);
+  expect(list.count).toBe(panel(input).count);
+});
+
+test('planned for another day it has its own section, and the next ride is the pick', () => {
+  const list = panel({
+    ...input,
+    recs: onDay,
+    planned: [plan('rp', '2026-11-01', { recs: onDay })],
+  });
+  expect(list.best).toMatchObject({ id: 'kl', pick: 'Best pick' });
+  expect(list.planned.map(({ id, score }) => [id, score])).toEqual([
+    ['rp', '97'],
+  ]);
+  expect(list.planned[0]?.l1).toStartWith('Sun 1 Nov · ');
+  expect(list.rows).toEqual([]);
+});
+
+test('planned rides go soonest first, and the better of two on a day leads', () => {
+  const both = panel({
+    ...input,
+    recs: onDay,
+    planned: [
+      plan('kl', '2026-10-31', { recs: onDay }),
+      plan('rp', '2026-10-31', { recs: onDay }),
+    ],
+  });
+  expect(both.best?.id).toBe('rp');
+  expect(both.planned.map(({ id }) => id)).toEqual(['kl']);
+  const later = panel({
+    ...input,
+    planned: [plan('rp', '2026-11-03'), plan('kl', '2026-11-01')],
+  });
+  expect(later.planned.map(({ id }) => id)).toEqual(['kl', 'rp']);
+});
+
+test('a planned ride without a score says why', () => {
+  const far = {
+    ...recs,
+    rankings: [],
+    days: [none('2026-11-05', 'outside_forecast_horizon')],
+  };
+  const why = (extra: Partial<Planned>) =>
+    panel({ ...input, planned: [plan('kl', '2026-11-05', extra)] }).planned[0];
+  expect(why({})).toMatchObject({ score: '–', l2: 'Checking the forecast…' });
+  expect(why({ missed: true })?.l2).toBe("Couldn't check the forecast");
+  expect(why({ recs: far })?.l2).toBe('No forecast for this day yet');
+});
+
+test('the strip marks planned days with their routes, and says their names', () => {
+  const { tiles } = strip(week, '2026-12-27', '2026-12-24', [
+    { routeId: 'kl', date: '2026-12-28', name: 'Kingston Loop' },
+  ]);
+  expect(tiles[4]?.dots).toEqual(['kl']);
+  expect(tiles[4]?.label).toEndWith(', Kingston Loop planned');
+  expect(tiles[3]?.dots).toBeUndefined();
 });

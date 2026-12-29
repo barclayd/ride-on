@@ -33,6 +33,7 @@ import {
 } from '@ride-on/core/wind';
 import { type CalendarRide, googleUrl } from './calendar.ts';
 import type { LibraryRoute } from './library.ts';
+import { isPlanned, type PlanRow, planRow } from './plans.ts';
 import { climb, distance, height, type Show, speedIn } from './units.ts';
 import {
   type Best,
@@ -40,12 +41,15 @@ import {
   type Conditions,
   type Factor,
   failureText,
+  isTooFar,
+  type Pill,
   type Ranking,
   type Recommendations,
   rankingOf,
   rideOf,
   sky,
   span,
+  TOO_FAR,
   type Tone,
   temps,
   verdictLine,
@@ -121,7 +125,7 @@ export type Scored = {
 export type Detail = {
   id: string;
   name: string;
-  pick: { best: boolean; text: string } | null;
+  pick: Pill | null;
   dep: string;
   facts: string;
   metres: number;
@@ -137,6 +141,8 @@ export type Detail = {
   scored: Scored | null;
   /** Its days and window. Null when there's nothing to choose between. */
   when: When | null;
+  /** The plan it has, and the button that makes or changes one. */
+  plan: PlanRow | null;
   cycleTravel: string | null;
   /** It has a stored line, so there's a GPX file to download. */
   gpx: boolean;
@@ -473,6 +479,8 @@ const stateOf = (
       title: "Couldn't check the forecast",
       text: 'Check your connection and try again.',
     };
+  if (!ranking && when && isTooFar(recs, when.day))
+    return { icon: 'gap', title: 'Forecast incomplete', text: `${TOO_FAR}.` };
   if (!recs || !ranking)
     return {
       icon: 'waiting',
@@ -508,12 +516,18 @@ export const detail = (input: DetailInput): Detail => {
   const best =
     input.pick?.kind === 'best_pick' &&
     ranking?.verdict.status !== 'below_minimums';
+  const plan = (listed && !paused && when?.plan) || null;
+  const picked = !plan && input.pick?.routeId === route.id && scored;
+  const planned = when && isPlanned(plan, when);
   return {
     id: route.id,
     name: route.name,
-    pick:
-      input.pick?.routeId === route.id && scored
-        ? { best, text: best ? 'Best pick' : 'Best available' }
+    pick: planned
+      ? 'Planned'
+      : picked
+        ? best
+          ? 'Best pick'
+          : 'Best available'
         : null,
     dep:
       recs && scored && chosen
@@ -529,11 +543,14 @@ export const detail = (input: DetailInput): Detail => {
     when:
       when &&
       recs &&
-      ranking &&
+      listed &&
       !paused &&
-      ranking.verdict.code !== 'missing_elevation'
-        ? whenOf(when, ranking.effectiveWindow, recs.timeZone)
+      (ranking
+        ? ranking.verdict.code !== 'missing_elevation'
+        : isTooFar(recs, when.day))
+        ? whenOf(when, ranking?.effectiveWindow, recs.timeZone)
         : null,
+    plan: when && !paused ? planRow(plan, when, !!scored) : null,
     cycleTravel:
       route.source?.providerId === 'cycle-travel'
         ? `https://cycle.travel/map/journey/${route.source.externalId}`

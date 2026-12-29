@@ -97,13 +97,13 @@ test('the best start opens, and choosing another changes the figures but not the
     },
   });
   const first = show(ranking);
-  expect(first.pick).toEqual({ best: true, text: 'Best pick' });
+  expect(first.pick).toBe('Best pick');
   expect(first.dep).toBe('Sat 31 Oct, 14:00 → ~16:00');
   expect(first.facts).toBe('↔ 23.0 km · 120 m climb · 12% unpaved');
   expect(first.scored).toMatchObject({ score: 92, gold: true });
 
   const third = show(ranking, { departure: 2 });
-  expect(third.pick).toEqual(first.pick);
+  expect(third.pick).toBe('Best pick');
   expect(third.dep).toBe('Sat 31 Oct, 13:30 → ~16:00');
   expect(third.scored).toMatchObject({ score: 71, gold: false });
   expect(third.scored?.departures.map((d) => [d.time, d.selected])).toEqual([
@@ -293,7 +293,66 @@ test('only the list’s pick is the best pick, and only when nothing falls below
   ).toBeNull();
   expect(
     show(ranking, { pick: { routeId: 'kl', kind: 'best_available' } }).pick,
-  ).toEqual({ best: false, text: 'Best available' });
+  ).toBe('Best available');
+});
+
+test('a planned ride says so on its own day and window, and never that it’s the best pick', () => {
+  const answer = ranked(ride('14:00', 92));
+  const plan = { routeId: 'kl', date: '2026-10-31', window: null };
+  const on = (extra: Partial<WhenInput>) =>
+    show(answer, { when: { ...WHEN, plan, ...extra } });
+  expect(show(answer).plan).toEqual({
+    text: null,
+    action: 'Plan for Sat 31 Oct',
+  });
+  expect(on({})).toMatchObject({
+    pick: 'Planned',
+    plan: { text: 'Planned for Sat 31 Oct', action: null },
+  });
+  expect(on({ day: '2026-11-01' })).toMatchObject({
+    pick: null,
+    plan: { action: 'Move Plan to Sun 1 Nov' },
+  });
+  expect(on({ window: 'daylight' })).toMatchObject({
+    pick: null,
+    plan: { action: 'Update Plan' },
+  });
+});
+
+test('a plan stays on the page without a score, but not while paused or off the shortlist', () => {
+  const when = {
+    ...WHEN,
+    plan: { routeId: 'kl', date: '2026-10-31', window: null },
+  };
+  expect(show(undefined, { when }).plan).toEqual({
+    text: 'Planned for Sat 31 Oct',
+    action: null,
+  });
+  expect(show(undefined).plan).toBeNull();
+  expect(show(undefined, { when, paused: true }).plan).toBeNull();
+  expect(show(undefined, { when, listed: false }).plan).toBeNull();
+});
+
+test('a day the forecast doesn’t reach says so, and keeps the other days to choose from', () => {
+  const far = {
+    ...recs(),
+    days: [
+      {
+        date: '2026-10-31',
+        availability: 'none' as const,
+        availabilityReason: 'outside_forecast_horizon',
+        quality: null,
+        best: null,
+        selected: false,
+      },
+    ],
+  };
+  const shown = show(undefined, { recs: far });
+  expect(shown.state).toMatchObject({
+    icon: 'gap',
+    text: 'No forecast for this day yet.',
+  });
+  expect(shown.when).not.toBeNull();
 });
 
 test('When to Ride goes with an answer: not while waiting, paused, unlisted or without elevation', () => {
