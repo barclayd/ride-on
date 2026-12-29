@@ -20,11 +20,10 @@ fixtures into the Swift Networking test bundle. `bun run contracts:check`
 validates OpenAPI 3.1 with Swagger Parser, runs the intended TypeScript generator
 and rejects stale output. It is part of `bun run check`.
 
-The 18 covered operations include health, profiles, pausing and resuming,
-shortlists, source discovery, GPX import and upload, library listing, route
+The 21 covered operations include health, profiles, pausing and resuming,
+shortlists, planned rides, source discovery, GPX import and upload, library listing, route
 deletion and reads of route details, surface, geometry, elevation and GPX.
-`coverage.json`
-derives its documented and remaining-handler lists from the actual app/router.
+`coverage.json` derives its documented and remaining-handler lists from the router.
 It is not a claim that all existing API operations are described by OpenAPI.
 
 Recommendation, tracking, history, push and integration endpoints retain their
