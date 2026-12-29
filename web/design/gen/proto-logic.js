@@ -16,7 +16,7 @@ const R = Object.fromEntries(Object.entries({
   c8377ae3: ['Wimbledon Common', 21.7, '12:30', '13:35', 13, 14, 'gusts 34', 22, 131, 24, 1],
   fdbf61dc: ['Ham & Petersham riverside', 10.7, '13:30', '14:00', 14, 14, 'W 24', 24, 44, 38, 1],
   bcb8871c: ['Epsom Downs & Headley', 45.2, '09:00', '11:30', 9, 12, 'SW 22', 22, 416, 6, 0],
-  a93550f3: ['Leith Hill & the Surrey Hills', 84.8, '', '', 0, 0, '', 0, 1072, 9, 1],
+  a93550f3: ['Leith Hill & the Surrey Hills', 84.8, '08:30', '13:40', 9, 13, 'SW 20', 20, 1072, 9, 1],
   ce0800ee: ['Barnes & Putney Bridge', 21.5, '11:00', '12:05', 12, 13, 'SW 18', 18, 103, 27, 1],
   '7376c6f8': ["Chertsey & St Ann's Hill", 47.5, '10:00', '12:10', 10, 13, 'SW 20', 20, 79, 8, 1],
   cc320e1e: ['Ranmore Common', 55.8, '09:30', '12:20', 9, 12, 'SW 22', 22, 517, 7, 1],
@@ -25,7 +25,7 @@ const RIPLEY = '6b8b1863'
 const LEITH = 'a93550f3'
 const DEFAULT = ['6b8b1863', '4e5ad57f', 'c93c3293', '1eaf3c4f', 'b070c882', '9e2b57c8', 'c5b155ac', 'e8d1896c', 'c8377ae3', 'fdbf61dc', 'bcb8871c']
 // Saturday's scores at the default preferences; the library's three are what they'd score once added.
-const BASE = { '6b8b1863': 92, '4e5ad57f': 79, c93c3293: 76, '1eaf3c4f': 71, b070c882: 68, '9e2b57c8': 66, c5b155ac: 63, e8d1896c: 61, c8377ae3: 57, fdbf61dc: 52, bcb8871c: 44, ce0800ee: 73, '7376c6f8': 64, cc320e1e: 59 }
+const BASE = { '6b8b1863': 92, '4e5ad57f': 79, c93c3293: 76, '1eaf3c4f': 71, b070c882: 68, '9e2b57c8': 66, c5b155ac: 63, e8d1896c: 61, c8377ae3: 57, fdbf61dc: 52, bcb8871c: 44, ce0800ee: 73, '7376c6f8': 64, cc320e1e: 59, a93550f3: 77 }
 // Each day's best over the default shortlist, Sat 24 to Fri 30 Oct. Tuesday rains all day: nothing scores.
 const T = [92, 72, 58, null, 47, 66, 74]
 const DAY = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
@@ -34,6 +34,20 @@ const LONG = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'
 const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
 const raw = (k, d) => (d ? Math.min(BASE[k], 84) - (84 - T[d]) + (hash(k + d) % 11) - 5 : BASE[k])
 const SHIFT = T.map((t, d) => (t == null ? 0 : t - Math.max(...DEFAULT.map((k) => raw(k, d)))))
+// The same ride on another day, or setting off at another time: a little warmer or windier than Saturday's.
+const WARM = [0, 1, -1, 0, -2, 0, 1], BLOW = [0, -2, 3, 0, 4, 1, -3]
+const on = (k, d, t) => {
+  const r = R[k]
+  const t0 = mins(r.dep)
+  const at = t ?? t0
+  const up = WARM[d] + clamp(Math.round((at - t0) / 90), -2, 2)
+  const w = r.w + BLOW[d]
+  return { ...r, dep: hhmm(at), end: hhmm(at + mins(r.end) - t0), lo: r.lo + up, hi: r.hi + up, w, wt: r.wt.startsWith('gusts') ? `gusts ${Math.min(35, w + 12)}` : r.wt.replace(/\d+/, w) }
+}
+const date = (i) => `${DAY[i]} ${24 + i} Oct`
+// A ride's window: the usual one from Preferences, any daylight, or its own times. `w` is { m: 'usual' | 'day' | 'own', a, b }.
+const winOf = (w) => (w.m === 'usual' ? [540, 840] : w.m === 'day' ? [465, 1065] : [w.a, w.b])
+const winText = (w) => (w.m === 'usual' ? 'Usual, 09:00–14:00' : w.m === 'day' ? 'Any daylight' : `${hhmm(w.a)}–${hhmm(w.b)}`)
 const band = (s) => (s >= 75 ? 'great' : s >= 60 ? 'good' : s >= 50 ? 'fair' : 'notrec')
 // Route identity colours (SPEC §6.2), slot order: the first slots are the most distinct, so a short shortlist
 // is always easy to tell apart. The map stays light, so lines use these; panels use var(--route-n), lighter in dark mode.
@@ -47,7 +61,7 @@ const gustOf = (k, scene) => (k === 'bcb8871c' ? 38 : Math.min(35, R[k].w + 12))
 const ROADS = {
   '6b8b1863': [[[0, 0.4]], 5], '4e5ad57f': [[[0.12, 0.3], [0.5, 0.62]], 4], c93c3293: [[[0.02, 0.9]], 10], '1eaf3c4f': [[[0.3, 0.34]], 0],
   b070c882: [[], 0], '9e2b57c8': [[[0.6, 0.64]], 0], c5b155ac: [[[0.2, 0.7]], 6], e8d1896c: [[[0.1, 0.3], [0.7, 0.8]], 4], c8377ae3: [[[0, 0.25], [0.5, 0.75]], 6],
-  fdbf61dc: [[[0, 0.85]], 10], bcb8871c: [[], 0], ce0800ee: [[[0.3, 0.5]], 3], '7376c6f8': [[], 0], cc320e1e: [[[0.4, 0.5]], 2],
+  fdbf61dc: [[[0, 0.85]], 10], bcb8871c: [[], 0], ce0800ee: [[[0.3, 0.5]], 3], '7376c6f8': [[], 0], cc320e1e: [[[0.4, 0.5]], 2], a93550f3: [[[0.2, 0.35]], 3],
 }
 // The headline rules from the extension's handoff v12, in its order.
 const roadsOf = (k) => {
@@ -131,10 +145,12 @@ const STEPS = [
   "Preferences, then Ideal Temperature: drag the low handle up and watch each route's fit change.",
   'Preferences, then Comfortable Wind: drag a handle on the dial, or choose Tailwind, and your rides re-rank.',
   "Turn on Prefer Dry Roads: routes still wet from the night's rain score lower, and their rain chip says Surface water. Open one to see where.",
+  "Open a ride and choose a day under When to Ride: the scores there are that ride's own. Plan it, and it leads your list with that day's weather.",
+  'Edit your library: tick the routes to delete and they turn red on the map. Deleting asks you first.',
   'Pause Ride On: the map goes quiet. Then Resume.',
 ]
 const N = STEPS.length
-const INIT = { view: 'home', dir: '', sel: null, day: 0, shownDay: 0, shortlist: [...DEFAULT, LEITH], library: ['ce0800ee', '7376c6f8', 'cc320e1e'], hue: Object.fromEntries([...DEFAULT, LEITH].map((k, i) => [k, i])), checking: [], stale: false, ideal: [11, 18], adaptive: false, cold: 4, hot: 28, monthly: false, month: OCT, byMonth: Array(12).fill(4), ...LIMITS, tail: false, dry: false, scene: 'ok', load: 2, climb: 'No Preference', paused: false, pauseFor: 1, pausedOnce: false, wind: false, scrub: null, scrubSrc: null, hover: [], glance: [], glanceDemo: false, rowHover: null, pop: null, toast: null, detent: 'medium', scrolled: false, q: '' }
+const INIT = { view: 'home', dir: '', sel: null, day: 0, shownDay: 0, shortlist: [...DEFAULT, LEITH], library: ['ce0800ee', '7376c6f8', 'cc320e1e'], hue: Object.fromEntries([...DEFAULT, LEITH].map((k, i) => [k, i])), checking: [], stale: false, ideal: [11, 18], adaptive: false, cold: 4, hot: 28, monthly: false, month: OCT, byMonth: Array(12).fill(4), ...LIMITS, tail: false, dry: false, scene: 'ok', load: 2, climb: 'No Preference', plans: {}, rd: null, rw: null, timeOpen: false, ticked: [], ask: null, gone: [], paused: false, pauseFor: 1, pausedOnce: false, wind: false, scrub: null, scrubSrc: null, hover: [], glance: [], glanceDemo: false, rowHover: null, pop: null, toast: null, detent: 'medium', scrolled: false, q: '' }
 
 class Component extends DCLogic {
   constructor(props) {
@@ -225,30 +241,43 @@ class Component extends DCLogic {
     return { water, rain: water ? '' : rain.text, rainIcon: rain.icon, rainCls: rain.wet ? 'chip wet' : 'chip', line: water ? 'surface water' : rain.text.toLowerCase() }
   }
 
-  scoresFor(d, s = this.state) {
-    if (this.off(d, s)) return {}
+  // What one ride scores on a day at its best start, or undefined when there's no score to give.
+  scoreOn(k, d, s = this.state) {
+    if (this.off(d, s)) return
     const [lo, hi] = s.ideal
-    const out = {}
-    for (const k of s.shortlist) {
-      if (k === LEITH) continue
-      const r = R[k]
-      // 7 points a degree outside the ideal range, relative to the default 11–18°.
-      const dt = -7 * (Math.max(0, lo - r.lo) - Math.max(0, 11 - r.lo)) - 7 * (Math.max(0, r.hi - hi) - Math.max(0, r.hi - 18))
-      const wind = -2 * (Math.max(0, r.w - s.head) - Math.max(0, r.w - 20)) - 2 * Math.max(0, Math.round(r.w * 0.7) - s.cross) + (s.tail ? clamp(r.w - 16, 0, 6) : 0)
-      const season = s.adaptive ? Math.min(4, 2 * Math.max(0, lo - r.lo)) : 0
-      if (s.scene === 'patchy' && PATCHY.includes(k)) continue
-      if (this.bare(k, s) && s.climb !== 'No Preference') continue
-      out[k] = clamp(Math.round(raw(k, d) + SHIFT[d] + dt + wind + season - (s.dry && !rainOf(k, d).wet ? ROADS[k][1] : 0) - (s.scene === 'limits' ? 24 : 0)))
-    }
-    return out
+    const r = R[k]
+    // 7 points a degree outside the ideal range, relative to the default 11–18°.
+    const dt = -7 * (Math.max(0, lo - r.lo) - Math.max(0, 11 - r.lo)) - 7 * (Math.max(0, r.hi - hi) - Math.max(0, r.hi - 18))
+    const wind = -2 * (Math.max(0, r.w - s.head) - Math.max(0, r.w - 20)) - 2 * Math.max(0, Math.round(r.w * 0.7) - s.cross) + (s.tail ? clamp(r.w - 16, 0, 6) : 0)
+    const season = s.adaptive ? Math.min(4, 2 * Math.max(0, lo - r.lo)) : 0
+    if ((s.scene === 'patchy' && PATCHY.includes(k)) || (this.bare(k, s) && s.climb !== 'No Preference')) return
+    return clamp(Math.round(raw(k, d) + SHIFT[d] + dt + wind + season - (s.dry && !rainOf(k, d).wet ? ROADS[k][1] : 0) - (s.scene === 'limits' ? 24 : 0)))
   }
+  scoresFor(d, s = this.state) {
+    // Leith Hill needs longer than the usual window.
+    return Object.fromEntries(s.shortlist.filter((k) => k !== LEITH).map((k) => [k, this.scoreOn(k, d, s)]).filter(([, v]) => v != null))
+  }
+  // One ride on one day inside its own window: every start that fits, best first.
+  starts(k, d, w) {
+    const base = this.scoreOn(k, d)
+    if (base == null) return []
+    const t0 = mins(R[k].dep), len = mins(R[k].end) - t0
+    const [a, b] = winOf(w)
+    const out = []
+    for (let t = Math.ceil(a / 30) * 30; t + len <= b; t += 30) out.push({ t, v: clamp(base - (t < t0 ? (t0 - t) / 10 : (t - t0) / 15)) })
+    return out.map((x) => ({ ...x, v: Math.round(x.v) })).sort((x, y) => y.v - x.v || x.t - y.t)
+  }
+  // The day and window the open ride shows: what the rider's looking at, else its plan, else the list's day.
+  looking = (k = this.state.sel, s = this.state) => ({ d: s.rd ?? s.plans[k]?.d ?? s.shownDay, w: s.rw ?? s.plans[k]?.w ?? { m: 'usual' } })
 
   push = () => {
     const s = this.state
     const ctl = this.el?._ctl
     if (!ctl) return
-    const scored = s.sel && !s.paused && s.shortlist.includes(s.sel) && s.sel !== LEITH && (s.stale || !s.checking.includes(s.sel))
-    ctl.set({ hide: s.scene === 'failed' || s.scene === 'out' || (s.scene === 'first' && s.load === 1), colors: s.paused ? {} : Object.fromEntries(s.shortlist.map((k) => [k, HUES[s.hue[k]]])), sel: s.sel, hover: s.rowHover || s.hover[0] || null, wind: scored && s.wind ? STRETCH : null, scrub: s.view === 'detail' ? s.scrub : null, pin: s.view === 'detail' && s.scrub != null ? this.spot(s.sel, s.scrub) : '' })
+    const look = this.looking()
+    const scored = s.sel && !s.paused && s.shortlist.includes(s.sel) && this.starts(s.sel, look.d, look.w).length > 0 && (s.stale || !s.checking.includes(s.sel))
+    const colors = s.view === 'edit' ? s.ticked.map((k) => [k, '#d70015']) : s.shortlist.map((k) => [k, HUES[s.hue[k]]])
+    ctl.set({ gone: s.gone, hide: s.scene === 'failed' || s.scene === 'out' || (s.scene === 'first' && s.load === 1), colors: s.paused && s.view !== 'edit' ? {} : Object.fromEntries(colors), sel: s.sel, hover: s.rowHover || s.hover[0] || null, wind: scored && s.wind ? STRETCH : null, scrub: s.view === 'detail' ? s.scrub : null, pin: s.view === 'detail' && s.scrub != null ? this.spot(s.sel, s.scrub) : '' })
   }
 
   // The glance card sits 16px from the cursor, flipped at the frame's edges (SPEC §6.7).
@@ -280,7 +309,7 @@ class Component extends DCLogic {
     this.hk = keys.join()
     clearTimeout(this.gt)
     this.setState(s.scrubSrc === 'map' && !keys.includes(s.sel) ? { hover: keys, scrub: null, scrubSrc: null } : { hover: keys })
-    const gk = s.mode === 'phone' || s.paused ? [] : keys.filter((k) => !(s.view === 'detail' && k === s.sel)).slice(0, 3)
+    const gk = s.mode === 'phone' || s.paused || s.view === 'edit' ? [] : keys.filter((k) => !(s.view === 'detail' && k === s.sel)).slice(0, 3)
     const show = () => {
       this.setState({ glance: gk, glanceDemo: !!demo })
       this.mark(2)
@@ -290,7 +319,7 @@ class Component extends DCLogic {
     else if (s.glance.length || demo) show()
     else this.gt = setTimeout(show, 120)
   }
-  onSelect = (keys) => this.select(this.byScore(keys)[0])
+  onSelect = (keys) => (this.state.view === 'edit' ? this.tick(keys[0]) : this.select(this.byScore(keys)[0]))
   onScrub = (t) => {
     if (this.state.view !== 'detail') return
     this.setState({ scrub: t, scrubSrc: 'map' })
@@ -300,12 +329,44 @@ class Component extends DCLogic {
   select = (k) => {
     if (!k) return
     this.hk = ''
-    this.setState({ view: 'detail', dir: 'push', sel: k, wind: false, scrub: null, scrubSrc: null, glance: [], glanceDemo: false, hover: [], rowHover: null, pop: null, scrolled: false })
+    this.setState({ view: 'detail', dir: 'push', sel: k, rd: null, rw: null, timeOpen: false, wind: false, scrub: null, scrubSrc: null, glance: [], glanceDemo: false, hover: [], rowHover: null, pop: null, scrolled: false })
     this.mark(3)
   }
-  goHome = () => this.setState({ detent: this.state.view === 'detail' ? this.state.detent : 'medium', view: 'home', dir: 'pop', sel: null, wind: false, scrub: null, scrubSrc: null, scrolled: false })
+  goHome = () => this.setState({ rd: null, rw: null, timeOpen: false, ticked: [], detent: this.state.view === 'detail' ? this.state.detent : 'medium', view: 'home', dir: 'pop', sel: null, wind: false, scrub: null, scrubSrc: null, scrolled: false })
   // On a phone, Preferences opens the sheet to its large detent: settings need the room.
   openPrefs = () => this.setState({ view: 'prefs', dir: 'push', sel: null, scrolled: false, detent: 'large' })
+  openEdit = () => this.setState({ view: 'edit', dir: 'push', sel: null, ticked: [], glance: [], scrolled: false, detent: 'large' })
+  tick = (k) => this.setState({ ticked: this.state.ticked.includes(k) ? this.state.ticked.filter((x) => x !== k) : [...this.state.ticked, k] })
+  askDelete = (keys) => this.setState({ ask: keys, glance: [] })
+  // ponytail: gone for good, like the API's; Restart brings them back.
+  deleteNow = () => {
+    const s = this.state
+    const keep = (k) => !s.ask.includes(k)
+    const only = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => keep(k)))
+    this.goHome()
+    this.setState({ ask: null, gone: [...s.gone, ...s.ask], shortlist: s.shortlist.filter(keep), library: s.library.filter(keep), hue: only(s.hue), plans: only(s.plans) })
+    this.toast(s.ask.length > 1 ? `Deleted ${s.ask.length} routes` : `Deleted ${R[s.ask[0]].name}`, false)
+    this.mark(12)
+  }
+  // Planning a ride keeps its day and window, and puts the list on that day.
+  planIt = () => {
+    const s = this.state
+    const { d, w } = this.looking()
+    this.setState({ plans: { ...s.plans, [s.sel]: { d, w } }, rd: null, rw: null, day: d, shownDay: d, timeOpen: false })
+    this.mark(11)
+  }
+  unplan = () => {
+    const { d, w } = this.looking()
+    const { [this.state.sel]: _, ...plans } = this.state.plans
+    this.setState({ plans, rd: d, rw: w })
+  }
+  setWin = (w) => this.setState({ rw: w })
+  // Its own times move in half hours, and never cross.
+  stepWin = (end, by) => {
+    const [a0, b0] = winOf(this.looking().w)
+    const a = Math.ceil(a0 / 30) * 30, b = Math.floor(b0 / 30) * 30
+    this.setWin(end ? { m: 'own', a, b: clamp(b + by, a + 30, 1200) } : { m: 'own', a: clamp(a + by, 360, b - 30), b })
+  }
   openIdeal = () => this.setState({ view: 'ideal', dir: 'push', scrolled: false })
   openWind = () => this.setState({ view: 'wind', dir: 'push', scrolled: false })
   backToPrefs = () => this.setState({ view: 'prefs', dir: 'pop', scrolled: false })
@@ -326,7 +387,7 @@ class Component extends DCLogic {
     this.later(() => this.setState({ checking: this.state.checking.filter((k) => !keys.includes(k)) }), ms)
   }
 
-  // A shortlist holds 12 (SPEC §7.3): a 13th asks which to swap out, the lowest scorer chosen for you.
+  // A shortlist holds 12 (SPEC §7.3): a 13th asks which to swap out, the lowest scorer that isn't planned chosen for you.
   addLib = (k, e) => {
     e?.stopPropagation()
     const s = this.state
@@ -337,29 +398,31 @@ class Component extends DCLogic {
       return this.check([k])
     }
     const sc = this.scoresFor(s.shownDay)
-    this.setState({ pop: { add: k, out: Object.keys(sc).sort((a, b) => sc[a] - sc[b])[0] || LEITH }, glance: [] })
+    this.setState({ pop: { add: k, out: Object.keys(sc).filter((x) => !s.plans[x]).sort((a, b) => sc[a] - sc[b])[0] || LEITH }, glance: [] })
   }
   swap = () => {
     const s = this.state
     const { add, out } = s.pop
-    this.snap = { shortlist: s.shortlist, library: s.library, hue: s.hue }
+    this.snap = { shortlist: s.shortlist, library: s.library, hue: s.hue, plans: s.plans }
     const { [out]: slot, ...hue } = s.hue
-    this.setState({ pop: null, shortlist: s.shortlist.map((k) => (k === out ? add : k)), library: [...s.library.filter((k) => k !== add), out], hue: { ...hue, [add]: slot } })
+    const { [out]: _p, ...plans } = s.plans
+    this.setState({ pop: null, plans, shortlist: s.shortlist.map((k) => (k === out ? add : k)), library: [...s.library.filter((k) => k !== add), out], hue: { ...hue, [add]: slot } })
     this.check([add])
     this.toast(`${R[out].name} moved to your library`)
     this.mark(7)
   }
   remove = () => {
     const s = this.state
-    this.snap = { shortlist: s.shortlist, library: s.library, hue: s.hue }
+    this.snap = { shortlist: s.shortlist, library: s.library, hue: s.hue, plans: s.plans }
     const { [s.sel]: _, ...hue } = s.hue
+    const { [s.sel]: _p, ...plans } = s.plans
     this.goHome()
-    this.setState({ shortlist: s.shortlist.filter((k) => k !== s.sel), library: [s.sel, ...s.library], hue })
-    this.toast(`Removed ${R[s.sel].name}`)
+    this.setState({ shortlist: s.shortlist.filter((k) => k !== s.sel), library: [s.sel, ...s.library], hue, plans })
+    this.toast(`Removed ${R[s.sel].name} from your shortlist`)
   }
-  toast = (text) => {
+  toast = (text, undo = true) => {
     clearTimeout(this.tt)
-    this.setState({ toast: { text } })
+    this.setState({ toast: { text, undo } })
     this.tt = this.later(() => this.setState({ toast: null }), 5000)
   }
   undo = () => {
@@ -519,7 +582,8 @@ class Component extends DCLogic {
     const s = this.state
     const ctl = this.el?._ctl
     if (!ctl) return
-    const ripley = () => (s.view === 'detail' && s.sel === RIPLEY) || this.select(RIPLEY)
+    const first = s.shortlist.includes(RIPLEY) ? RIPLEY : s.shortlist[0]
+    const ripley = () => (s.view === 'detail' && s.sel === first) || this.select(first)
     const reveal = (sel, then) => this.later(() => {
       const ps = this.panelS()
       const el = ps?.querySelector(sel)
@@ -550,7 +614,10 @@ class Component extends DCLogic {
         this.mark(5)
         reveal('.wcard')
       },
-      6: () => this.setDay(this.state.day === 1 ? 2 : 1),
+      6: () => {
+        if (s.view !== 'home') this.goHome()
+        this.later(() => this.setDay(this.state.day === 1 ? 2 : 1), 400)
+      },
       7: () => {
         if (s.pop) return this.swap()
         this.goHome()
@@ -575,6 +642,18 @@ class Component extends DCLogic {
         this.openPrefs()
         this.later(() => this.state.dry || this.dryGo(), 700)
         this.later(this.goHome, 1800)
+      },
+      11: () => {
+        this.select(s.shortlist.find((k) => k !== RIPLEY && k !== LEITH && k !== '4e5ad57f'))
+        this.later(() => this.setState({ rd: 1 }), 900)
+        this.later(this.planIt, 2000)
+        this.later(this.goHome, 3200)
+      },
+      12: () => {
+        if (s.ask) return this.deleteNow()
+        this.openEdit()
+        this.later(() => this.setState({ ticked: this.state.library.slice(0, 2) }), 700)
+        this.later(() => this.askDelete(this.state.ticked), 1900)
       },
       [N]: () => {
         if (s.paused) return this.resume()
@@ -741,37 +820,49 @@ class Component extends DCLogic {
     const chk = (k) => s.checking.includes(k) && !s.stale
     const q = s.q.trim().toLowerCase()
     const match = (k) => !q || R[k].name.toLowerCase().includes(q)
-    const ranked = this.rank(Object.keys(sc).filter((k) => !chk(k)), sc)
-    const best = ranked[0]
+    // Planned rides show their own day and window whatever day the list is on, so they leave its ranking. On its
+    // day, a planned ride takes the top card.
+    const wait = s.scene === 'first'
+    const plans = s.paused || wait ? [] : s.shortlist.filter((k) => s.plans[k]).map((k) => {
+      const { d, w } = s.plans[k]
+      const [b] = this.starts(k, d, w)
+      return { k, d, v: b?.v, r: on(k, d, b?.t) }
+    }).sort((a, b) => a.d - b.d || (b.v ?? 0) - (a.v ?? 0))
+    const planned = (k) => plans.find((x) => x.k === k)
+    const mine = plans.find((x) => x.d === sd && x.v != null && !chk(x.k))
+    const ranked = this.rank(Object.keys(sc).filter((k) => !chk(k) && !planned(k)), sc)
+    const best = mine ? null : ranked[0]
     const defaults = sd === 0 && s.ideal[0] === 11 && s.ideal[1] === 18 && !s.dry && !s.tail && !s.adaptive && Object.keys(LIMITS).every((k) => s[k] === LIMITS[k]) && s.scene !== 'limits'
     const verdict = (v, k) => (this.below(k) ? ['Below your minimums', 'icon-triangle-alert', 'low'] : s.scene === 'patchy' ? ["Couldn't check your minimums", 'icon-circle-alert', 'close'] : v >= 60 ? ['Meets your preferences', 'icon-circle-check', ''] : v >= 50 ? ['Close to your preferences', 'icon-circle-alert', 'close'] : ['Not one for today', 'icon-triangle-alert', 'low'])
     const hov = (k) => (s.rowHover === k || s.hover[0] === k ? 'hover' : '')
     const ev = (k) => ({ go: () => this.select(k), enter: () => this.setState({ rowHover: k }), leave: () => this.setState({ rowHover: null }) })
     const rc = (k) => `var(--route-${s.hue[k] + 1})`
-    const wt = (k) => (s.scene === 'limits' ? `gusts ${gustOf(k, s.scene)}` : R[k].wt)
-    const cond = (k) => `${R[k].lo === R[k].hi ? R[k].lo : `${R[k].lo}–${R[k].hi}`}° · ${wt(k)} km/h · ${this.chipOf(k, sd).line}`
-    const skies = (k) => (rainOf(k, sd).wet ? { sky: 'Cloudy', skyIcon: 'icon-cloud' } : { sky: 'Sunny spells', skyIcon: 'icon-cloud-sun' })
+    const wt = (k, r) => (s.scene === 'limits' ? `gusts ${gustOf(k, s.scene)}` : r.wt)
+    const cond = (k, r, d = sd) => `${r.lo === r.hi ? r.lo : `${r.lo}–${r.hi}`}° · ${wt(k, r)} km/h · ${this.chipOf(k, d).line}`
+    const skies = (k, d) => (rainOf(k, d).wet ? { sky: 'Cloudy', skyIcon: 'icon-cloud' } : { sky: 'Sunny spells', skyIcon: 'icon-cloud-sun' })
     const pick = s.scene === 'patchy' || (best && this.below(best)) ? { word: 'Best available', cls: 'pill plain', icon: 'icon-flag' } : { word: 'Best pick', cls: 'pill', icon: 'icon-sparkles' }
     // The first load, once the routes are in and the forecast isn't: names and colours, no scores.
-    const wait = s.scene === 'first'
     const row = (k) => {
-      const r = R[k]
+      const r = on(k, sd)
       if (wait) return { wait, s: '', c: rc(k), name: r.name, delta: '', l1: '', l2: `${r.km} km${this.climbOf(k)}`, below: '', cls: `row tap ${hov(k)}`, ...ev(k) }
       if (sc[k] == null && this.bare(k)) return { s: '–', c: rc(k), name: r.name, delta: '', l1: 'Elevation unavailable', l2: `${r.km} km`, below: '', cls: `row tap ${hov(k)}`, ...ev(k) }
       if (chk(k)) return { s: '–', c: rc(k), name: r.name, delta: '', l1: 'Checking the forecast…', l2: `${r.km} km`, below: '', cls: `row tap ${hov(k)}`, ...ev(k) }
       const v = sc[k]
       if (v == null) return { s: '–', c: rc(k), name: r.name, delta: '', l1: s.scene === 'patchy' ? 'Forecast incomplete' : needs(r), l2: `${r.km} km · ${r.climb} m climb`, below: '', cls: `row tap ${hov(k)}`, ...ev(k) }
       const b = this.below(k)
-      return { s: v, gold: gold(v), c: rc(k), name: r.name, delta: (defaults && DELTA[k]) || '', l1: `${WORD[band(v)]} · ${r.dep} → ~${r.end}`, l2: `${r.km} km · ${cond(k)}`, below: b && `Below your minimums: ${b}`, cls: `row tap ${hov(k)}`, ...ev(k) }
+      return { s: v, gold: gold(v), c: rc(k), name: r.name, delta: (defaults && DELTA[k]) || '', l1: `${WORD[band(v)]} · ${r.dep} → ~${r.end}`, l2: `${r.km} km · ${cond(k, r)}`, below: b && `Below your minimums: ${b}`, cls: `row tap ${hov(k)}`, ...ev(k) }
     }
-    const missing = s.paused ? [] : s.shortlist.filter((k) => (k !== LEITH || s.scene === 'none' || wait) && !chk(k) && sc[k] == null)
-    const rows = [...ranked.slice(1), ...s.shortlist.filter(chk), ...missing].filter(match).map(row)
+    const missing = s.paused ? [] : s.shortlist.filter((k) => (k !== LEITH || s.scene === 'none' || wait) && !planned(k) && !chk(k) && sc[k] == null)
+    const planRows = plans.filter((x) => x !== mine && match(x.k)).map(({ k, d, v, r }) => ({ ...row(k), s: v ?? '–', gold: gold(v), delta: '', l1: `${date(d)}${v == null ? '' : ` · ${r.dep} → ~${r.end}`}`, l2: v == null ? 'No forecast for this day yet' : `${r.km} km · ${cond(k, r, d)}` }))
+    const rows = [...ranked.slice(best ? 1 : 0), ...s.shortlist.filter((k) => chk(k) && !planned(k)), ...missing].filter(match).map(row)
     let bestCard = false
-    if (best && match(best)) {
-      const r = R[best]
-      const v = sc[best]
-      const [vt, vi, vc] = verdict(v, best)
-      bestCard = { ...this.chipOf(best, sd), ...skies(best), gold: gold(v, true), pill: `${pick.word} · ${DAY[sd]}`, pillCls: pick.cls, pillIcon: pick.icon, name: r.name, dep: `${r.dep} → ~${r.end}`, facts: `↔ ${r.km} km · ${r.climb} m climb`, s: v, c: rc(best), word: WORD[band(v)], temp: `${r.lo}–${r.hi}°`, wind: `${wt(best)} km/h`, verdict: this.below(best) ? `${vt}: ${this.below(best)}` : vt, vicon: vi, vcls: `verdict ${vc}`, cls: `card tap ${hov(best)}`, ...ev(best) }
+    const top = mine?.k ?? best
+    if (top && match(top)) {
+      const r = mine?.r ?? on(top, sd)
+      const v = mine?.v ?? sc[top]
+      const [vt, vi, vc] = verdict(v, top)
+      const label = mine ? { pill: `Planned · ${date(sd)}`, pillCls: 'pill', pillIcon: 'icon-calendar-check' } : { pill: `${pick.word} · ${DAY[sd]}`, pillCls: pick.cls, pillIcon: pick.icon }
+      bestCard = { ...this.chipOf(top, sd), ...skies(top, sd), ...label, gold: gold(v, true), name: r.name, dep: `${r.dep} → ~${r.end}`, facts: `↔ ${r.km} km · ${r.climb} m climb`, s: v, c: rc(top), word: WORD[band(v)], temp: `${r.lo}–${r.hi}°`, wind: `${wt(top, r)} km/h`, verdict: this.below(top) ? `${vt}: ${this.below(top)}` : vt, vicon: vi, vcls: `verdict ${vc}`, cls: `card tap ${hov(top)}`, ...ev(top) }
     }
     const plain = (k, facts) => ({ name: R[k].name, facts, cls: `row tap ${hov(k)}`, ...ev(k) })
     const lib = s.library.filter(match).map((k) => ({ ...plain(k, `${R[k].km} km · ${R[k].climb} m · ${R[k].unp}% unpaved`), cls: `row tap lib ${hov(k)}`, src: R[k].src ? 'cycle.travel' : 'GPX upload', add: (e) => this.addLib(k, e) }))
@@ -779,23 +870,34 @@ class Component extends DCLogic {
       const vs = Object.values(this.scoresFor(i))
       const t = s.paused || !vs.length ? null : Math.max(...vs)
       const gap = s.scene === 'none' || (s.scene === 'patchy' && i > 4)
-      return { d, s: t ?? (gap ? '–' : ''), scls: `day-s ${gold(t)}`, h: t != null ? Math.round(t * 0.26) : 3, sel: i === s.day && t != null, rain: this.off(i) && !gap && !wait, cls: i === s.day && t != null ? 'sel' : t == null ? 'off' : '', go: () => this.setDay(i) }
+      const dots = plans.filter((x) => x.d === i)
+      return { d, dots: dots.length > 0 && dots.map((x) => rc(x.k)), label: `${LONG[i]}${t == null ? '' : `, ${t}`}${dots.map((x) => `, ${R[x.k].name} planned`).join('')}`, s: t ?? (gap ? '–' : ''), scls: `day-s ${gold(t)}`, h: t != null ? Math.round(t * 0.26) : 3, sel: i === s.day && t != null, rain: this.off(i) && !gap && !wait, cls: i === s.day && t != null ? 'sel' : t == null ? 'off' : '', go: () => this.setDay(i) }
     })
     const glance = s.glance.map((k) => {
-      const r = R[k]
-      const v = sc[k]
+      const x = planned(k)
+      const r = x?.r ?? on(k, sd)
+      const v = x ? x.v : sc[k]
       if (v == null || chk(k)) return { name: r.name, scored: false, plain: true, sub: `${r.km} km${this.climbOf(k)}`, note: wait ? 'Checking the forecast…' : this.bare(k) ? 'Elevation unavailable' : k === LEITH ? "Doesn't fit your window" : s.scene === 'none' ? 'Doesn’t fit your window' : s.scene === 'patchy' && PATCHY.includes(k) ? 'Forecast incomplete' : s.library.includes(k) ? 'Add to shortlist to score it' : 'Checking the forecast…' }
       const [vt, vi, vc] = verdict(v, k)
-      return { ...this.chipOf(k, sd), gold: gold(v), name: r.name, scored: true, plain: false, s: v, c: rc(k), word: WORD[band(v)], sub: `${DAY[sd]} · ${r.dep} → ~${r.end} · ${r.km} km`, temp: `${r.lo}–${r.hi}°`, wind: `${wt(k)} km/h`, verdict: vt, vicon: vi, vcls: `verdict ${vc}` }
+      return { ...this.chipOf(k, x?.d ?? sd), gold: gold(v), name: r.name, scored: true, plain: false, s: v, c: rc(k), word: WORD[band(v)], sub: `${x ? 'Planned · ' : ''}${DAY[x?.d ?? sd]} · ${r.dep} → ~${r.end}${x ? '' : ` · ${r.km} km`}`, temp: `${r.lo}–${r.hi}°`, wind: `${wt(k, r)} km/h`, verdict: vt, vicon: vi, vcls: `verdict ${vc}` }
     })
 
     let d = false
     if (s.sel) {
       const k = s.sel
-      const r = R[k]
       const inList = s.shortlist.includes(k)
-      const v = inList && !chk(k) ? sc[k] : undefined
+      const { d: sd, w: win } = this.looking(k)
+      const ready = inList && !s.paused && !wait && !chk(k)
+      const starts = ready ? this.starts(k, sd, win) : []
+      const v = starts[0]?.v
       const scored = v != null
+      // ponytail: every panel below reads R[k], so it holds this start's times and weather while they're made.
+      const was = R[k]
+      if (scored) R[k] = on(k, sd, starts[0].t)
+      const r = R[k]
+      const usual = win.m === 'usual'
+      const plan = s.plans[k]
+      const same = plan && plan.d === sd && winText(plan.w) === winText(win)
       const b = scored ? band(v) : 'none'
       const [vt, vi, vc] = scored ? verdict(v, k) : []
       const rain = scored && rainOf(k, sd)
@@ -804,10 +906,13 @@ class Component extends DCLogic {
       const under = s.ideal[0] - r.lo
       const tnote = `Starts at ${r.lo}°, ${under > 0 ? `${under === 1 ? 'a degree' : `${under} degrees`} under your ideal range` : 'inside your ideal range'}.`
       const t0 = r.dep ? mins(r.dep) : 0
-      const date = (i) => `${DAY[i]} ${24 + i}`
-      const next = [1, 2, 3, 4, 5, 6].map((j) => sd + j).find((j) => j < 7 && !this.off(j))
-      const tiles = !scored ? [] : [[date(sd), r.dep, v, true], [date(sd), hhmm(t0 - 30), v - 3], [date(sd), hhmm(t0 + 60), v - 4], ...(next != null ? [[date(next), r.dep, this.scoresFor(next)[k]]] : [])]
-        .map(([dd, t, x, on]) => ({ d: dd, t, s: x, gold: gold(x), sel: !!on, cls: on ? 'dtile sel' : 'dtile' }))
+      const tiles = starts.slice(0, 4).map((x, i) => ({ t: hhmm(x.t), s: x.v, gold: gold(x.v), sel: !i, cls: i ? 'dtile' : 'dtile sel' }))
+      // This ride's own best on each day, inside its window.
+      const week = DAY.map((n, i) => {
+        const x = ready ? this.starts(k, i, win)[0]?.v : null
+        const wet = T[i] == null
+        return { d: n, label: `${LONG[i]}${x == null ? '' : `, ${x}`}${plan?.d === i ? ', planned' : ''}`, s: x ?? (wet ? '' : '–'), rain: wet, scls: `day-s ${gold(x)}`, h: x == null ? 3 : Math.round(x * 0.26), sel: i === sd, dot: plan?.d === i && rc(k), none: x == null, cls: `day${i === sd ? ' sel' : ''}${x == null ? ' off' : ''}`, go: () => x != null && this.setState({ rd: i }) }
+      })
       // The factors the API returns (docs/api.md best.factors), in the iOS app's words.
       const drop = scored ? v - 92 : 0
       const factors = !scored ? [] : [
@@ -820,7 +925,7 @@ class Component extends DCLogic {
       const u = scored ? {}
         : s.paused ? { uIcon: 'icon-circle-pause', uTitle: 'Ride On is paused', uText: 'Resume to see forecasts and scores again.', btn: 'Resume', btnGo: this.resume }
         : this.bare(k) ? { uIcon: 'icon-mountain', uTitle: 'Elevation unavailable', uText: 'We need elevation data to assess your climbing preference. With No Preference, this route is scored on its weather.', btn: 'Change Climbing Preference', btnGo: this.openPrefs }
-        : k === LEITH && s.scene !== 'none' && !wait ? { uIcon: 'icon-clock', uTitle: "Doesn't fit your window", uText: 'Needs about 5 h 10 min. Your window is 09:00–14:00.', btn: '' }
+        : ready && this.scoreOn(k, sd) != null ? { uIcon: 'icon-clock', uTitle: "Doesn't fit your window", uText: `${needs(r)}. ${usual ? 'Your usual window is 09:00–14:00.' : `This ride's window is ${winText(win)}.`}`, btn: 'Try Any Daylight', btnGo: () => this.setWin({ m: 'day' }) }
         : inList && s.scene === 'none' ? { uIcon: 'icon-clock', uTitle: "Doesn't fit your window", uText: `${needs(r)}. Your window is 18:00–20:00, and rides finish in daylight.`, btn: '' }
         : inList && s.scene === 'patchy' && PATCHY.includes(k) ? { uIcon: 'icon-cloud-off', uTitle: 'Forecast incomplete', uText: "Part of this ride isn't forecast yet, so it has no score.", btn: '' }
         : !inList ? { uIcon: 'icon-route', uTitle: 'Not on your shortlist', uText: 'Add it to your shortlist to score it for the next 7 days.', btn: 'Add to Shortlist', btnGo: () => this.addLib(k) }
@@ -829,11 +934,9 @@ class Component extends DCLogic {
         ...u,
         name: r.name,
         // Only a scored ride has a departure to show, or to put in a calendar.
-        dep: scored ? `${r.dep} → ~${r.end}` : '',
+        dep: scored ? `${date(sd)}, ${r.dep} → ~${r.end}` : '',
         facts: `↔ ${r.km} km${this.climbOf(k)} · ${r.unp}% unpaved`,
-        pill: scored && k === best ? `${pick.word} · ${date(sd)} Oct` : '',
-        pillCls: pick.cls,
-        pillIcon: pick.icon,
+        ...(same ? { pill: 'Planned', pillCls: 'pill', pillIcon: 'icon-calendar-check' } : { pill: scored && !plan && k === best && sd === s.shownDay && usual ? pick.word : '', pillCls: pick.cls, pillIcon: pick.icon }),
         scored,
         unscored: !scored,
         s: v,
@@ -841,7 +944,7 @@ class Component extends DCLogic {
         verdict: vt,
         vicon: vi,
         vcls: `verdict ${vc}`,
-        sub: k === RIPLEY ? (defaults ? '▲ 3 since 07:00 · last ridden 12 Oct' : 'Last ridden 12 Oct') : defaults && DELTA[k] ? `${DELTA[k]} since 07:00` : '',
+        sub: k === RIPLEY ? (defaults && !sd && usual ? '▲ 3 since 07:00 · last ridden 12 Oct' : 'Last ridden 12 Oct') : defaults && !sd && usual && DELTA[k] ? `${DELTA[k]} since 07:00` : '',
         ring: scored && this.ring(v, rc(k)),
         notes: [
           ...(this.below(k) ? [{ i: 'icon-triangle-alert', t: `Goes past your limits: ${this.below(k)}.` }] : []),
@@ -855,6 +958,21 @@ class Component extends DCLogic {
         road,
         why: `Each factor is weighted by your preferences.${road && road.water && !rain.wet ? ' Surface water also lowers this score.' : ''}`,
         tiles,
+        when: ready && DAY.some((_, i) => this.scoreOn(k, i) != null),
+        week,
+        timeText: winText(win),
+        timeOpen: s.timeOpen,
+        timeGo: () => this.setState({ timeOpen: !s.timeOpen }),
+        wins: [['usual', 'Usual'], ['day', 'Any daylight'], ['own', 'Own times']].map(([m, t]) => ({ t, on: win.m === m, cls: win.m === m ? 'on' : '', go: () => (m === 'own' ? this.stepWin(0, 0) : this.setWin({ m })) })),
+        own: win.m === 'own',
+        from: hhmm(winOf(win)[0]),
+        to: hhmm(winOf(win)[1]),
+        fromDown: () => this.stepWin(0, -30),
+        fromUp: () => this.stepWin(0, 30),
+        toDown: () => this.stepWin(1, -30),
+        toUp: () => this.stepWin(1, 30),
+        planned: plan ? `Planned for ${date(plan.d)}` : '',
+        planBtn: !scored || same ? '' : !plan ? `Plan for ${date(sd)}` : plan.d === sd ? 'Update Plan' : `Move Plan to ${date(sd)}`,
         fc: scored && this.forecast(k, sd),
         t0: r.dep,
         t1: `~${r.end}`,
@@ -872,7 +990,18 @@ class Component extends DCLogic {
         cal: `${DAY[sd]} ${r.dep}–${r.end}`,
         src: !!r.src,
         inList,
+        del: () => this.askDelete([k]),
       }
+      R[k] = was
+    }
+    const routes = [...s.shortlist, ...s.library].sort((a, b) => R[a].name.localeCompare(R[b].name))
+    const ask = s.ask && {
+      title: s.ask.length > 1 ? `Delete ${s.ask.length} routes?` : `Delete ${R[s.ask[0]].name}?`,
+      text: [
+        `This removes ${s.ask.length > 1 ? 'them' : 'it'} from Ride On on all your devices, and you can't undo it.`,
+        s.ask.some((k) => s.plans[k]) && (s.ask.length > 1 ? 'Any plans for them go too.' : `Its plan for ${date(s.plans[s.ask[0]].d)} goes too.`),
+        s.ask.some((k) => R[k].src) && (s.ask.length > 1 ? 'Routes from cycle.travel stay there, so you can add them again.' : 'It stays on cycle.travel, so you can add it again.'),
+      ].filter(Boolean).join(' '),
     }
 
     const [ilo, ihi] = s.ideal
@@ -890,7 +1019,7 @@ class Component extends DCLogic {
       isPhone,
       isDesk: !isPhone,
       theme,
-      asideCls: isPhone ? `sheet glass ${fit}${s.detent === 'large' ? 'large' : ''} ${s.pop ? 'gone' : ''} ${theme}` : `panel glass ${fit}${theme}`,
+      asideCls: isPhone ? `sheet glass ${fit}${s.detent === 'large' ? 'large' : ''} ${s.pop || s.ask ? 'gone' : ''} ${theme}` : `panel glass ${fit}${theme}`,
       isHome: s.view === 'home' && !s.paused && !gate,
       isLoad: gate === 'load',
       isFailed: gate === 'failed',
@@ -908,10 +1037,28 @@ class Component extends DCLogic {
       isPrefs: s.view === 'prefs',
       isIdeal: s.view === 'ideal',
       isWind: s.view === 'wind',
+      isEdit: s.view === 'edit',
+      openEdit: this.openEdit,
+      editCount: `${routes.length} routes`,
+      editRows: routes.filter(match).map((k) => {
+        const ticked = s.ticked.includes(k)
+        return { name: R[k].name, facts: `${R[k].km} km · ${R[k].climb} m climb`, where: s.plans[k] ? `Planned for ${date(s.plans[k].d)}` : s.shortlist.includes(k) ? 'On your shortlist' : R[k].src ? 'cycle.travel' : 'GPX upload', ticked, tcls: `radio${ticked ? ' on del' : ''}`, cls: `row tap pick ${hov(k)}`, ...ev(k), go: () => this.tick(k) }
+      }),
+      delText: s.ticked.length ? `Delete ${s.ticked.length} Route${s.ticked.length > 1 ? 's' : ''}` : 'Choose routes to delete',
+      noTicks: !s.ticked.length,
+      delCls: `btn${s.ticked.length ? ' del' : ''}`,
+      askTicked: () => s.ticked.length && this.askDelete(s.ticked),
+      ask,
+      cancelAsk: () => this.setState({ ask: null }),
+      deleteNow: this.deleteNow,
+      planIt: this.planIt,
+      unplan: this.unplan,
+      planRows,
+      hasPlans: planRows.length > 0,
       dirCls: `view v-${s.dir}`,
       phCls: `panel-h${s.scrolled ? ' scrolled' : ''}`,
       psCls: `panel-s${s.stale ? ' stale' : ''}`,
-      showDays: !s.paused && s.scene !== 'failed' && s.scene !== 'out' && !(isPhone && (s.detent === 'large' || s.pop)),
+      showDays: !s.paused && s.view !== 'detail' && s.view !== 'edit' && s.scene !== 'failed' && s.scene !== 'out' && !(isPhone && (s.detent === 'large' || s.pop || s.ask)),
       days,
       pill: s.checking.length > 1 || (wait && !s.paused),
       pillText: wait && s.load === 1 ? 'Loading your routes…' : 'Checking the forecast…',
@@ -930,8 +1077,6 @@ class Component extends DCLogic {
       windows: [{ name: 'Best in the next 6 days', score: '81', when: 'Any daylight, Sun 25 – Fri 30 Oct', ride: 'Windsor Great Park, Sun 25 Oct 11:00 · 11–13° dry', cls: 'nw-c first', go: () => this.setScene({ target: { value: 'ok' } }) }],
       leave: s.scene === 'none' ? '18:00' : '09:00',
       backBy: s.scene === 'none' ? '20:00' : '14:00',
-      apple: s.dry || s.adaptive,
-      appleText: `${s.dry && s.adaptive ? 'Surface water and recent temperatures' : s.dry ? 'Surface water' : 'Recent temperatures'} from Apple Weather.`,
       dry: s.dry,
       dryCls: sw(s.dry),
       adaptive: s.adaptive,
@@ -971,9 +1116,11 @@ class Component extends DCLogic {
       rows,
       hasRows: rows.length > 0 && !s.paused,
       slCount: `${s.shortlist.length} of 12`,
-      leith: s.scene !== 'none' && !wait && s.shortlist.includes(LEITH) && match(LEITH) && { cls: `row tap ${hov(LEITH)}`, c: rc(LEITH), ...ev(LEITH) },
+      leith: s.scene !== 'none' && !wait && s.shortlist.includes(LEITH) && !planned(LEITH) && match(LEITH) && { cls: `row tap ${hov(LEITH)}`, c: rc(LEITH), ...ev(LEITH) },
       lib,
-      hasLib: lib.length > 0,
+      hasLib: lib.length > 0 || (!q && routes.length > 0),
+      libSome: lib.length > 0,
+      libNone: !lib.length,
       libCount: `${s.library.length} route${s.library.length === 1 ? '' : 's'}`,
       alpha: [...s.shortlist].sort((a, b) => R[a].name.localeCompare(R[b].name)).filter(match).map((k) => plain(k, `${R[k].km} km`)),
       libPlain: s.library.filter(match).map((k) => plain(k, `${R[k].km} km · ${R[k].climb} m · ${R[k].unp}% unpaved`)),

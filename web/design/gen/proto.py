@@ -14,10 +14,8 @@ def head(back_to, title, go):
 SCROLL = '<div class="{{ psCls }}" onscroll="{{ onScroll }}">'
 HOVER = 'onclick="{{ X.go }}" onmouseenter="{{ X.enter }}" onmouseleave="{{ X.leave }}"'
 hover = lambda x: HOVER.replace('X', x)
-# Apple Weather is credited wherever its estimates count towards a score.
-APPLE = '<sc-if value="{{ apple }}"><br />{{ appleText }}</sc-if>'
-MET = f'Contains Met Office data licensed under the Open Government Licence v3.0.{APPLE}'
-FOOT = f'<div class="footer">Updated 08:12 · forecast retrieved 08:10<br />{MET}</div>'
+# Credits live in Preferences, About; what a licence wants beside its data sits with that data, in the detail.
+FOOT = '<div class="footer">Updated 08:12</div>'
 SEARCH = '<div class="{{ phCls }}"><label class="search"><i class="icon-search"></i><input type="search" placeholder="Search routes" aria-label="Search routes" value="{{ q }}" onchange="{{ onQ }}" /></label><button class="icon-btn" aria-label="Preferences" onclick="{{ openPrefs }}"><i class="icon-settings"></i></button></div>'
 chip = lambda icon, text: f'<span class="chip"><i class="icon-{icon}"></i>{text}</span>'
 # The rain chip says Surface water, in amber, only when it lowered the score and no rain is expected.
@@ -42,6 +40,15 @@ FAILED = BRAND + '<div class="panel-s"><div class="card empty" role="alert"><div
 # out the providers' logos.
 SIGNED_OUT = '<div class="signin"><img class="app-icon" src="./icon.png" alt="" width="64" height="64" /><h1>Ride On</h1><p>You\'ve been signed out. Sign in to pick up where you left off.</p><button class="sso apple" onclick="{{ signIn }}">Continue with Apple</button><button class="sso google" onclick="{{ signIn }}">Continue with Google</button></div>'
 
+ROWS = lambda rows: f"""<div class="list"><sc-for list="{{{{ {rows} }}}}" as="r"><div class="{{{{ r.cls }}}}" {hover('r')}>
+      <div class="score"><sc-if value="{{{{ r.wait }}}}"><span class="sk s"></span></sc-if><sc-if value="{{{{ r.s }}}}"><b class="{{{{ r.gold }}}}">{{{{ r.s }}}}</b></sc-if><span class="bar rline" style="background: {{{{ r.c }}}}"></span></div>
+      <div class="f1 minw0">
+        <div class="nl"><span class="name">{{{{ r.name }}}}</span><span class="delta">{{{{ r.delta }}}}</span></div>
+        <sc-if value="{{{{ r.wait }}}}">{bar(118, "l")}</sc-if><sc-if value="{{{{ r.l1 }}}}"><div class="sub">{{{{ r.l1 }}}}</div></sc-if>
+        <div class="sub">{{{{ r.l2 }}}}</div>
+        <sc-if value="{{{{ r.below }}}}"><div class="sub warn"><i class="icon-triangle-alert"></i>{{{{ r.below }}}}</div></sc-if>
+      </div>
+    </div></sc-for></div>"""
 HOME = SEARCH + SCROLL + BANNERS + f"""
   <sc-if value="{{{{ wait }}}}">{SK_CARD}</sc-if>
   <sc-if value="{{{{ best }}}}"><div class="{{{{ best.cls }}}}" {hover('best')}>
@@ -58,29 +65,25 @@ HOME = SEARCH + SCROLL + BANNERS + f"""
     <div class="nw"><sc-for list="{{{{ windows }}}}" as="w"><button class="{{{{ w.cls }}}}" onclick="{{{{ w.go }}}}"><span class="nl"><b>{{{{ w.name }}}}</b><span class="nw-s">{{{{ w.score }}}}</span></span><span class="sub">{{{{ w.when }}}}</span><span class="nw-r">{{{{ w.ride }}}}</span></button></sc-for></div>
     <button class="btn wide" onclick="{{{{ openPrefs }}}}">Choose My Own Times</button>
   </div></sc-if>
+  <sc-if value="{{{{ hasPlans }}}}"><div>
+    <div class="section-h"><h3>Planned</h3></div>
+    {ROWS('planRows')}
+  </div></sc-if>
   <sc-if value="{{{{ hasRows }}}}"><div>
     <div class="section-h"><h3>Shortlist</h3><span>{{{{ slCount }}}}</span></div>
-    <div class="list"><sc-for list="{{{{ rows }}}}" as="r"><div class="{{{{ r.cls }}}}" {hover('r')}>
-      <div class="score"><sc-if value="{{{{ r.wait }}}}"><span class="sk s"></span></sc-if><sc-if value="{{{{ r.s }}}}"><b class="{{{{ r.gold }}}}">{{{{ r.s }}}}</b></sc-if><span class="bar rline" style="background: {{{{ r.c }}}}"></span></div>
-      <div class="f1 minw0">
-        <div class="nl"><span class="name">{{{{ r.name }}}}</span><span class="delta">{{{{ r.delta }}}}</span></div>
-        <sc-if value="{{{{ r.wait }}}}">{bar(118, "l")}</sc-if><sc-if value="{{{{ r.l1 }}}}"><div class="sub">{{{{ r.l1 }}}}</div></sc-if>
-        <div class="sub">{{{{ r.l2 }}}}</div>
-        <sc-if value="{{{{ r.below }}}}"><div class="sub warn"><i class="icon-triangle-alert"></i>{{{{ r.below }}}}</div></sc-if>
-      </div>
-    </div></sc-for></div>
+    {ROWS('rows')}
   </div></sc-if>
   <sc-if value="{{{{ leith }}}}"><div>
     <div class="section-h"><h3>Doesn't Fit Your Window</h3></div>
     <div class="list"><div class="{{{{ leith.cls }}}}" {hover('leith')}><div class="score"><i class="icon-clock"></i><span class="bar rline" style="background: {{{{ leith.c }}}}"></span></div><div class="f1 minw0"><div class="name">Leith Hill &amp; the Surrey Hills</div><div class="sub">84.8 km · 1072 m climb</div><div class="sub">Needs about 5 h 10 min. Your window is 09:00–14:00.</div></div></div></div>
   </div></sc-if>
   <sc-if value="{{{{ hasLib }}}}"><div>
-    <div class="section-h"><h3>Library</h3><span>{{{{ libCount }}}}</span></div>
-    <div class="list"><sc-for list="{{{{ lib }}}}" as="r"><div class="{{{{ r.cls }}}}" {hover('r')}>
+    <div class="section-h"><h3>Library</h3><span class="sh-r">{{{{ libCount }}}}<button class="link" onclick="{{{{ openEdit }}}}">Edit</button></span></div>
+    <sc-if value="{{{{ libNone }}}}"><p class="hint">Every route is on your shortlist.</p></sc-if><sc-if value="{{{{ libSome }}}}"><div class="list"><sc-for list="{{{{ lib }}}}" as="r"><div class="{{{{ r.cls }}}}" {hover('r')}>
       <div class="thumb"><i class="icon-route"></i></div>
       <div class="f1 minw0"><div class="name">{{{{ r.name }}}}</div><div class="sub">{{{{ r.facts }}}}</div><div class="sub">{{{{ r.src }}}}</div></div>
       <button class="add" onclick="{{{{ r.add }}}}"><i class="icon-plus"></i>Add</button>
-    </div></sc-for></div>
+    </div></sc-for></div></sc-if>
   </div></sc-if>
   <sc-if value="{{{{ fresh }}}}">{FOOT}</sc-if>
 </div>"""
@@ -89,7 +92,7 @@ plain_rows = lambda lst: f'<div class="list"><sc-for list="{{{{ {lst} }}}}" as="
 PAUSED = SEARCH + SCROLL + f"""
   <div class="card"><div class="pc"><i class="icon-circle-pause"></i><div><div class="pc-t">{{{{ pauseTitle }}}}</div><div class="sub">{{{{ pauseSub }}}}</div></div></div><button class="btn tint" onclick="{{{{ resume }}}}">Resume</button></div>
   <div><div class="section-h"><h3>Shortlist</h3><span>{{{{ slPlain }}}}</span></div>{plain_rows('alpha')}</div>
-  <div><div class="section-h"><h3>Library</h3><span>{{{{ libCount }}}}</span></div>{plain_rows('libPlain')}</div>
+  <div><div class="section-h"><h3>Library</h3><span class="sh-r">{{{{ libCount }}}}<button class="link" onclick="{{{{ openEdit }}}}">Edit</button></span></div>{plain_rows('libPlain')}</div>
 </div>"""
 
 # The compass without its speed: that goes in .cspd, over the SVG, since text holes can't sit in SVG.
@@ -97,10 +100,26 @@ COMPASS = swap(g.compass(225, 18), '<text x="52" y="52" class="cs">18</text><tex
 WIND_SEGS = [(g.WIND_C[k], b - a) for k, a, b in g.STRETCHES]
 WIND_LEGEND = g.legend([(g.WIND_C['t'], 'Tailwind', '~46%'), (g.WIND_C['h'], 'Headwind', '~28%'), (g.WIND_C['c'], 'Crosswind', '~26%')])
 PROFILE_LEGEND = g.legend([(g.WIND_C['t'], 'Tailwind', ''), (g.WIND_C['c'], 'Crosswind', ''), (g.WIND_C['h'], 'Headwind', '')])
-# Along the Route, after Departure as on iPhone. The hint and the reading share one spot, so the chart never moves.
+# When this ride is for: its own best score each day, its starts, its window, and the plan. The list's day strip steps
+# aside while a ride is open, so there's only ever one set of days to choose from.
+STEP = lambda dn, up, name: f'<span class="stepper"><button aria-label="{name}, earlier" onclick="{{{{ {dn} }}}}"><i class="icon-minus"></i></button><button aria-label="{name}, later" onclick="{{{{ {up} }}}}"><i class="icon-plus"></i></button></span>'
+WHEN = f"""<sc-if value="{{{{ d.when }}}}"><div class="when">
+    <div class="section-h"><h3>When to Ride</h3></div>
+    <div class="card">
+      <div class="rweek" role="group" aria-label="This ride's best score each day"><sc-for list="{{{{ d.week }}}}" as="w"><button class="{{{{ w.cls }}}}" aria-pressed="{{{{ w.sel }}}}" aria-label="{{{{ w.label }}}}" onclick="{{{{ w.go }}}}"><sc-if value="{{{{ w.dot }}}}"><span class="pdots"><i style="background: {{{{ w.dot }}}}"></i></span></sc-if><span class="day-n">{{{{ w.d }}}}</span><span class="track"><span class="dbar" style="height: {{{{ w.h }}}}px"></span></span><span class="{{{{ w.scls }}}}">{{{{ w.s }}}}<sc-if value="{{{{ w.rain }}}}"><i class="icon-umbrella"></i></sc-if></span></button></sc-for></div>
+      <sc-if value="{{{{ d.scored }}}}"><div class="dtiles"><sc-for list="{{{{ d.tiles }}}}" as="t"><button class="{{{{ t.cls }}}}" aria-pressed="{{{{ t.sel }}}}"><b>{{{{ t.t }}}}</b><span class="dscore"><span class="{{{{ t.gold }}}}">{{{{ t.s }}}}</span></span></button></sc-for></div></sc-if>
+      <div class="wtime"><button class="wt" aria-expanded="{{{{ d.timeOpen }}}}" onclick="{{{{ d.timeGo }}}}"><span>Ride window</span><span class="menu">{{{{ d.timeText }}}}<i class="icon-chevrons-up-down"></i></span></button>
+        <sc-if value="{{{{ d.timeOpen }}}}"><div class="seg" role="radiogroup" aria-label="Ride window"><sc-for list="{{{{ d.wins }}}}" as="o"><button class="{{{{ o.cls }}}}" role="radio" aria-checked="{{{{ o.on }}}}" onclick="{{{{ o.go }}}}">{{{{ o.t }}}}</button></sc-for></div>
+        <sc-if value="{{{{ d.own }}}}"><div class="wown"><span>Leave after</span><b>{{{{ d.from }}}}</b>{STEP('d.fromDown', 'd.fromUp', 'Leave after')}</div><div class="wown"><span>Back by</span><b>{{{{ d.to }}}}</b>{STEP('d.toDown', 'd.toUp', 'Back by')}</div></sc-if></sc-if></div>
+      <sc-if value="{{{{ d.planned }}}}"><div class="planned"><i class="icon-calendar-check"></i><span class="f1">{{{{ d.planned }}}}</span><button class="link" onclick="{{{{ unplan }}}}">Remove</button></div></sc-if>
+      <sc-if value="{{{{ d.planBtn }}}}"><button class="btn tint" onclick="{{{{ planIt }}}}">{{{{ d.planBtn }}}}</button></sc-if>
+    </div>
+  </div></sc-if>"""
+# Along the Route, next as on iPhone. The hint and the reading share one spot, so the chart never moves.
 ALONG = f"""<sc-if value="{{{{ d.hasProf }}}}"><div class="alcard">
     <div class="section-h"><h3>Along the Route</h3></div>
     <div class="card"><div class="pread"><div class="{{{{ d.hintCls }}}}">{{{{ d.hint }}}}</div><b>{{{{ d.read }}}}</b></div><div class="prof" onpointermove="{{{{ onProf }}}}" onpointerleave="{{{{ offProf }}}}">{{{{ d.profile }}}}</div><sc-if value="{{{{ d.scored }}}}">{PROFILE_LEGEND}</sc-if></div>
+    <sc-if value="{{{{ d.hills }}}}"><div class="sub note-u">Elevation from Open-Meteo and Copernicus.</div></sc-if>
   </div></sc-if>"""
 DETAIL = head('routes', '{{ d.name }}', 'goHome') + SCROLL + f"""
   <div class="dt">
@@ -115,11 +134,8 @@ DETAIL = head('routes', '{{ d.name }}', 'goHome') + SCROLL + f"""
     <div class="vc">{{{{ d.ring }}}}<div class="minw0"><div class="vc-band">{{{{ d.word }}}}</div><div class="{{{{ d.vcls }}}}"><i class="{{{{ d.vicon }}}}"></i>{{{{ d.verdict }}}}</div><sc-if value="{{{{ d.sub }}}}"><div class="sub">{{{{ d.sub }}}}</div></sc-if></div></div>
     <div class="notes"><sc-for list="{{{{ d.notes }}}}" as="n"><div><i class="{{{{ n.i }}}}"></i><span>{{{{ n.t }}}}</span></div></sc-for></div>
   </div>
-  <div>
-    <div class="section-h"><h3>Departure</h3></div>
-    <div class="dtiles"><sc-for list="{{{{ d.tiles }}}}" as="t"><button class="{{{{ t.cls }}}}" aria-pressed="{{{{ t.sel }}}}"><span class="sub">{{{{ t.d }}}}</span><b>{{{{ t.t }}}}</b><span class="dscore"><span class="{{{{ t.gold }}}}">{{{{ t.s }}}}</span></span></button></sc-for></div>
-    <div class="sub note-u">The best start in your 09:00–14:00 window, then the next three.</div>
-  </div></sc-if>
+  </sc-if>
+  {WHEN}
   {ALONG}
   <sc-if value="{{{{ d.scored }}}}">
   <div>
@@ -143,6 +159,7 @@ DETAIL = head('routes', '{{ d.name }}', 'goHome') + SCROLL + f"""
         <div><div class="wn-h">{{{{ d.road.headline }}}}</div><div class="sub">After 4 mm of rain in the last day.</div></div>
         <div class="share"><div class="road-bar" role="img" aria-label="{{{{ d.road.label }}}}"><sc-for list="{{{{ d.road.segs }}}}" as="w"><span class="{{{{ w.k }}}}" style="left: {{{{ w.l }}}}%; width: {{{{ w.w }}}}%"></span></sc-for></div><div class="share-ends"><span>Start</span><span>Finish</span></div></div>
         <div class="legend"><span><i class="k-water"></i>Surface water</span><span><i class="k-dry"></i>Dry</span></div>
+        <div class="sub">Surface water from Apple Weather.</div>
       </div></sc-if>
     </div>
   </div>
@@ -169,9 +186,10 @@ DETAIL = head('routes', '{{ d.name }}', 'goHome') + SCROLL + f"""
     <sc-if value="{{{{ d.dep }}}}"><button class="act"><i class="icon-calendar-plus"></i>Add to Calendar<span class="act-t">{{{{ d.cal }}}}<i class="icon-chevron-down"></i></span></button></sc-if>
     <sc-if value="{{{{ d.src }}}}"><button class="act"><i class="icon-external-link"></i>Open in cycle.travel</button></sc-if>
     <button class="act"><i class="icon-download"></i>Download GPX</button>
-    <sc-if value="{{{{ d.inList }}}}"><button class="act danger" onclick="{{{{ remove }}}}"><i class="icon-circle-minus"></i>Remove from shortlist</button></sc-if>
+    <sc-if value="{{{{ d.inList }}}}"><button class="act" onclick="{{{{ remove }}}}"><i class="icon-circle-minus"></i>Remove from Shortlist</button></sc-if>
+    <button class="act danger" onclick="{{{{ d.del }}}}"><i class="icon-trash-2"></i>Delete Route</button>
   </div>
-  <div class="footer">Forecast retrieved 08:10<br />{MET}<sc-if value="{{{{ d.hills }}}}"><br />Elevation from Open-Meteo and Copernicus.</sc-if></div>
+  <sc-if value="{{{{ d.scored }}}}">{FOOT}</sc-if>
 </div>"""
 
 PANEL_S = '<div class="panel-s">'
@@ -190,6 +208,18 @@ GLANCE = f"""<div class="glance glass {{{{ theme }}}}" role="tooltip"><sc-for li
   <sc-if value="{{{{ g.plain }}}}"><div class="sub">{{{{ g.sub }}}}</div><div class="sub">{{{{ g.note }}}}</div></sc-if>
 </div></sc-for></div>"""
 POP = """<div class="pop glass {{ theme }}" role="dialog" aria-label="Your shortlist is full"><div class="pop-h"><h3>Your shortlist is full</h3><div class="sub">Choose one to swap out for {{ popAdd }}. A shortlist holds 12.</div></div><div class="pop-l" role="radiogroup"><sc-for list="{{ popRows }}" as="r"><div class="{{ r.cls }}" role="radio" aria-checked="{{ r.on }}" onclick="{{ r.go }}"><span class="{{ r.rcls }}"><sc-if value="{{ r.on }}"><i class="icon-check"></i></sc-if></span><span class="name">{{ r.name }}</span><sc-if value="{{ r.scored }}"><b class="{{ r.gold }}">{{ r.s }}</b><span class="bar rline" style="background: {{ r.c }}"></span></sc-if><sc-if value="{{ r.nofit }}"><span class="sub">Doesn't fit</span></sc-if></div></sc-for></div><div class="pop-a"><button class="btn" onclick="{{ cancelPop }}">Cancel</button><button class="btn tint" onclick="{{ swap }}">Swap</button></div></div>"""
+# Every route in one list to tick, shortlisted ones too. The map goes quiet and the ticked ones turn red on it.
+EDIT = swap(SEARCH, SEARCH[SEARCH.index('<button class="icon-btn"'):], '<button class="btn done" onclick="{{ goHome }}">Done</button></div>') + SCROLL + f"""
+  <div>
+    <div class="section-h"><h3>Edit Library</h3><span>{{{{ editCount }}}}</span></div>
+    <div class="list"><sc-for list="{{{{ editRows }}}}" as="r"><div class="{{{{ r.cls }}}}" role="checkbox" aria-checked="{{{{ r.ticked }}}}" {hover('r')}>
+      <span class="{{{{ r.tcls }}}}"><sc-if value="{{{{ r.ticked }}}}"><i class="icon-check"></i></sc-if></span>
+      <div class="f1 minw0"><div class="name">{{{{ r.name }}}}</div><div class="sub">{{{{ r.facts }}}}</div><div class="sub">{{{{ r.where }}}}</div></div>
+    </div></sc-for></div>
+  </div>
+</div>
+<div class="editbar"><button class="{{{{ delCls }}}}" disabled="{{{{ noTicks }}}}" onclick="{{{{ askTicked }}}}">{{{{ delText }}}}</button></div>"""
+ASK = """<div class="pop ask glass {{ theme }}" role="alertdialog" aria-label="{{ ask.title }}"><div class="pop-h"><h3>{{ ask.title }}</h3><div class="sub">{{ ask.text }}</div></div><div class="pop-a"><button class="btn" onclick="{{ cancelAsk }}">Cancel</button><button class="btn del" onclick="{{ deleteNow }}">Delete</button></div></div>"""
 GUIDE = """<div class="guide" role="region" aria-label="Prototype guide">
   <div class="g-h"><span>{{ stepText }}</span><span class="dots"><sc-for list="{{ dots }}" as="x"><span class="dot {{ x }}"></span></sc-for></span></div>
   <div class="g-label">{{ stepLabel }}</div>
@@ -214,11 +244,13 @@ TEMPLATE = f"""<div class="proto" data-screen-label="Prototype">
 {view('isPrefs', PREFS)}
 {view('isIdeal', IDEAL)}
 {view('isWind', WIND)}
+{view('isEdit', EDIT)}
 </aside>
 <sc-if value="{{{{ pill }}}}"><div class="checkpill glass" role="status"><i class="icon-loader-circle spin"></i>{{{{ pillText }}}}</div></sc-if>
 <sc-if value="{{{{ showGlance }}}}"><sc-if value="{{{{ glanceDemo }}}}">{g.CURSOR}</sc-if>{GLANCE}</sc-if>
 <sc-if value="{{{{ pop }}}}">{POP}</sc-if>
-<sc-if value="{{{{ toast }}}}"><div class="toast glass {{{{ theme }}}}" role="status"><span>{{{{ toast.text }}}}</span><button class="btn" onclick="{{{{ undo }}}}">Undo</button></div></sc-if>
+<sc-if value="{{{{ ask }}}}">{ASK}</sc-if>
+<sc-if value="{{{{ toast }}}}"><div class="toast glass {{{{ theme }}}}" role="status"><span>{{{{ toast.text }}}}</span><sc-if value="{{{{ toast.undo }}}}"><button class="btn" onclick="{{{{ undo }}}}">Undo</button></sc-if></div></sc-if>
 <sc-if value="{{{{ isDesk }}}}"><div class="osm">© OpenStreetMap</div></sc-if>
 </div>
 {GUIDE}

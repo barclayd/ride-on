@@ -2,7 +2,7 @@
 # proto.py turns this into up/Prototype.dc.html; boards.py snapshots that into the static boards.
 import math
 
-DAYS = """<div class="daystrip glass" role="group" aria-label="Day"><sc-for list="{{ days }}" as="d"><button class="day {{ d.cls }}" aria-pressed="{{ d.sel }}"><span class="day-n">{{ d.d }}</span><span class="track"><span class="dbar" style="height: {{ d.h }}px"></span></span><span class="{{ d.scls }}">{{ d.s }}<sc-if value="{{ d.rain }}"><i class="icon-umbrella" aria-label="Nothing fits"></i></sc-if></span></button></sc-for></div>"""
+DAYS = """<div class="daystrip glass" role="group" aria-label="Day"><sc-for list="{{ days }}" as="d"><button class="day {{ d.cls }}" aria-pressed="{{ d.sel }}" aria-label="{{ d.label }}"><sc-if value="{{ d.dots }}"><span class="pdots"><sc-for list="{{ d.dots }}" as="c"><i style="background: {{ c }}"></i></sc-for></span></sc-if><span class="day-n">{{ d.d }}</span><span class="track"><span class="dbar" style="height: {{ d.h }}px"></span></span><span class="{{ d.scls }}">{{ d.s }}<sc-if value="{{ d.rain }}"><i class="icon-umbrella" aria-label="Nothing fits"></i></sc-if></span></button></sc-for></div>"""
 
 WIND_C = {'t': 'var(--band-great)', 'c': 'var(--status-crosswind)', 'h': 'var(--status-headwind)'}
 STRETCHES = [('c', 0, 5), ('h', 5, 19), ('c', 19, 27), ('t', 27, 49.6)]
@@ -92,7 +92,7 @@ PREFS = back('routes', 'Preferences') + f"""
   ]), 'A ride past any of these is marked Below your minimums, whatever it scores.')}
   {sec('Riding', prow('Average Speed', step('22 km/h'), 'gauge', 'green') + prow('Try Departures Every', menu('30 min'), 'timer', 'gray'),
       'Sets how long each route takes you, so departures fit your window.')}
-  {sec('Weather', prow('Forecast Provider', menu('Met Office'), 'cloud', '#5e8bb5'), 'Every score uses this forecast. Surface water and recent temperatures always come from Apple Weather.')}
+  {sec('Weather', prow('Forecast Provider', menu('Met Office'), 'cloud', '#5e8bb5') + prow('Forecast Retrieved', pv('08:10'), 'clock', 'gray'), 'Every score uses this forecast. Surface water and recent temperatures always come from Apple Weather.')}
   {sec('Units', prow('Temperature', seg(['°C', '°F'], 0, 'sm')) + prow('Speed', seg(['km/h', 'mph'], 0, 'sm')) + prow('Distance', seg(['km', 'mi'], 0, 'sm')), cls='plain')}
   {sec('', prow('Pause Ride On', switch(False), 'circle-pause', 'gray', 'Hide forecasts, scores and alerts. Your routes stay listed.'))}
   {sec('Account', prow('Email', pv('rider@example.com'), 'user-round', 'black') + prow('Sign-In Methods', chev('2'), 'shield-check', 'green'))}
@@ -108,7 +108,7 @@ PREFS = back('routes', 'Preferences') + f"""
       prow('Mapterhorn', EXT, sub='Terrain and hillshading'),
       prow('Ordnance Survey', EXT, sub='Contains OS data © Crown copyright and database right 2026'),
       prow('Open-Meteo', EXT, sub='Elevation, from the Copernicus DEM'),
-      prow('Met Office', EXT, sub='Weather. Contains Met Office data licensed under the Open Government Licence v3.0.'),
+      prow('Met Office', EXT, sub='Powered by Met Office data. Contains Met Office data licensed under the Open Government Licence v3.0.'),
       prow('Apple Weather', EXT, sub='Surface water and recent temperatures'),
       prow('Version', pv('1.0 (Dec 2026)')),
   ]), cls='plain')}

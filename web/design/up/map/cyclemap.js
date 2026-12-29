@@ -6,6 +6,7 @@
 // t tailwind, c crosswind, h headwind, l light). Home: data-hover="c93c3293@0.3" thickens that line and
 // sets --hx/--hy on the frame to the pixel that far round it, for the glance card. Empty: no routes, the GB overview.
 // Quiet: the home view with no routes on it, behind sign-in.
+// data-ticked: Edit Library, where only the routes to delete have a colour.
 (() => {
   const SHA = '9c92c15dee9d71654b5479ea54c9e20dec21d82d'
   const ASSETS = `https://cdn.jsdelivr.net/gh/barclayd/ride-on@${SHA}/app/Packages/Features/Sources/SharedUI/CycleMap`
@@ -77,10 +78,10 @@
     return { ml, style }
   })())
 
-  const routeFeatures = (state, selected, hover) =>
+  const routeFeatures = (state, selected, hover, ticked) =>
     (state === 'empty' || state === 'quiet' ? [] : window.RIDE_ON_ROUTES).map((r) => {
       const key = r.id.slice(0, 8)
-      const color = state === 'paused' ? undefined : COLORS[key]
+      const color = state === 'paused' ? undefined : ticked ? (ticked.split(',').includes(key) ? '#d70015' : undefined) : COLORS[key]
       const sel = key === selected
       const hov = key === hover
       const w = sel ? 6 : !color ? 2 : hov ? 6 : 4
@@ -106,7 +107,7 @@
     const selected = el.dataset.selected
     const [top, right, bottom, left] = (el.dataset.pad || '0 0 0 0').split(' ').map(Number)
     const [hover, hoverAt] = (el.dataset.hover || '').split('@')
-    const features = routeFeatures(state, selected, hover)
+    const features = routeFeatures(state, selected, hover, el.dataset.ticked)
     const coordsOf = (key) => features.find((f) => f.properties.id === key)?.geometry.coordinates
     const fit = features.filter((f) => (selected ? f.properties.id === selected : true))
     const bounds = state === 'empty' ? new ml.LngLatBounds(...GB) : new ml.LngLatBounds()
