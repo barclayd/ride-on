@@ -1,7 +1,8 @@
 # app.ride-on.cc: web app spec
 
-Status: spec, 24 October 2026, written from the design interview, and updated on 24 December 2026
-to match the finished v1 design. `web/app` is live with the first two v1 screens (§14).
+Status: spec, 24 October 2026, written from the design interview. It was updated on 24 December 2026 to
+match the finished v1 design, and on 29 December to add planned rides (§7.9), deleting routes (§7.10) and a
+shorter footer. `web/app` is live with v1. Those three aren't built yet.
 [`HANDOFF.md`](HANDOFF.md) says what's built, what's next and how each screen maps onto the API.
 [`design/`](design/README.md) is the design's source. Where a word or a layout differs from this
 spec, the design wins. Where the design's numbers differ from the API, the API wins.
@@ -61,7 +62,7 @@ The design covers everything, with each screen labelled by phase. The build ship
 
 | Phase | Scope |
 |---|---|
-| **v1** | Sign-in (Apple, Google, passkey). Library on the map. Shortlist add, remove and swap. Route identity colours on the map. Day strip. Hover glance card. Progressive route detail. Actions (Open in cycle.travel, Add to Calendar, Download GPX, shortlist). Preferences. **Pause**. Empty, loading and error states. Next good windows. Dark UI. Deep links. |
+| **v1** | Sign-in (Apple, Google, passkey). Library on the map. Shortlist add, remove and swap. Planned rides. Deleting routes. Route identity colours on the map. Day strip. Hover glance card. Progressive route detail. Actions (Open in cycle.travel, Add to Calendar, Download GPX, shortlist). Preferences. **Pause**. Empty, loading and error states. Next good windows. Dark UI. Deep links. |
 | **v2** | Track a ride and its alerts: bell, fixed departure pill, alerts popover, Move alerts, Undo. Web push. |
 | **Later** | Check-in and History. A keyboard shortcut layer, scoped separately (§10). Wider audience and the landing page. The dark map shipping (§6.6). Non-GB routes: v1 is UK only, as Dan confirmed on 24 December 2026. |
 
@@ -73,7 +74,8 @@ Deep links are private. Every URL needs a session, and nothing is publicly share
 |---|---|
 | `/` | Map and panel home. The selected day is the best day. |
 | `/?day=2026-10-27` | Home on a chosen day. |
-| `/routes/:routeId` | That route selected, with its detail in the panel (`?day=` as above). |
+| `/routes/:routeId` | That route selected, with its detail in the panel. `?day=` is the day it's showing, which can differ from the list's (§7.9). |
+| `/library` | Edit Library, for deleting routes (§7.10). |
 | `/preferences` and `/preferences/:section` | The preferences push inside the panel (§7.4). |
 | `/sign-in` | Apple, Google and passkey buttons (§11.2). |
 | `/auth/callback` | The browser handoff's redirect (§11.2). Never shown. |
@@ -160,6 +162,7 @@ markers, sit **below the map's label layers**:
 | Hovered | +2px, drawn above the others |
 | Selected | Keeps its identity colour, 6px. Everything else fades to 35% opacity. Start and Finish markers (Finish only when the ride doesn't end where it started). Direction chevrons along the line from z12. |
 | Paused (§7.5) | Every line is neutral, as in the library |
+| Edit Library (§7.10) | Every line is neutral, and the ticked routes are `#d70015` |
 | Checking the forecast | Lines keep their colours. The panel dims until the new scores land (§7.7) |
 
 ### 6.3 Route identity colours and score words
@@ -214,6 +217,7 @@ Hovering `routes-hit` opens a small glass card anchored near the cursor.
   - day, departure → ~finish
   - up to three condition chips (temperature range, wind, rain)
   - any verdict ("Below your minimums")
+  - for a planned ride, "Planned" and its own day (§7.9)
 - **An unscored route shows:** its name, ↔ distance, climb and "Add to shortlist to score it".
 - **Overlapping lines:** when several lines are under the cursor, it lists up to three, best score
   first.
@@ -249,6 +253,8 @@ From the top:
    - up to 4 condition chips
    - verdict line ("✓ Meets your preferences" or "⚠ Below your minimums")
    - clicking it selects the route
+   - on a planned ride's day, that ride is the card instead (§7.9)
+   - **Planned**, under the card: rides planned for other days (§7.9)
 3. **Shortlist, "4 of 12":** rows in the API's ranking order. Each row has:
    - score over the route's colour line, name, departure → ~finish, distance
    - one line of conditions, and the verdict where there is one
@@ -256,11 +262,10 @@ From the top:
 4. **Doesn't fit your window:** the API's `unranked` routes, with the reason in words.
 5. **Library:** every other route, newest first, as the API orders it. Each row has the name,
    "42 km · 180 m · 46% unpaved" (surface from `/routes/:id/surface`) and the source. Hovering or
-   selecting a row shows **Add to shortlist**.
-6. **Footer:**
-   - "Updated 08:12"
-   - the weather provider's attribution, as the extension shows it (`GET /weather-providers`)
-   - "Forecast retrieved …" wording, per the extension handoff
+   selecting a row shows **Add to shortlist**. **Edit** in its header opens Edit Library (§7.10).
+6. **Footer:** "Updated 08:12", and nothing else.
+   - The Met Office credit and the time the forecast was retrieved are in Preferences (§7.4).
+   - Any other provider's line stays, as Apple needs its mark beside its data.
 
 Rows and the map stay in sync:
 - Hovering a row highlights its line on the map.
@@ -278,8 +283,9 @@ more sections follow as you scroll, mirroring iOS Ride detail (DESIGN-SYSTEM.md 
    - change since the last update
    - last ridden
    - one or two notes (`message`, `best.drawbacks`)
-2. **Departure:** the best departure plus up to three alternatives (the API's tested
-   alternatives). Choosing one updates everything below it.
+2. **When to Ride:** this ride's own seven days, then the best departure on the chosen day plus up to
+   three alternatives (the API's tested alternatives), its riding window, and its plan (§7.9). Choosing
+   any of them updates everything below.
 3. **Along the route:** the hills on a km axis, drawn as the iPhone app's `RouteProfile` draws them,
    scrubbable and synced with the map (§6.8):
    - the elevation (`GET /routes/:id/elevation`, §12.5), with its highest point marked
@@ -311,7 +317,9 @@ more sections follow as you scroll, mirroring iOS Ride detail (DESIGN-SYSTEM.md 
       `/routes/:id?day=`.
     - **Download GPX**, if the route has a stored line (§12.5).
     - **Add to shortlist** or **Remove from shortlist**.
-11. The weather attribution, with Apple Weather's mark and legal link when `roadConditions` is shown.
+    - **Delete Route**, in red (§7.10).
+11. The footer, as on home. Other credits sit beside what they're for: Apple Weather's mark and legal link
+    in the road block, and Open-Meteo and Copernicus under Along the Route.
 
 Unscored routes show only the header, the facts, the surface and **Add to shortlist**, which
 scores the route straight away (§7.3).
@@ -328,6 +336,8 @@ scores the route straight away (§7.3).
 - **On `409 SELECTION_VERSION_CONFLICT`:** refetch, re-apply the rider's change if it still makes
   sense, and otherwise re-show the popover with the fresh list. Never retry blindly.
 - **Remove** is immediate, with an Undo toast in the overlay slot.
+- **A ride that leaves the shortlist loses its plan.** Undo puts both back. The swap popover doesn't
+  suggest a planned ride unless every ride is planned.
 
 ### 7.4 Preferences (panel push)
 
@@ -348,7 +358,7 @@ The sections, in order, map the extension's Prefs and When tabs onto the iOS scr
 - **Deal-breakers:** Never Colder Than, Never Hotter Than, gust limit and chance of rain. Each can
   be None. A ride past any of them is "Below your minimums", whatever it scores.
 - **Riding:** average speed and departure interval.
-- **Weather:** the forecast provider.
+- **Weather:** the forecast provider, and when the forecast was retrieved.
 - **Units** (§12.5).
 - **Pause Ride On (v1):** the extension's choices, today + 3, today + 7 or "Until I turn it back
   on" (`PUT /users/me/pause`).
@@ -357,7 +367,8 @@ The sections, in order, map the extension's Prefs and When tabs onto the iOS scr
   - **passkeys:** list, add, rename, remove (§11.2)
   - sign out
 - **About:** the map credits, as in iOS Preferences → Maps (OpenStreetMap, Protomaps, terrain
-  sources, each linking to its terms), weather attribution and the version.
+  sources, each linking to its terms), weather attribution ("Powered by Met Office data" is here, not in
+  the footer) and the version.
 
 On a `409` version conflict, refetch the profile and re-apply the edited field.
 
@@ -420,6 +431,33 @@ The rest are drawn too, as boards 6a to 6j:
   - Without one, it's scored as usual, and the climb is left out.
   - If the hills themselves can't be fetched, the profile shows the wind only.
 
+### 7.9 Planning a ride
+
+A rider can plan a shortlisted ride for one of the next seven days. From then on, that day's weather is
+what the ride shows, whatever day the list is on. `Plans.dc.html` boards 7a to 7k draw it.
+
+- **When to Ride** in the detail (§7.2) is where it happens:
+  - The seven days have this ride's own scores, inside its own window. Choosing one doesn't move the list.
+  - The window is the rider's usual one, any daylight, or the ride's own Leave After and Back By.
+  - **Plan for Sun 25 Oct** saves the day and the window. Once it's planned: "Planned for Sun 25 Oct", with
+    Remove, and Move Plan or Update Plan when something else is on show.
+- **It opens on the plan's day**, or the list's day if there's no plan.
+- **On home:**
+  - On its day, the planned ride is the top card, with "Planned · Sun 25 Oct".
+  - On other days, it's under Planned, with its date.
+  - It leaves the shortlist's ranking, and a dot in its colour marks its day on the strip.
+- **A plan has no start time and no alerts.** Tracking (v2) has both.
+- **It goes** once the day has passed, or when the ride leaves the shortlist. Pausing only hides it.
+
+### 7.10 Deleting routes
+
+Boards 8a to 8e draw it. Deleting is for good and on every device, so it always asks first and has no Undo.
+
+- **One route:** Delete Route, the last action in its detail.
+- **Several:** Edit in the Library header lists every route, A to Z, with a tick for each. Clicking a line on
+  the map ticks its route too. One red button says "Delete 2 Routes".
+- **The question** says what goes with it, such as a plan, and that a cycle.travel route can be added again.
+
 ## 8. Day strip
 
 - **Next 7 days:** today + 6, from `days[]` in the response (`previewDays: 7`, see planning-api.md
@@ -429,6 +467,8 @@ The rest are drawn too, as boards 6a to 6j:
 - **Days that can't be ridden:**
   - rain-out days show a symbol and a stub
   - days with `availability: none` or no feasible ride are shown but can't be selected
+- **It hides** while a ride is open, as the ride has its own days (§7.9), and in Edit Library.
+- **Planned rides** put a dot in the route's colour over their day.
 - **The best day is pre-selected:** the highest best score, with the earliest winning a tie.
   Choosing a day updates `?day=`, the panel and the map.
 - **Accessibility:** it's a row of buttons with the selected state (`aria-pressed`) and a visually
@@ -544,6 +584,9 @@ real reports.
 | Surface | `GET /routes/:id/surface` |
 | Shortlist | `GET` / `PUT /route-selection` (max 12, `version`, 409) |
 | Day strip and the selected day's ranking | One `POST /recommendations` over the shortlist, with `days: {kind: "range", start: day, end: day}` and `previewDays: 7`. A multi-day response ranks each route once, on its best day, so it can't stand in for one day's ranking. |
+| A ride's own week, and planned rides | `POST /recommendations` for that ride, or for the rides planned for the same day and window, with `riding.window` and `displayOnly: true` (§12.5) |
+| Plans | `GET /route-plans`, `PUT` / `DELETE /route-plans/:id` (§12.5) |
+| Delete a route | `DELETE /routes/:id` (§12.5) |
 | Next good windows | `POST /recommendations/next-windows` |
 | Profile, preferences | `GET` / `PATCH /users/me` |
 | Pause | `PUT` / `DELETE /users/me/pause` |
@@ -587,7 +630,8 @@ There's one geometry request per route, so a big library means many requests.
 
 ### 12.5 API gaps (needed before the matching UI ships)
 
-The first two are on iPhone already. The app does them on the phone, so the API never needed to.
+The first two are on iPhone already. The app does them on the phone, so the API never needed to. The last
+three are being built by the API's own agent, and `HANDOFF.md` has the contract.
 
 - **Elevation for the profile** (done): `GET /routes/:id/elevation` returns 100 heights,
   evenly spaced along the stored line.
@@ -599,6 +643,10 @@ The first two are on iPhone already. The app does them on the phone, so the API 
   - The iPhone app's version is "Send to a Bike Computer".
 - **Temperature and wind units** (done): the API has gained `settings.units`, so the web saves °C/°F
   and km/h/mph there. Until a rider picks one, it goes by the browser's region.
+- **Deleting a route:** `DELETE /routes/:id`. The iPhone app's Delete Route button is waiting for it too.
+- **Planned rides:** `/route-plans` keeps a day and a window for each shortlisted route.
+- **Answers for show:** `displayOnly` on `POST /recommendations`, so a ride tracked on the phone doesn't fix
+  what the web shows, and the web doesn't use up the phone's tracking references.
 
 ## 13. Claude Design brief
 
@@ -668,3 +716,4 @@ The first two are on iPhone already. The app does them on the phone, so the API 
    5. Preferences and Pause (done, without passkeys)
    6. the remaining states (done, with Chrome only in the empty library)
 7. **The API gaps** (§12.5), when the matching UI is next.
+8. **Planned rides, deleting and the shorter footer**: PRs 10 to 14 in `HANDOFF.md`.

@@ -1,7 +1,8 @@
 # app.ride-on.cc: handoff
 
-This is where the web app stood on 24 December 2026, written for whoever picks it up next. The
-design for the rest of v1 is finished. The next job is to build it, starting at
+This is where the web app stood on 29 December 2026, written for whoever picks it up next. v1 is
+built and live, apart from passkeys, the map's hover card and the phone sheet's detents. The next job
+is planning a ride for a day, deleting routes and a shorter footer, starting at
 [Next steps](#next-steps-in-order).
 
 Read it with:
@@ -15,14 +16,15 @@ Read it with:
 1. **The spec** is in `SPEC.md` (#288). It was written from the design interview with Dan.
 2. **The v1 design is done**, and a copy is in `design/`. The project is a Claude artifact:
    [Ride On Web: app.ride-on.cc](https://claude.ai/artifact/Hbnu1Gv2sGsiuYxUUsZbci).
-   - `Prototype.dc.html` is the interactive version, with an 11-step guide.
-   - `Screens.dc.html` and `States.dc.html` are the static boards.
+   - `Prototype.dc.html` is the interactive version, with a 13-step guide.
+   - `Screens.dc.html`, `States.dc.html` and `Plans.dc.html` are the static boards.
    - Dan called the first prototype "excellent". On 24 December it gained what the extension and iOS
      had added since:
      - Satin gold scores
      - temperature, rain and road panels in the detail
      - Seasonal Scoring, limits by month, Comfortable Wind and Prefer Dry Roads
      - every remaining state: missing forecasts, the first load, signed out and no elevation
+   - On 29 December it gained planned rides, deleting routes and the shorter footer (`Plans.dc.html`).
 
 3. **The spike is built** in `app/` (#294). It's SPEC §14 step 5:
    - Remix 3.1 on Workers.
@@ -41,7 +43,7 @@ Read it with:
      - `/` redirects to sign-in.
      - `/api/*` returns 401 without a session.
      - The Google start hop reaches accounts.google.com, which accepts the new callback.
-   - A real Apple or Google sign-in still needs Dan in a browser (next steps, step 1).
+   - A real Apple or Google sign-in still needs Dan in a browser ([After these](#after-these)).
 5. **Screen 1 of the v1 screens is built**: the library on the map, in identity colours (#303).
    - `GET /api/library-geometry` is in `app/src/geometry.ts`. It fans out to
      `/routes/:id/geometry`, six calls at a time, and returns one FeatureCollection.
@@ -210,6 +212,28 @@ in other countries still list and score, but the map can't show them. SPEC §3 h
 Dan, 24 December: "We should do Elevation first. I think the app in the repo offers some UI already". So
 the web draws the hills as the iPhone app does, and Download GPX comes last.
 
+### One card says when to ride
+
+On 29 December Dan asked to choose a day or a window for one ride, see its dates, and earmark it for a day
+so that's "the main weather data that we see for that ride in particular".
+
+- **When to Ride** takes over from Departure. It holds the ride's own days, starts, window and plan.
+- **A plan is a day and a window**, not a start time, so the best start can still move as the forecast
+  does. A fixed start with alerts is what tracking is for (v2).
+- **Seven days ahead at most**, as that's what the strip shows.
+- **`/` still opens on the best day.** Planned rides are listed under the top card, so they're never lost.
+
+### Deleting has no Undo
+
+The API deletes for good, so the web asks first and doesn't offer an Undo it can't keep. Removing a route
+from the shortlist still has one.
+
+### The footer only says when
+
+Dan, 29 December: the footer "just says 'Updated' and then the time". The Met Office credit and the
+retrieval time are in Preferences. Credits that must stay beside their data do: Apple Weather's, and
+Open-Meteo's under the hills.
+
 ### Left out on purpose
 
 - The extension's separate gust comfort slider. The gust limit covers it.
@@ -233,11 +257,241 @@ the web draws the hills as the iPhone app does, and Download GPX comes last.
 
 ## Next steps, in order
 
-Finish checking go-live whenever Dan has a browser open: Apple sign-in, Google sign-in, sign-out, and
-`/api/*` with the session. They need a real account. Merging to `main` deploys the app, so there's no
-separate deploy step.
+v1 is built. Three things come next. Dan asked for them on 29 December and they're drawn on
+`Plans.dc.html`, boards 7a to 8e:
 
-Then one PR each, in this order. Each one is useful on its own.
+1. A shorter footer.
+2. Deleting routes from the library.
+3. Planning a ride for a day, with its own riding window if it needs one.
+
+One PR each, in this order. Each one is useful on its own.
+
+| PR | Branch | What it delivers | Boards | Needs from the API |
+|---|---|---|---|---|
+| 10 | `docs/web-plans-design` | This document, the spec and the design source | | |
+| 11 | `fix/web-footer` | The footer says "Updated 08:12" and nothing else | 1a, 3a | |
+| 12 | `feat/web-route-delete` | Delete Route, and Edit Library | 8a–8e | `feat/route-delete` |
+| 13 | `feat/web-when-to-ride` | A ride's own days, starts and window | 7a, 7d, 7e, 7h, 7i | `feat/route-plans` |
+| 14 | `feat/web-plans` | Planning a ride, and planned rides on home | 7b, 7c, 7f, 7g, 7j, 7k | `feat/route-plans` |
+
+Merging deploys, so show Dan each PR running locally first.
+
+Port the look from `design/`, never the scoring. In `proto-logic.js`, `scoreOn`, `starts` and `SHIFT` are
+made up. The API answers all three.
+
+### What the API adds
+
+A separate agent is building this on the two API branches above, so don't change `api/` here. Before merging
+a PR that needs one, check that it's on `main` and in `docs/api.md`. The API refuses fields it doesn't know,
+so sending `displayOnly` early would break every score. If the API doesn't do what this says, tell Dan.
+
+| Endpoint | What it does |
+|---|---|
+| `DELETE /routes/:id` | 204. A second try, or someone else's route, is 404 `ROUTE_NOT_FOUND`. |
+| `GET /route-plans` | `{ "plans": [{ "routeId", "date", "window", "updatedAt" }] }`, without days that have passed |
+| `PUT /route-plans/:routeId` | `{ "date": "2026-10-25", "window": null }` answers 200 with `{ "plan": … }`, the same shape as in the list. It replaces any plan the route has. |
+| `DELETE /route-plans/:routeId` | 204, whether or not there was one |
+| `POST /recommendations` | Takes `"displayOnly": true`, for an answer that's only going on screen. It defaults to false. |
+
+- **Deleting a route** takes it off the shortlist, whose `version` goes up by one. Its plan goes too, and a
+  ride tracked on it stops being tracked.
+- **A plan is for a shortlisted route.** When the route leaves the shortlist, the API drops the plan.
+- **`window`** is `null` for the rider's usual one, `"daylight"`, or `{ "start": "10:00", "end": "15:00" }`.
+  `null` follows the profile, so changing the usual window moves the plan with it.
+- **Errors from `PUT`:** 404 `ROUTE_NOT_FOUND`, 422 `ROUTE_NOT_SHORTLISTED`, and 422
+  `PLAN_DATE_OUT_OF_RANGE` unless the date is today to today+6 in the profile's time zone.
+- **Plans have no version.** The last write wins.
+- **With `displayOnly`:**
+  - a ride tracked on the phone isn't fixed to its departure, so there's no `trackedDeparture` or
+    `betterDeparture`
+  - `recommendationId` and every `recommendationRef` are null, and `trackingAvailability` is `unavailable`
+  - everything else is the same, score changes included
+
+### PR 11: the footer
+
+Dan, 29 December: "Let's also change the footer so it just says 'Updated' and then the time." The rest
+goes in Preferences.
+
+- **Home and the detail** say "Updated 08:12", or "Updated 2h ago" for a saved answer. Drop "forecast
+  retrieved" from `footer.updated` in `client/view.ts`.
+- **Leave out the Met Office's line only.** `footer.attribution` keeps every other provider's, because
+  some must stay with the forecast:
+  - Apple asks for its mark and legal link wherever Apple Weather data shows. The API lists it when Apple
+    is the provider, when Met Office runs out of calls and falls back to Apple, and when Seasonal Scoring
+    used Apple's temperatures. Draw it with `mark()`, as the road block does.
+  - Taiwan's CWA line has its licence in it.
+- **Preferences → Weather** gains a "Forecast Retrieved" row with `weather.retrieval.latestAt` as a time.
+  Leave the row out when there's no answer, such as while paused.
+- **Preferences → About → Met Office** becomes "Powered by Met Office data. Contains Met Office data
+  licensed under the Open Government Licence v3.0." The first sentence is new there, and DataHub's terms
+  ask for it somewhere in the app. The second is live today and has to stay: it covers the usual
+  temperatures, which come from HadUK-Grid.
+- **The detail's elevation credit** moves up under Along the Route, beside the chart it's for.
+
+### PR 12: deleting routes
+
+**Delete Route** is the last action in every ride's detail, in red. "Remove from Shortlist" is now a plain
+accent action, so there's only one red one.
+
+**Edit Library** is for clearing out several:
+
+- "Edit" sits in the Library header, and stays while Ride On is paused. The header shows even when every
+  route is shortlisted, with "Every route is on your shortlist."
+- It opens at `/library`, so Back closes it. Add the page to `routes.ts` and `worker.tsx`, as
+  `/preferences` has.
+- Every route is there, A to Z, with where it is: "Planned for Sun 25 Oct", "On your shortlist", or its
+  source. Search still filters, and ticks survive a search.
+- Done leaves without deleting. The day strip hides.
+- **On the map** every line goes grey and the ticked ones turn `#d70015`. Clicking a line ticks its route.
+  It needs a `ticked` feature state beside `on`, and `map.on('click')` has to call the tick.
+
+**The question** goes in `Overlays`, like the swap sheet, with focus on Cancel and Escape to back out:
+
+- Title: "Delete Box Hill via Leatherhead?" or "Delete 2 routes?"
+- Always: "This removes it from Ride On on all your devices, and you can't undo it."
+- With a plan (from PR 14): "Its plan for Sun 25 Oct goes too."
+- From cycle.travel: "It stays on cycle.travel, so you can add it again."
+- The exact words for one and for several are in `ask` in `proto-logic.js`.
+
+**Deleting waits for the API**, as pausing does, because there's no Undo to fall back on:
+
+1. Queue it behind `#writes`. A shortlist write that still names a deleted route gets a 404.
+2. Send one `DELETE` per route, six at a time. Count a 404 as deleted: another device got there first.
+3. Read `GET /route-selection` for the new version.
+4. Drop the routes from `library` and the shortlist, go home and say "Deleted 2 routes". If the shortlist
+   changed, score it again.
+5. If some fail, keep those and say "Couldn't delete 1 route. Try again."
+
+**When another device deletes a route**, this one can still ask for its score, and
+`POST /recommendations` answers 404 `ROUTE_NOT_FOUND` for the whole list. Fetch the library and the
+shortlist again, then ask once more. Today it reads as a failed forecast.
+
+### PR 13: When to Ride
+
+It takes over from Departure, and answers "when should I do this ride?" on its own.
+
+**One request** fills the card and the page:
+
+```json
+{
+  "routeIds": ["…"],
+  "days": { "kind": "range", "start": "DAY", "end": "DAY" },
+  "previewDays": 7,
+  "riding": { "window": { "start": "10:00", "end": "15:00" } },
+  "displayOnly": true
+}
+```
+
+- With one route asked for, `days[]` is that ride's own week, so `strip()` draws it as it draws home's.
+- `best` and `alternatives` are the starts on that day. Leave `riding` out for the usual window.
+
+**What's in the card**, in order:
+
+- The seven days. A rain-out keeps its umbrella and can be chosen, as on home.
+- Up to four starts, best first. Choosing one still changes everything below it.
+- **Ride window**, which opens to Usual, Any daylight or Own times. Own times are Leave after and Back by,
+  in half hours. They can't cross.
+- If the rider's usual window is already daylight, leave out Usual: it would say the same thing twice.
+
+**Which day it opens on:** the ride's plan, or else the day the list is on.
+
+- Keep the open ride's day and window apart from the list's `day`. Choosing a day here must not re-rank
+  the list.
+- `/routes/:id?day=` holds the open ride's day. Going back to `/` restores the list's own `?day=`.
+- The two are often the same day. Then show the ride from the list's answer straight away, and only the
+  week waits. Keep answers for the visit by route, day and window, under the same `scoringKey`.
+
+**Things to get right:**
+
+- `board.ride`, `detail()` and the wind on the map all read `board.recs`. They need the open ride's answer
+  instead.
+- "Best pick" still comes from the list's answer. On its own, every ride is its own best pick. Show the
+  pill only when the day and window match the list's.
+- The date goes in the departure line ("Sun 25 Oct, 09:30 → ~12:20"), as it's no longer the list's day.
+- The day strip hides while a ride is open, so there's one set of days on screen.
+- **A ride that doesn't fit** keeps the card and offers **Try Any Daylight**. Its days say "No fit", in the
+  strip's own words, where the board draws a dash. If the window is already daylight, there's no button.
+- Off the shortlist, or paused, there's no card.
+- **Send `displayOnly` with every request**, home's included:
+  - Today a ride tracked on the phone keeps its tracked time whatever day is asked for, and home's rows show
+    that as if it were the list's day.
+  - It also stops the web using up the references the phone needs for tracking.
+  - When tracking comes to the web (v2), home stops sending it.
+
+### PR 14: planning a ride
+
+A plan is a day and a window. It isn't a tracked ride, which has an exact departure and alerts.
+
+**In the detail**, the card's last row is the plan (`planBtn` in `proto-logic.js`):
+
+| The ride | What it shows |
+|---|---|
+| Not planned | **Plan for Sun 25 Oct** |
+| Planned, on its own day and window | "Planned for Sun 25 Oct" and Remove, with a "Planned" pill at the top |
+| Planned, on another day | The same line, and **Move Plan to Sat 24 Oct** |
+| Planned, same day, another window | The same line, and **Update Plan** |
+
+Planning moves the list to that day. It shows at once and saves behind it, and a failure puts it back with
+"Couldn't save your plan".
+
+**On home**, a planned ride shows its own day and window, whatever day the list is on:
+
+- **On its day**, it's the top card, with "Planned · Sun 25 Oct" where "Best pick" goes.
+- **On other days**, it's under **Planned**, between the top card and the shortlist, with its date.
+- Soonest first. With two on the same day, the higher score gets the top card and the other stays under
+  Planned.
+- It leaves the shortlist's rows and Doesn't Fit Your Window. It still counts in "12 of 12".
+- Its day on the strip has a dot in the route's colour, and the label says "Box Hill via Leatherhead
+  planned".
+- `/` still opens on the best day.
+
+**Where the numbers come from:**
+
+- Keep asking for the whole shortlist, planned rides included, so the strip still has every ride's best
+  day.
+- A plan on the list's day, in the usual window, is already in that answer.
+- For the rest, ask once per day and window with those `routeIds`. Most riders will have one.
+- If the API's pick is a planned ride, the best pick is the next one in the API's order. It's "Best
+  available" if that ride is below a limit or couldn't be checked. Never re-sort the list.
+- Ask again when the main answer would: a preference, the provider or `refreshAt`.
+- Save the plans and their answers with the visit, so Planned paints straight away.
+
+**Rows without a score** say why: "Checking the forecast…", "Couldn't check the forecast", the API's
+`verdict.reason`, or "No forecast for this day yet" for `outside_forecast_horizon`.
+
+**Plans and the shortlist:**
+
+- The API drops the plan when a ride leaves the shortlist. Undo puts back both: the shortlist first, then
+  the plan.
+- The swap sheet doesn't suggest a planned ride, unless every ride is planned.
+- Pausing hides plans and keeps them.
+- Edit Library and the delete question now mention plans (PR 12).
+
+### After these
+
+- **The iPhone app's Delete Route** is already in `RoutesView.swift`, disabled until the API can delete a
+  route. It's only in the "…" menu beside the library, so ask Dan where it goes on a closed phone. Use the
+  web's question.
+- **Plans on the iPhone and in the extension.** `GET /route-plans` is there for both, but neither is
+  designed.
+- **Planning further ahead** than seven days.
+- **Checking sign-in:** Apple, Google, sign-out and `/api/*` with the session need a real account, so finish
+  them whenever Dan has a browser open.
+- **Web Analytics**, which Dan switches on in Cloudflare.
+- **The design system seed:** drop the veil and band tokens from `design-system/tokens.css` once
+  nothing uses them. The verdict icons in `app.css` still use `--band-fair` and
+  `--band-not-recommended`.
+- **Publish the `maps/style` web build** to maps.ride-on.cc. This is outward-facing, so confirm with
+  Dan first. Once it's live, the app stops copying SharedUI's style.
+- **The dark cycle map** (SPEC §6.6).
+- **The iPhone app:**
+  - It shows Open-Meteo's heights without crediting Open-Meteo or Copernicus. Add both to
+    `MapCreditsView.swift`.
+  - It can use PR 5's endpoint instead of looking the heights up itself.
+
+## How v1 was built
+
+PRs 1 to 9, all merged by 25 December 2026. These notes say why each one works as it does.
 
 | PR | Branch | What it delivers |
 |---|---|---|
@@ -477,19 +731,6 @@ Built: see item 17. `GET /routes/:id/gpx` answers the owner with the file, and t
 the row.
 
 `/api/client-errors` is built too (SPEC §11.3). Still to come: Web Analytics, which Dan switches on in Cloudflare.
-
-### After v1's screens
-
-- **The design system seed:** drop the veil and band tokens from `design-system/tokens.css` once
-  nothing uses them. The verdict icons in `app.css` still use `--band-fair` and
-  `--band-not-recommended`.
-- **Publish the `maps/style` web build** to maps.ride-on.cc. This is outward-facing, so confirm with
-  Dan first. Once it's live, the app stops copying SharedUI's style.
-- **The dark cycle map** (SPEC §6.6).
-- **The iPhone app:**
-  - It shows Open-Meteo's heights without crediting Open-Meteo or Copernicus. Add both to
-    `MapCreditsView.swift`.
-  - It can use PR 5's endpoint instead of looking the heights up itself.
 
 ## Gotchas from the spike
 

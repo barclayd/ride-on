@@ -2,7 +2,7 @@
 
 This folder is a copy of the Claude artifact
 [Ride On Web: app.ride-on.cc](https://claude.ai/artifact/Hbnu1Gv2sGsiuYxUUsZbci). The project is
-private. The copy was taken on 24 December 2026 and matches the project's own pages, styles and
+private. The copy was taken on 29 December 2026 and matches the project's own pages, styles and
 scripts byte for byte.
 
 The project moved there when standalone Claude Design closed on 14 December 2026.
@@ -12,7 +12,7 @@ The project moved there when standalone Claude Design closed on 14 December 2026
 ### `up/`: the project's files, as uploaded
 
 - **`Prototype.dc.html`:** the interactive prototype (SPEC §13, deliverable 1). It runs on live
-  MapLibre, and its guide steps through eleven moments. The guide's State menu shows the other states.
+  MapLibre, and its guide steps through thirteen moments. The guide's State menu shows the other states.
 - **`Screens.dc.html`:** the static boards 1a to 3j, on desktop and mobile:
   - home
   - detail, with each kind of rain and road panel
@@ -25,7 +25,11 @@ The project moved there when standalone Claude Design closed on 14 December 2026
   - more mobile screens (5a to 5d)
   - the first load, signed out, and a route with no elevation (6a to 6j)
 
-  Both boards are copied out of the prototype, so they can't drift from it.
+- **`Plans.dc.html`:**
+  - planning a ride for a day (7a to 7k)
+  - deleting routes (8a to 8e)
+
+  All three sets of boards are copied out of the prototype, so they can't drift from it.
 - **`ride-on.css`:** the screen styles and tokens:
   - light and dark
   - `--route-1` to `--route-12`
@@ -53,8 +57,8 @@ The project moved there when standalone Claude Design closed on 14 December 2026
 
 - **`parts.py`** holds the shared markup and sample data.
 - **`proto.py`** writes `Prototype.dc.html` from `parts.py` and `proto-logic.js`.
-- **`boards.py`** opens the prototype in Chrome, puts it in each state, and writes `Screens.dc.html`
-  and `States.dc.html`.
+- **`boards.py`** opens the prototype in Chrome, puts it in each state, and writes `Screens.dc.html`,
+  `States.dc.html` and `Plans.dc.html`.
 - **`proto-logic.js`** holds the prototype's state and handlers, in readable form. Port the views and
   wording from this file, but not its scores: `../HANDOFF.md` lists what's made up.
 - **The fixture pipeline** runs in this order:
