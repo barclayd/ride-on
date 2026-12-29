@@ -8,7 +8,6 @@ import {
   LoaderCircle,
   Plus,
   Route,
-  Search,
   Settings,
   Sparkles,
   TriangleAlert,
@@ -24,6 +23,7 @@ import {
 import { board } from './board.ts';
 import { foot } from './credits.tsx';
 import { DetailView } from './detail.tsx';
+import { editView, question } from './edit.tsx';
 import { colour, ICONS, icon, TONES } from './icons.tsx';
 import { type Page, pausedText, type User } from './prefs.ts';
 import {
@@ -35,6 +35,7 @@ import {
   WindView,
 } from './prefs.tsx';
 import { rerank } from './rerank.ts';
+import { hover, hovered, search } from './rows.tsx';
 import {
   bannerCard,
   cardShape,
@@ -46,15 +47,9 @@ import {
 } from './states.tsx';
 import { browserToday, panel, pausedRoutes, strip } from './view.ts';
 
-/** Pointing at a row lifts its line on the map, and pointing at a line lights its row. */
-const hover = (id: string) => [
-  on<HTMLElement>('mouseenter', () => board.hover(id)),
-  on<HTMLElement>('mouseleave', () => board.hover(null)),
-];
-const hovered = (id: string) => (board.hovered === id ? ' hover' : '');
-
-/** What opened the preferences, for coming back to it. */
+/** What opened the preferences or Edit Library, for coming back to it. */
 const PREFERENCES = 'preferences';
+const LIBRARY = 'library';
 
 /** The route's name, whose link covers its whole row: a click opens the detail here, ⌘-click a tab. */
 const open = (id: string, name: string) => (
@@ -72,6 +67,26 @@ const open = (id: string, name: string) => (
     {name}
   </a>
 );
+
+/** The library's own header, which Edit Library opens from. */
+const libraryHeader = (count: string) => (
+  <div class="section-h">
+    <h3>Library</h3>
+    <span class="sh-r">
+      {count}
+      <button
+        class="link"
+        type="button"
+        aria-label="Edit Library"
+        data-open={LIBRARY}
+        mix={on('click', () => board.openPage('library'))}
+      >
+        Edit
+      </button>
+    </span>
+  </div>
+);
+const allListed = () => <p class="hint">Every route is on your shortlist.</p>;
 
 /** The panel's header and list (SPEC §6.1): best pick, shortlist, routes that don't fit, library. */
 export const Panel = clientEntry(
@@ -133,7 +148,13 @@ export const Panel = clientEntry(
       ),
       temperature: (user) => <TemperatureView user={user} focus={shown} />,
       wind: (user) => <WindView user={user} focus={shown} />,
+      library: () => editView(query, searchField(), shown),
     };
+    const searchField = () =>
+      search(query, (text) => {
+        query = text;
+        handle.update();
+      });
 
     return () => {
       const { library, user, page } = board;
@@ -165,10 +186,10 @@ export const Panel = clientEntry(
         );
       }
       if (page && user) {
-        last = PREFERENCES;
+        last = page === 'library' ? LIBRARY : PREFERENCES;
         const shownPage = view(
           page,
-          page === 'home' ? 1 : 2,
+          page === 'home' || page === 'library' ? 1 : 2,
           pages[page](user),
         );
         shown = true;
@@ -187,19 +208,7 @@ export const Panel = clientEntry(
             {empty || board.failed ? (
               <span class="ph-name">Ride On</span>
             ) : (
-              <label class="search">
-                {icon(Search)}
-                <input
-                  type="search"
-                  placeholder="Search routes"
-                  aria-label="Search routes"
-                  value={query}
-                  mix={on('input', (event) => {
-                    query = event.currentTarget.value;
-                    handle.update();
-                  })}
-                />
-              </label>
+              searchField()
             )}
             {user && (
               <button
@@ -224,9 +233,13 @@ export const Panel = clientEntry(
               ref((node) => {
                 pane = node as HTMLElement;
                 pane.scrollTop = top;
-                node.parentElement
-                  ?.querySelector<HTMLElement>(`[data-open="${last}"]`)
-                  ?.focus();
+                // The route it was may have been deleted.
+                if (last)
+                  (
+                    node.parentElement?.querySelector<HTMLElement>(
+                      `[data-open="${last}"]`,
+                    ) ?? pane
+                  ).focus();
                 last = null;
               }),
             ]}
@@ -260,10 +273,15 @@ export const Panel = clientEntry(
                   board.units,
                 ).map(({ title, count, rows }) => (
                   <div key={title}>
-                    <div class="section-h">
-                      <h3>{title}</h3>
-                      <span>{count}</span>
-                    </div>
+                    {title === 'Library' ? (
+                      libraryHeader(count)
+                    ) : (
+                      <div class="section-h">
+                        <h3>{title}</h3>
+                        <span>{count}</span>
+                      </div>
+                    )}
+                    {!rows.length && allListed()}
                     <div class="list">
                       {rows.map((row) => (
                         <div
@@ -423,12 +441,10 @@ export const Panel = clientEntry(
                     </div>
                   </div>
                 )}
-                {list.library.length > 0 && (
+                {(list.library.length > 0 || !query.trim()) && (
                   <div>
-                    <div class="section-h">
-                      <h3>Library</h3>
-                      <span>{list.libraryCount}</span>
-                    </div>
+                    {libraryHeader(list.libraryCount)}
+                    {!list.library.length && allListed()}
                     <div class="list">
                       {list.library.map((row) => (
                         <div
@@ -499,7 +515,8 @@ export const DayStrip = clientEntry(
 
     return () => {
       const waiting = !board.failed && (!board.library || board.asking);
-      if (!started || (!board.days.length && !waiting)) return null;
+      if (!started || board.page === 'library') return null;
+      if (!board.days.length && !waiting) return null;
       const today = board.recs
         ? localDate(new Date(), board.recs.timeZone)
         : browserToday();
@@ -534,19 +551,27 @@ export const DayStrip = clientEntry(
 
 /**
  * What floats over the map, outside the panel because the panel clips: the forecast pill, the
- * full-shortlist sheet and the swap's undo toast (design/up/Prototype.dc.html).
+ * full-shortlist sheet, the question before deleting, and the toast (design/up/Prototype.dc.html).
  */
 export const Overlays = clientEntry(
   '/assets/panel.js#Overlays',
   function Overlays(handle: Handle) {
+    // What asked to delete, which gets the focus back if the answer was no.
+    let asker: HTMLElement | null = null;
+    const update = async () => {
+      if (board.ask) asker ??= document.activeElement as HTMLElement | null;
+      await handle.update();
+      if (board.ask) return;
+      if (asker?.isConnected && document.activeElement === document.body)
+        asker.focus({ preventScroll: true });
+      asker = null;
+    };
     handle.queueTask(() => {
-      board.addEventListener('change', () => handle.update(), {
-        signal: handle.signal,
-      });
+      board.addEventListener('change', update, { signal: handle.signal });
     });
 
     return () => {
-      const { library, pop, toast, recs } = board;
+      const { ask, library, pop, toast, recs } = board;
       const pill = !library
         ? !board.failed && 'Loading your routes…'
         : board.asking && !board.quiet && 'Checking the forecast…';
@@ -641,6 +666,7 @@ export const Overlays = clientEntry(
               </div>
             </div>
           )}
+          {ask && question(ask)}
           {toast && (
             <div class="toast glass" role="status">
               <span>{toast.text}</span>
