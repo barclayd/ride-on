@@ -153,6 +153,16 @@ Read it with:
     - `routeGpx` in `api/src/routes/gpx-file.ts` makes it, for the web and for agents' `get_route_file`.
     - The detail shows the row when `geometryStatus` is `available`, scored or not. The browser fetches
       the file through `api()`, so a failure shows a message instead of a page of JSON.
+18. **Deleting routes is built** (PR 12): Delete Route on a ride, and Edit Library at `/library`. The footer
+    says "Updated 08:12" and nothing else (PR 11).
+19. **When to Ride is built** (PR 13): a ride's own days, starts and window. `client/when.ts` draws it, and
+    `Board` keeps its answers by route, day and window for the visit.
+20. **Planning a ride is built** (PR 14). `client/plans.ts` says which plan goes where, and `Board` saves it
+    and asks for its forecast.
+    - A plan in the rider's usual window is saved with `window: null`, so it follows the profile.
+    - The API answers with no routes for a day beyond the forecast. The web says "No forecast for this day
+      yet" and keeps When to Ride on show.
+    - The hover card isn't built, so its "Planned" isn't either.
 
 ## Decisions since the spec
 
@@ -257,8 +267,8 @@ Open-Meteo's under the hills.
 
 ## Next steps, in order
 
-v1 is built. Three things come next. Dan asked for them on 29 December and they're drawn on
-`Plans.dc.html`, boards 7a to 8e:
+v1 is built, and so are the three things below, in PRs 10 to 14. What's left is under "After these". Dan
+asked for them on 29 December and they're drawn on `Plans.dc.html`, boards 7a to 8e:
 
 1. A shorter footer.
 2. Deleting routes from the library.

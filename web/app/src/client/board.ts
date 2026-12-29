@@ -11,11 +11,14 @@ import {
   loadHeights,
   loadLastRidden,
   loadLibrary,
+  loadPlans,
   loadProviders,
   type Provider,
   type Selection,
+  savePlan,
   without,
 } from './library.ts';
+import { type Plan, type Planned, together } from './plans.ts';
 import {
   applyPatch,
   isPaused,
@@ -41,6 +44,7 @@ import {
   MAX,
   nothingFits,
   type PlanningWindow,
+  pickOf,
   type Recommendations,
   rankingOf,
   rideOf,
@@ -60,12 +64,14 @@ type EventName =
   | 'tick';
 const json = { 'Content-Type': 'application/json' };
 const loadUser = () => get<{ user: User }>('/api/users/me');
+/** The library, the rider and their plans, which the page can do without. */
+type Loaded = [Library, { user: User }, Plan[] | null];
 /** One of the seven days there are forecasts for. An old link, or a tab left open past midnight, isn't. */
 const inWeek = (day: string) => {
   const today = browserToday();
   return day >= today && day <= addDays(today, 6);
 };
-/** What the open ride needs an answer for. */
+/** What the open ride, or a planned one, needs an answer for. */
 type RideAsk = {
   id: string;
   day: string;
@@ -123,6 +129,8 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   rideRecs: Recommendations | null = null;
   /** The open ride's own best score each day; empty until it's in. */
   week: DaySummary[] = [];
+  /** The planned rides, each with the answer for its own day and window (SPEC §7.9). */
+  planned: Planned[] = [];
   /** The start its detail shows: 0 is the best, 1–3 the next ones. */
   departure = 0;
   /** The selected route's line shows its wind. */
@@ -154,10 +162,12 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   #own: { day: string | null; window?: RideWindow } = { day: null };
   /** What the open ride's answer is for. No key means it's from before a change. */
   #shown: { day: string; window: RideWindow; key: string | null } | null = null;
-  /** Rides' own answers from this visit, and their weeks. */
+  /** Rides' own answers, and their weeks. */
   #answers = new Map<string, Recommendations>();
   #weeks = new Map<string, DaySummary[]>();
   #asks = new Set<string>();
+  /** The ones that failed, until the list is asked for again. */
+  #missedAsks = new Set<string>();
   #rideMissed = false;
   #rideTimer: ReturnType<typeof setTimeout> | undefined;
   /** The day that couldn't be scored, for trying it again. */
@@ -165,6 +175,12 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   /** What the scores on show were for (`scoringKey`). */
   #scoredFor: string | null = null;
   #writes = Promise.resolve();
+  /** The plans on show, and the ones the API has, for putting back a change that couldn't be saved. */
+  #plans: Plan[] = [];
+  #kept = new Map<string, Plan>();
+  #planEdits = 0;
+  /** Planning a ride moved the list to its day, so the list's entry in the history is out of date. */
+  #moved = false;
   /** Deleted on this page, for an answer that was already on its way with them in it. */
   #gone = new Set<string>();
   #queued = 0;
@@ -182,6 +198,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   #changes = { made: 0, saved: 0, scored: 0 };
 
   #emit(...types: EventName[]) {
+    if (types.includes('change')) this.#showPlans();
     for (const type of types) this.dispatchEvent(new Event(type));
   }
 
@@ -209,14 +226,27 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       : undefined;
   }
 
+  /** Plans from today on. */
+  get plans() {
+    const today = browserToday();
+    return this.#plans.filter(({ date }) => date >= today);
+  }
+
+  planOf(id: string | null) {
+    return this.plans.find(({ routeId }) => routeId === id) ?? null;
+  }
+
+  /** The day the rider chose for it, or else the day it's planned for, or the list's. */
   get rideDay() {
-    const { day } = this.#own;
-    return day && inWeek(day) ? day : this.day;
+    const days = [this.#own.day, this.planOf(this.selected)?.date];
+    return days.find((day) => day && inWeek(day)) ?? this.day;
   }
 
   get rideWindow(): RideWindow {
     const { window } = this.#own;
-    return window === undefined ? this.#window : window;
+    if (window !== undefined) return window;
+    const plan = this.planOf(this.selected);
+    return plan ? plan.window : this.#window;
   }
 
   get rideAsking() {
@@ -233,10 +263,14 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     return !this.rideAsking && (this.#rideMissed || this.recsFailed);
   }
 
-  /** The list's pick, while the open ride is on the list's day and window. */
+  /** The list's pick, while the open ride is on the list's day and window. A planned ride is never it. */
   get ridePick() {
     const ask = this.#rideAsk();
-    return (ask && this.#fromList(ask)?.recommendation) ?? null;
+    const recs = ask && this.#fromList(ask);
+    return (
+      recs &&
+      pickOf(recs, (id) => this.shortlist.includes(id) && !this.planOf(id))
+    );
   }
 
   /**
@@ -263,8 +297,12 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   }
 
   /** The API's library and rider, or null. */
-  #fetch(): Promise<[Library, { user: User }] | null> {
-    return Promise.all([loadLibrary(), loadUser()]).catch((error) => {
+  #fetch(): Promise<Loaded | null> {
+    const plans = loadPlans().catch((error) => {
+      console.warn('Ride On: no plans', error);
+      return null;
+    });
+    return Promise.all([loadLibrary(), loadUser(), plans]).catch((error) => {
       console.warn('Ride On: no library', error);
       return null;
     });
@@ -287,6 +325,8 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.day ??= kept.day;
     this.days = visit.days;
     this.#setLibrary(library);
+    this.#setPlans(visit.plans ?? []);
+    this.#answers = new Map(visit.planAnswers);
     this.#setRider(visit.user);
     if (answer && !this.paused && answer.key === this.#key()) {
       this.recs = answer.recs;
@@ -297,7 +337,8 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   }
 
   /** Puts the API's library in place of the last visit's. Not awaited by `load`, so the map can start. */
-  #settle(answer: Promise<[Library, { user: User }] | null>) {
+  #settle(answer: Promise<Loaded | null>) {
+    const edits = this.#planEdits;
     answer.then((found) => {
       if (!found) {
         this.asking = false;
@@ -306,13 +347,14 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         this.#emit('change');
         return;
       }
-      const [library, { user }] = found;
+      const [library, { user }, plans] = found;
       const first = !this.library;
       this.#fresh = true;
       this.failed = false;
       this.#setLibrary(
         this.#edited ? { ...library, shortlist: this.shortlist } : library,
       );
+      if (plans && edits === this.#planEdits) this.#setPlans(plans);
       if (user.version >= this.#saved) this.#setRider(user);
       // A route saved since the last visit is only in the API's library.
       if (first || (!this.selected && !this.page && location.pathname !== '/'))
@@ -379,12 +421,14 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
 
   /** Asks for new scores when the ones on show are for something else, or the forecast has moved on. */
   #refresh() {
+    this.#missedAsks.clear();
     const same = !!this.recs && this.#scoredFor === this.#key();
     if (!this.recs || !same || isDue(this.recs, new Date()))
       this.#recommend(same);
     else {
       this.#showRide();
       this.#askRide();
+      this.#askPlans();
       this.#emit('change');
     }
   }
@@ -422,12 +466,18 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   #keep() {
     const { library, user, shortlist, days } = this;
     if (!library || !user || !this.#fresh) return;
+    const planAnswers = this.#planAsks().flatMap((ask) => {
+      const held = this.#answerTo(ask);
+      return held?.current ? [[ask.key, held.recs] as const] : [];
+    });
     saveVisit({
       user,
       routes: library.routes,
       shortlist,
       version: this.#version,
       days,
+      plans: this.#plans,
+      planAnswers: planAnswers.map(([key, recs]) => [key, recs]),
     }).catch(() => {});
   }
 
@@ -448,6 +498,11 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     if (location.hash.length < 2) this.#emit('fit');
     // A ride's entry has the ride's day, so the list stays on its own.
     if (this.selected) return;
+    if (this.#moved && this.day) {
+      this.#moved = false;
+      this.#show(this.day, this.day !== bestDay(this.days));
+      return;
+    }
     const chosen = dayParam(location.search);
     this.#chosen = !!chosen;
     const day = chosen ?? bestDay(this.days) ?? null;
@@ -456,21 +511,21 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.#recommend();
   }
 
-  /** This page's address at another path, with the list's own day. */
-  #url(path: string) {
+  /** This page's address at another path, with the list's own day if the rider chose it. */
+  #url(path: string, day = this.#chosen ? this.day : null) {
     const url = new URL(location.href);
     url.pathname = path;
-    if (this.#chosen && this.day) url.searchParams.set('day', this.day);
+    if (day) url.searchParams.set('day', day);
     else url.searchParams.delete('day');
     return url;
   }
 
   /** A new entry in the browser's history, on the list's day and with the same camera. */
-  #go(path: string) {
+  #go(path: string, day?: string | null) {
     // Remix's runtime marks the page it loaded, and would load it again on the way back. Replacing the
     // entry with itself drops the mark.
     history.replaceState(history.state, '', location.href);
-    history.pushState(null, '', this.#url(path));
+    history.pushState(null, '', this.#url(path, day));
   }
 
   #open(
@@ -527,10 +582,10 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       );
   }
 
-  /** Opens a route's detail. */
+  /** Opens a route's detail: on the list's day, or the day it's planned for, which its URL leaves out. */
   select(id: string) {
     if (id === this.selected) return;
-    this.#go(`/routes/${id}`);
+    this.#go(`/routes/${id}`, this.planOf(id) ? null : undefined);
     this.#open(id);
     this.#emit('fit');
   }
@@ -546,6 +601,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   close() {
     const fit = !!this.selected;
     if (!fit && !this.page) return;
+    this.#moved = false;
     this.#go('/');
     this.#open(null);
     if (fit) this.#emit('fit');
@@ -689,7 +745,19 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   #setShortlist(ids: string[]) {
     this.shortlist = ids;
     this.slots = this.paused ? new Map() : routeSlots(ids);
+    // The API drops a ride's plan when it leaves the shortlist, and doesn't put it back.
+    const left = [...this.#kept.keys()].filter((id) => !ids.includes(id));
+    for (const id of left) this.#kept.delete(id);
+    this.#plans = this.#plans.filter(({ routeId }) => ids.includes(routeId));
     this.#emit('shortlist');
+  }
+
+  /** The API's plans. */
+  #setPlans(plans: Plan[]) {
+    this.#plans = plans.filter(({ routeId }) =>
+      this.shortlist.includes(routeId),
+    );
+    this.#kept = new Map(this.#plans.map((plan) => [plan.routeId, plan]));
   }
 
   /**
@@ -727,12 +795,17 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
           this.#queued--;
           console.warn('Ride On: shortlist not saved', error);
           this.#showToast("Couldn't save your shortlist");
-          const { selection } = await get<{ selection: Selection }>(
-            '/api/route-selection',
-          ).catch(() => ({ selection: null }));
+          const edits = this.#planEdits;
+          const [{ selection }, plans] = await Promise.all([
+            get<{ selection: Selection }>('/api/route-selection').catch(() => ({
+              selection: null,
+            })),
+            loadPlans().catch(() => null),
+          ]);
           if (!selection || this.#queued) return;
           this.#version = selection.version;
           this.#setShortlist(selection.routeIds);
+          if (plans && edits === this.#planEdits) this.#setPlans(plans);
           this.#recommend();
         },
       );
@@ -821,6 +894,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     const { made, saved } = this.#changes;
     const key = made === saved ? this.#key() : null;
     this.quiet = quiet;
+    this.#missedAsks.clear();
     if (!routeIds.length || this.paused) {
       this.#changes.scored = saved;
       this.asking = false;
@@ -836,6 +910,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.asking = true;
     this.#showRide();
     this.#askRide();
+    this.#askPlans();
     this.#emit('change');
     try {
       const today = browserToday();
@@ -851,6 +926,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         this.#show(show, false);
         this.#showRide();
         this.#askRide();
+        this.#askPlans();
         this.#emit('change');
         recs = await this.#ask(routeIds, show, show);
         if (asked !== this.#asked) return;
@@ -887,6 +963,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
         this.#showToast("Couldn't check the forecast");
     }
     this.asking = false;
+    this.#askPlans();
     this.#emit('change');
   }
 
@@ -931,6 +1008,13 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.#missed = null;
     this.#scoredFor = key;
     this.checking.clear();
+    // Kept for when the list moves to another day.
+    if (key && key === this.#key())
+      for (const ask of this.#planAsks()) {
+        const own = this.#answers.get(ask.key);
+        if (this.#fromList(ask) && !(own && own.generatedAt > recs.generatedAt))
+          this.#answers.set(ask.key, recs);
+      }
     this.#showRide();
   }
 
@@ -947,13 +1031,28 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       history.replaceState(history.state, '', url);
   }
 
-  /** What the open ride needs: nothing off the shortlist, while paused, or before there's a day. */
-  #rideAsk(): RideAsk | null {
-    const { selected: id, user, rideDay: day } = this;
+  #rideAsk() {
+    return this.#askFor(this.selected, this.rideDay, this.rideWindow);
+  }
+
+  #planAsks() {
+    return this.plans.flatMap(({ routeId, date, window }) => {
+      const ask = inWeek(date) && this.#askFor(routeId, date, window);
+      return ask ? [ask] : [];
+    });
+  }
+
+  /** What a ride needs: nothing off the shortlist, while paused, or before there's a day. */
+  #askFor(
+    id: string | null,
+    day: string | null,
+    chosen: RideWindow,
+  ): RideAsk | null {
+    const { user } = this;
     const route = this.library?.routes.find((r) => r.id === id);
     if (!route || !user || !day || this.paused) return null;
     if (!this.shortlist.includes(route.id)) return null;
-    const window = orUsual(this.rideWindow, user.settings.planning.window);
+    const window = orUsual(chosen, user.settings.planning.window);
     const scoring = scoringKey(user, [keyOf(route)]);
     return {
       id: route.id,
@@ -976,9 +1075,60 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   }
 
   /**
-   * Shows the open ride's day and window from the answers there are: its own, or the list's, which has
-   * everything but the ride's week. Without either, the last one stays until the new one is in.
+   * The newest answer for a ride's day and window: its own, or the list's, which has everything but the
+   * ride's week. The list's isn't `current` when it's from before a change.
    */
+  #answerTo(ask: RideAsk) {
+    const own = this.#answers.get(ask.key);
+    const list = this.#fromList(ask);
+    const current = this.#scoredFor === this.#key();
+    if (list && !(own && (!current || own.generatedAt >= list.generatedAt)))
+      return { recs: list, current };
+    return own ? { recs: own, current: true } : null;
+  }
+
+  /** Each planned ride keeps the answer it has until its next one is in. */
+  #showPlans() {
+    const before = this.planned;
+    this.planned = this.plans.flatMap((plan) => {
+      const [ask] = this.#planAsks().filter(({ id }) => id === plan.routeId);
+      if (!ask) return [];
+      const last = before.find(
+        ({ routeId, date, window }) =>
+          routeId === plan.routeId &&
+          date === plan.date &&
+          sameWindow(window, plan.window),
+      );
+      const recs = this.#answerTo(ask)?.recs ?? last?.recs ?? null;
+      const missed =
+        this.#missedAsks.has(ask.key) ||
+        (this.recsFailed && !this.asking && !this.#asks.has(ask.key));
+      return [{ ...plan, recs, missed }];
+    });
+  }
+
+  /**
+   * Asks for the planned rides that need it, once for each day and window. One on the list's day, in the
+   * usual window, is in the list's answer.
+   */
+  #askPlans() {
+    const { day, user } = this;
+    const unsaved = this.#changes.made !== this.#changes.saved;
+    if (!day || !user || !this.#fresh || unsaved) return;
+    const listed = orUsual(this.#window, user.settings.planning.window);
+    const now = new Date();
+    const asks = this.#planAsks().filter((ask) => {
+      if (this.#asks.has(ask.key) || this.#missedAsks.has(ask.key))
+        return false;
+      if (this.asking && ask.day === day && sameWindow(ask.window, listed))
+        return false;
+      const held = this.#answerTo(ask);
+      return !held?.current || isDue(held.recs, now);
+    });
+    for (const group of together(asks)) this.#askRides(group);
+  }
+
+  /** Shows the open ride's day and window. Without an answer, the last one stays until the new one is in. */
   #showRide() {
     const ask = this.#rideAsk();
     if (!ask) {
@@ -987,53 +1137,72 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
       this.#shown = null;
       return;
     }
-    const own = this.#answers.get(ask.key);
-    const list = this.#fromList(ask);
-    const listed = list && !(own && own.generatedAt >= list.generatedAt);
-    const recs = listed ? list : own;
+    const held = this.#answerTo(ask);
     const week = this.#weeks.get(ask.week);
-    if (week || recs) this.week = week ?? [];
-    if (!recs) return;
+    if (week || held) this.week = week ?? [];
+    if (!held) return;
     // The start on show stays while its ride is still the same one.
     const start = this.ride?.departureAt;
-    this.rideRecs = recs;
+    this.rideRecs = held.recs;
     this.#rideMissed = false;
     this.#shown = {
       day: ask.day,
       window: this.rideWindow,
-      key: listed && this.#scoredFor !== this.#key() ? null : ask.key,
+      key: held.current ? ask.key : null,
     };
     if (this.ride?.departureAt !== start) this.departure = 0;
   }
 
   /** Asks for the open ride's day, window and week, unless this visit already has them. */
-  async #askRide() {
+  #askRide() {
     clearTimeout(this.#rideTimer);
     const ask = this.#rideAsk();
     const unsaved = this.#changes.made !== this.#changes.saved;
     if (!ask || !this.#fresh || unsaved || !inWeek(ask.day)) return;
-    const held = this.#answers.get(ask.key);
+    const held = this.#weeks.has(ask.week) && this.#answers.get(ask.key);
     if (this.#asks.has(ask.key) || (held && !isDue(held, new Date()))) return;
-    this.#asks.add(ask.key);
     this.#rideMissed = false;
+    this.#askRides([ask]);
+  }
+
+  /** Asks for rides on the same day, in the same window. Only a ride on its own gets its week. */
+  async #askRides(asks: RideAsk[]) {
+    const [first] = asks;
+    if (!first) return;
+    for (const { key } of asks) {
+      this.#asks.add(key);
+      this.#missedAsks.delete(key);
+    }
     this.#emit('change');
-    const current = () => this.#rideAsk()?.key === ask.key;
+    const open = () => asks.some(({ key }) => key === this.#rideAsk()?.key);
+    let again = false;
     try {
-      const { id, day, window } = ask;
-      const recs = await this.#ask([id], day, day, window);
-      this.#answers.set(ask.key, recs);
-      this.#weeks.set(ask.week, recs.days);
-      if (current()) this.#showRide();
+      const { day, window } = first;
+      const recs = await this.#ask(
+        asks.map(({ id }) => id),
+        day,
+        day,
+        window,
+      );
+      for (const { key } of asks) this.#answers.set(key, recs);
+      if (asks.length === 1) this.#weeks.set(first.week, recs.days);
+      if (open()) this.#showRide();
+      this.#keep();
     } catch (error) {
-      console.warn('Ride On: no answer for this ride', error);
+      console.warn('Ride On: no answer for a ride', error);
       if (
         (error as Error).cause === 'ROUTE_NOT_FOUND' &&
         (await this.#catchUp())
       )
         this.#refresh();
-      if (current()) this.#missRide();
+      // Without the route that's gone, the others are worth another go.
+      again = asks.some(({ id }) => !this.shortlist.includes(id));
+      if (!again) for (const { key } of asks) this.#missedAsks.add(key);
+      if (open()) this.#missRide();
     }
-    this.#asks.delete(ask.key);
+    for (const { key } of asks) this.#asks.delete(key);
+    if (again) this.#askPlans();
+    if (asks.length > 1 && open() && !this.#rideMissed) this.#askRide();
     this.#emit('change');
   }
 
@@ -1078,6 +1247,64 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     );
   }
 
+  /** Plans the open ride for the day and window on show, and moves the list to that day (SPEC §7.9). */
+  plan() {
+    const { selected: id, rideDay: date, user } = this;
+    if (!id || !date || !user) return;
+    const window = orUsual(this.rideWindow, user.settings.planning.window);
+    this.#own = { day: null };
+    this.#commitPlan(id, { routeId: id, date, window });
+    if (date === this.day) return;
+    this.#show(date, date !== bestDay(this.days));
+    this.#moved = true;
+    this.#recommend();
+  }
+
+  /** Takes the open ride's plan away. The day and window on show stay. */
+  unplan() {
+    if (!this.selected) return;
+    this.#pinRide();
+    this.#commitPlan(this.selected, null);
+  }
+
+  /** The open ride's day and window become its own, so it stays on them when its plan changes. */
+  #pinRide() {
+    const { rideDay: day, rideWindow: window } = this;
+    if (day) this.#setRideDay(day);
+    this.#own.window = window;
+  }
+
+  /** Shows a ride's plan at once, or takes it away, then saves it. A failure puts back what the API has. */
+  #commitPlan(id: string, plan: Plan | null) {
+    const show = (next: Plan | null) => {
+      const others = this.#plans.filter(({ routeId }) => routeId !== id);
+      this.#plans = next ? [...others, next] : others;
+      this.#showRide();
+      this.#askRide();
+      this.#askPlans();
+      this.#emit('change');
+      this.#keep();
+    };
+    const replaced = () =>
+      (this.#plans.find(({ routeId }) => routeId === id) ?? null) !== plan;
+    this.#planEdits++;
+    show(plan);
+    this.#writes = this.#writes.then(async () => {
+      if (replaced() || !this.shortlist.includes(id)) return;
+      try {
+        await savePlan(id, plan);
+        if (plan) this.#kept.set(id, plan);
+        else this.#kept.delete(id);
+      } catch (error) {
+        console.warn('Ride On: plan not saved', error);
+        if (replaced()) return;
+        if (this.selected === id) this.#pinRide();
+        show(this.#kept.get(id) ?? null);
+        this.#showToast("Couldn't save your plan");
+      }
+    });
+  }
+
   /** Choosing the same day again only asks again after a failure. */
   chooseDay(day: string) {
     if (day === this.day && (!this.recsFailed || this.asking)) return;
@@ -1108,12 +1335,13 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     this.#emit('change');
   }
 
-  /** The suggestion to swap out: a route without a score, or else the lowest score. */
+  /** The suggestion to swap out: a route without a score, or else the lowest score. Planned rides come last. */
   #lowest() {
     const score = (id: string) =>
       this.recs?.rankings.find((r) => r.routeId === id)?.best?.score ??
       -Infinity;
-    return this.shortlist.reduce((low, id) =>
+    const unplanned = this.shortlist.filter((id) => !this.planOf(id));
+    return (unplanned.length ? unplanned : this.shortlist).reduce((low, id) =>
       score(id) < score(low) ? id : low,
     );
   }
@@ -1133,6 +1361,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
   swap() {
     if (!this.pop) return;
     const { add, out } = this.pop;
+    const plan = this.planOf(out);
     this.#undoRecs = this.recs;
     this.pop = null;
     handOver(out, add);
@@ -1146,6 +1375,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
           ids.includes(out) ? ids : ids.map((id) => (id === add ? out : id)),
         this.#undoRecs,
       );
+      if (plan) this.#commitPlan(out, plan);
     });
   }
 
@@ -1155,6 +1385,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
     if (at < 0) return;
     this.#undoRecs = this.recs;
     const slot = this.slots.get(id);
+    const plan = this.planOf(id);
     this.close();
     this.#commit((ids) => ids.filter((other) => other !== id));
     this.#showToast(`Removed ${this.name(id)}`, () => {
@@ -1166,6 +1397,7 @@ class Board extends TypedEventTarget<Record<EventName, Event>> {
             : ids.toSpliced(at, 0, id),
         this.#undoRecs,
       );
+      if (plan) this.#commitPlan(id, plan);
     });
   }
 

@@ -51,6 +51,14 @@ test('the week is the ride’s own, and its day stays on while the scores are on
   ]);
 });
 
+test('the day it’s planned for has its dot, and says so', () => {
+  const plan = { routeId: 'kl', date: '2026-12-29', window: null };
+  const [first, second] = when({ plan }).tiles;
+  expect(first?.dots).toEqual(['kl']);
+  expect(first?.label).toEndWith(', planned');
+  expect(second?.dots).toBeUndefined();
+});
+
 test('the window reads as the usual one, any daylight or its own times', () => {
   expect(when()).toMatchObject({ mode: 'usual', text: 'Usual, 09:00–14:00' });
   expect(when({ window: 'daylight' })).toMatchObject({

@@ -3,6 +3,7 @@ import type { Rain } from '@ride-on/core/rain';
 import type { TemperaturePanel } from '@ride-on/core/temperature';
 import type { WindEffect, WindStretch } from '@ride-on/core/types';
 import {
+  CalendarCheck,
   CalendarPlus,
   ChevronDown,
   ChevronLeft,
@@ -15,11 +16,9 @@ import {
   CloudRain,
   Download,
   ExternalLink,
-  Flag,
   LoaderCircle,
   Mountain,
   Route,
-  Sparkles,
   Thermometer,
   Trash2,
   TriangleAlert,
@@ -42,6 +41,7 @@ import {
 import { colour, ICONS, icon, TONES } from './icons.tsx';
 import { Resume, segments, stepper } from './prefs.tsx';
 import { BOX, EFFECTS, profile, spot, WIDTH } from './profile.ts';
+import { pill } from './rows.tsx';
 import { browserToday, footerOf } from './view.ts';
 import { stepWindow, type When } from './when.ts';
 
@@ -665,6 +665,8 @@ const whenCard = (
   departures: Scored['departures'],
   open: boolean,
   toggle: () => void,
+  plan: Detail['plan'],
+  change: (plan: () => void) => void,
 ) => {
   const ends = (side: 'start' | 'end', name: string) => (
     <div class="wown">
@@ -735,6 +737,28 @@ const whenCard = (
               </>
             )}
           </div>
+          {plan?.text && (
+            <div class="planned">
+              {icon(CalendarCheck)}
+              <span class="f1">{plan.text}</span>
+              <button
+                class="link"
+                type="button"
+                mix={on('click', () => change(() => board.unplan()))}
+              >
+                Remove
+              </button>
+            </div>
+          )}
+          {plan?.action && (
+            <button
+              class="btn tint"
+              type="button"
+              mix={on('click', () => change(() => board.plan()))}
+            >
+              {plan.action}
+            </button>
+          )}
         </div>,
       )}
     </div>
@@ -791,6 +815,16 @@ export function DetailView(
   let scrolled = false;
   let calendar = false;
   let timing = false;
+  /** The button that was pressed goes, so the keyboard moves to the one in its place. */
+  const changePlan = async (change: () => void) => {
+    timing = false;
+    change();
+    await handle.update();
+    if (document.activeElement === document.body)
+      document
+        .querySelector<HTMLElement>('.planned .link, .when .btn')
+        ?.focus({ preventScroll: true });
+  };
 
   const actions = (d: Detail) => (
     <div class="list acts">
@@ -896,6 +930,7 @@ export function DetailView(
                 day: rideDay,
                 window: board.rideWindow,
                 usual: user.settings.planning.window,
+                plan: board.planOf(id),
                 today: rideRecs
                   ? localDate(now, rideRecs.timeZone)
                   : browserToday(),
@@ -943,12 +978,7 @@ export function DetailView(
           ) : (
             <>
               <div class="dt">
-                {d.pick && (
-                  <span class={d.pick.best ? 'pill' : 'pill plain'}>
-                    {icon(d.pick.best ? Sparkles : Flag)}
-                    {d.pick.text}
-                  </span>
-                )}
+                {d.pick && pill(d.pick)}
                 <h1>{d.name}</h1>
                 {d.dep && <div class="dep">{d.dep}</div>}
                 <div class="facts">{d.facts}</div>
@@ -1008,10 +1038,17 @@ export function DetailView(
               )}
               {d.scored && scoredTop(id, d.scored)}
               {d.when &&
-                whenCard(d.when, d.scored?.departures ?? [], timing, () => {
-                  timing = !timing;
-                  handle.update();
-                })}
+                whenCard(
+                  d.when,
+                  d.scored?.departures ?? [],
+                  timing,
+                  () => {
+                    timing = !timing;
+                    handle.update();
+                  },
+                  d.plan,
+                  changePlan,
+                )}
               <Along
                 id={id}
                 metres={d.metres}

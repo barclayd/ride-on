@@ -2,6 +2,7 @@
 // turns it into markup.
 
 import { clock } from '@ride-on/core/format';
+import type { Plan } from './plans.ts';
 import {
   clamp,
   EARLIEST,
@@ -28,6 +29,8 @@ export type WhenInput = {
   window: RideWindow;
   usual: PlanningWindow;
   today: string;
+  /** The ride's plan, which has a dot on its day. */
+  plan?: Plan | null;
 };
 export type When = {
   tiles: DayTile[];
@@ -92,7 +95,7 @@ const textOf = (window: RideWindow, usual: PlanningWindow) => {
 };
 
 export const whenOf = (
-  { week, day, window, usual, today }: WhenInput,
+  { week, day, window, usual, today, plan }: WhenInput,
   effective: Ranking['effectiveWindow'],
   timeZone: string,
 ): When => {
@@ -110,6 +113,10 @@ export const whenOf = (
     tiles: strip(week, day, today).tiles.map((tile) => ({
       ...tile,
       selected: tile.date === day,
+      ...(tile.date === plan?.date && {
+        label: `${tile.label}, planned`,
+        dots: [plan.routeId],
+      }),
     })),
     text: textOf(window, usual),
     mode,

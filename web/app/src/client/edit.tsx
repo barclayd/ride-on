@@ -14,6 +14,7 @@ export const editView = (query: string, search: RemixNode, focus: boolean) => {
     board.shortlist,
     query,
     board.units,
+    board.plans,
   );
   return (
     <>
@@ -88,6 +89,7 @@ export const editView = (query: string, search: RemixNode, focus: boolean) => {
 export const question = (ids: string[]) => {
   const { title, text } = askText(
     board.library?.routes.filter((route) => ids.includes(route.id)) ?? [],
+    board.plans,
   );
   return (
     <div

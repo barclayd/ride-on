@@ -1,6 +1,7 @@
 import type { components } from '../../../../api/contracts/client';
 import type { LibraryGeometry, Line } from '../geometry.ts';
 import { cached, saveHeights, saveLines } from './geometry-cache.ts';
+import type { Plan } from './plans.ts';
 
 export type LibraryRoute = {
   id: string;
@@ -55,6 +56,24 @@ export const get = async <T>(path: string, signal?: AbortSignal) => {
   const response = await api(path, { signal });
   if (!response.ok) throw new Error(`${path} answered ${response.status}`);
   return (await response.json()) as T;
+};
+
+export const loadPlans = async () =>
+  (await get<{ plans: Plan[] }>('/api/route-plans')).plans;
+
+/** Plans a ride for a day and a window, or takes its plan away. The last change wins. */
+export const savePlan = async (id: string, plan: Plan | null) => {
+  const response = await api(
+    `/api/route-plans/${id}`,
+    plan
+      ? {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: plan.date, window: plan.window }),
+        }
+      : { method: 'DELETE' },
+  );
+  if (!response.ok) throw new Error(`route-plans answered ${response.status}`);
 };
 
 /** Deletes a route for good. A 404 counts: another device got there first. */
