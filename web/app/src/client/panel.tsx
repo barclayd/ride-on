@@ -22,6 +22,7 @@ import {
   ref,
 } from 'remix/component';
 import { board } from './board.ts';
+import { foot } from './credits.tsx';
 import { DetailView } from './detail.tsx';
 import { colour, ICONS, icon, TONES } from './icons.tsx';
 import { type Page, pausedText, type User } from './prefs.ts';
@@ -457,19 +458,7 @@ export const Panel = clientEntry(
                     </div>
                   </div>
                 )}
-                {list.footer && (
-                  <div class="footer">
-                    {list.footer.updated}
-                    {list.footer.attribution.map(({ text, url }) => (
-                      <>
-                        <br />
-                        <a href={url} target="_blank" rel="noreferrer">
-                          {text}
-                        </a>
-                      </>
-                    ))}
-                  </div>
-                )}
+                {list.footer && foot(list.footer)}
               </>
             )}
           </div>

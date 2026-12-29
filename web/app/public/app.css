@@ -153,7 +153,8 @@ fieldset { border: 0; }
 @media (hover: none) { .row.lib .add { visibility: visible; } }
 
 .footer { text-align: center; font-size: var(--text-caption2); line-height: 1.5; color: var(--label-secondary); padding: 0 12px; }
-.footer a { color: inherit; }
+.footer a, .note-u a { color: inherit; }
+.footer .mark { display: inline-block; margin-top: 6px; }
 
 .btn { height: 44px; border: 0; border-radius: 999px; padding: 0 20px; font: inherit; font-size: var(--text-body); font-weight: 600; background: var(--fill-tertiary); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 .btn.tint { background: color-mix(in srgb, var(--accent) 88%, #000); color: var(--on-accent); }
