@@ -799,11 +799,13 @@ export const createApp = (
       Promise.all(
         raw.routeIds.map((id) => store(c.env).get(c.get('ownerId'), id)),
       ),
-      (dependencies.activeTracking ?? activeTracking)(
-        c.env.ROUTES_DB,
-        c.get('ownerId'),
-        startedAt.toISOString(),
-      ),
+      raw.displayOnly
+        ? null
+        : (dependencies.activeTracking ?? activeTracking)(
+            c.env.ROUTES_DB,
+            c.get('ownerId'),
+            startedAt.toISOString(),
+          ),
     ]);
     const records = loaded.filter((r) => r !== null);
     const routes = records.map((r) => r.route);
@@ -957,91 +959,93 @@ export const createApp = (
           }
         : undefined,
     );
-    const refs = await issueReferences(
-      c.env.ROUTES_DB,
-      c.get('ownerId'),
-      contextFor(
+    // Display requests keep score changes but consume no tracking or feedback quota.
+    let refs = new Map<string, string>();
+    const dayRefs = new Map<string, Map<string, string>>();
+    let recommendationId: string | null = null;
+    if (!raw.displayOnly) {
+      const context = contextFor(
         comparison,
         inputs.filter((i) => selection.dates.includes(i.date)),
         records,
         startedAt.toISOString(),
         scopedEvaluation,
-      ),
-      [...evaluation.rankings, ...evaluation.unranked].flatMap((r) =>
-        [
-          ...(r.best && !r.trackedDeparture ? [r.best] : []),
-          ...r.alternatives,
-          ...(r.betterDeparture ? [r.betterDeparture] : []),
-        ].map((candidate) => ({
-          routeId: r.routeId,
-          candidate,
-        })),
-      ),
-    );
-    const fixedBest = evaluation.rankings.find((r) => r.trackedDeparture)?.best;
-    if (tracked && pinnedInput && fixedBest) {
-      const pinnedRefs = await issueReferences(
+      );
+      refs = await issueReferences(
         c.env.ROUTES_DB,
         c.get('ownerId'),
-        {
-          ...contextFor(
-            comparison,
-            inputs.filter((i) => selection.dates.includes(i.date)),
-            records,
-            startedAt.toISOString(),
-            scopedEvaluation,
-          ),
-          pinnedInput,
-          assessmentFreshUntil: comparison.pinnedRefreshAt,
-        },
-        [{ routeId: tracked.route_id, candidate: fixedBest }],
-      );
-      for (const [key, value] of pinnedRefs) refs.set(key, value);
-    }
-    const dayRefs = new Map<string, Map<string, string>>();
-    for (const item of comparison.comparisons) {
-      const best = item.result.rankings[0];
-      dayRefs.set(
-        item.input.date,
-        await issueReferences(
-          c.env.ROUTES_DB,
-          c.get('ownerId'),
-          contextFor(
-            comparison,
-            [item.input],
-            records,
-            startedAt.toISOString(),
-            item.result,
-          ),
-          best?.best ? [{ routeId: best.routeId, candidate: best.best }] : [],
+        context,
+        [...evaluation.rankings, ...evaluation.unranked].flatMap((r) =>
+          [
+            ...(r.best && !r.trackedDeparture ? [r.best] : []),
+            ...r.alternatives,
+            ...(r.betterDeparture ? [r.betterDeparture] : []),
+          ].map((candidate) => ({
+            routeId: r.routeId,
+            candidate,
+          })),
         ),
       );
+      const fixedBest = evaluation.rankings.find(
+        (r) => r.trackedDeparture,
+      )?.best;
+      if (tracked && pinnedInput && fixedBest) {
+        const pinnedRefs = await issueReferences(
+          c.env.ROUTES_DB,
+          c.get('ownerId'),
+          {
+            ...context,
+            pinnedInput,
+            assessmentFreshUntil: comparison.pinnedRefreshAt,
+          },
+          [{ routeId: tracked.route_id, candidate: fixedBest }],
+        );
+        for (const [key, value] of pinnedRefs) refs.set(key, value);
+      }
+      for (const item of comparison.comparisons) {
+        const best = item.result.rankings[0];
+        dayRefs.set(
+          item.input.date,
+          await issueReferences(
+            c.env.ROUTES_DB,
+            c.get('ownerId'),
+            contextFor(
+              comparison,
+              [item.input],
+              records,
+              startedAt.toISOString(),
+              item.result,
+            ),
+            best?.best ? [{ routeId: best.routeId, candidate: best.best }] : [],
+          ),
+        );
+      }
+      recommendationId = await (
+        dependencies.recordRecommendation ?? recordRecommendation
+      )(c.env.ROUTES_DB, c.get('ownerId'), startedAt.toISOString(), {
+        schemaVersion: 1,
+        algorithmVersion: ALGORITHM_VERSION,
+        routes: routes.map((route) => ({
+          id: route.id,
+          sourceHash: route.sourceHash,
+        })),
+        dates: selectedDates,
+        preferences: input.preferences,
+        timeZone: input.timeZone,
+        riding: input.riding,
+        history: comparison.history,
+        weather: comparison.weather,
+        rankings: evaluation.rankings.map((r) => ({
+          routeId: r.routeId,
+          rank: r.rank,
+          best: r.best,
+        })),
+        unranked: evaluation.unranked.map((r) => ({
+          routeId: r.routeId,
+          best: r.best,
+        })),
+      });
     }
-    const recommendationId = await (
-      dependencies.recordRecommendation ?? recordRecommendation
-    )(c.env.ROUTES_DB, c.get('ownerId'), startedAt.toISOString(), {
-      schemaVersion: 1,
-      algorithmVersion: ALGORITHM_VERSION,
-      routes: routes.map((route) => ({
-        id: route.id,
-        sourceHash: route.sourceHash,
-      })),
-      dates: selectedDates,
-      preferences: input.preferences,
-      timeZone: input.timeZone,
-      riding: input.riding,
-      history: comparison.history,
-      weather: comparison.weather,
-      rankings: evaluation.rankings.map((r) => ({
-        routeId: r.routeId,
-        rank: r.rank,
-        best: r.best,
-      })),
-      unranked: evaluation.unranked.map((r) => ({
-        routeId: r.routeId,
-        best: r.best,
-      })),
-    });
     return c.json({
       ...evaluation,
       recommendationId,

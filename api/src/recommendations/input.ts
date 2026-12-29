@@ -374,6 +374,7 @@ export const recommendationApiRequestSchema = z
     date: z.iso.date().optional(),
     days: planningDaysSchema.optional(),
     previewDays: z.number().int().min(1).max(7).optional(),
+    displayOnly: z.boolean().default(false),
   })
   .superRefine(checkSettingsConflicts)
   .refine(
