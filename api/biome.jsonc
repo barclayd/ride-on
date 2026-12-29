@@ -10,6 +10,7 @@
     "includes": [
       "**",
       "!dist",
+      "!rust/target",
       "!.wrangler",
       "!src/climate/haduk-grid.json",
       "!src/climate/sunshine.json",

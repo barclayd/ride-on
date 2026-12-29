@@ -1,0 +1,23 @@
+[package]
+name = "ride-api"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = { version = "=0.3.108", default-features = false, features = ["std"] }
+matchit = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+wasm-bindgen = { version = "=0.2.131", features = ["enable-interning"] }
+wasm-bindgen-futures = "=0.4.81"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+opt-level = 3
+strip = "debuginfo"
+panic = "abort"
