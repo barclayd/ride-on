@@ -57,6 +57,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           directory: api
+      - run: bun run check:rust
       - run: bun run types && bun run lint
       - if: fromJSON(needs.changes.outputs.plan).contracts
         run: bun run contracts:check

@@ -24,6 +24,8 @@ test('manual, shared Worker and migration changes cover each scenario once', () 
   for (const checks of [
     plan([], true),
     plan(['api/src/new.ts']),
+    plan(['api/rust/src/planning.rs']),
+    plan(['api/rust/Cargo.lock']),
     plan(['api/integration/harness.ts']),
     plan(['api/migrations/add.sql']),
     plan(['api/bun.lock']),

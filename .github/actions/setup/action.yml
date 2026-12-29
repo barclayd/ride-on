@@ -17,3 +17,9 @@ runs:
     - shell: bash
       working-directory: ${{ inputs.directory }}
       run: bun install --frozen-lockfile
+    - if: inputs.directory == 'api'
+      shell: bash
+      working-directory: api
+      run: |
+        rustup target add wasm32-unknown-unknown
+        bun run build:rust
