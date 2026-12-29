@@ -15,16 +15,17 @@ export type Floor = NonNullable<
   Preferences['minimumStandards']['minimumTemperature']
 >;
 
-/** The preferences' own page, and the two that open from it. */
-export type Page = 'home' | 'temperature' | 'wind';
+/** The preferences' own page, the two that open from it, and Edit Library. */
+export type Page = 'home' | 'temperature' | 'wind' | 'library';
 const PAGES: Record<string, Page> = {
   '/preferences': 'home',
   '/preferences/temperature': 'temperature',
   '/preferences/wind': 'wind',
+  '/library': 'library',
 };
 export const pageOf = (path: string): Page | null => PAGES[path] ?? null;
 export const pathOf = (page: Page) =>
-  page === 'home' ? '/preferences' : `/preferences/${page}`;
+  Object.keys(PAGES).find((path) => PAGES[path] === page) ?? '/preferences';
 
 type Values = Record<string, unknown>;
 // Replaced as they are: half of a new range and half of the old one is neither.
