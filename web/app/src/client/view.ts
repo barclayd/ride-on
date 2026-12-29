@@ -116,7 +116,7 @@ export type Recommendations = {
   unranked: Ranking[];
   weather: {
     retrieval: { latestAt: string | null } | null;
-    attribution: { text: string; url: string }[];
+    attribution: Core.Attribution[];
     selectedProvider?: { id: string; name: string } | null;
     /** Asking before this gets the same forecast. */
     refreshAt?: string | null;
@@ -131,6 +131,9 @@ export const rankingOf = (recs: Recommendations | null, id: string) =>
   [...(recs?.rankings ?? []), ...(recs?.unranked ?? [])].find(
     ({ routeId }) => routeId === id,
   );
+
+/** Its credit is in Preferences. Every other provider's stays with the scores. */
+export const MET_OFFICE = 'https://www.metoffice.gov.uk/';
 
 /** A route's best ride, or one of the next three. */
 export const rideOf = (
@@ -423,7 +426,7 @@ export type Panel = {
   libraryCount: string;
   footer: {
     updated: string;
-    attribution: { text: string; url: string }[];
+    attribution: Core.Attribution[];
   } | null;
 };
 
@@ -436,13 +439,23 @@ const ago = (at: string, now: Date) => {
     : `${Math.floor(minutes / 1440)}d ago`;
 };
 
+/** The time, with its day once that isn't today. */
+const timeOn = (at: string, now: Date, timeZone: string) => {
+  const day = localDate(at, timeZone);
+  const from = day === localDate(now, timeZone) ? '' : `${weekday(day)} `;
+  return `${from}${clock(at, timeZone)}`;
+};
+
+/** When the forecast behind the scores was retrieved, for Preferences. */
+export const retrievedText = (recs: Recommendations | null, now: Date) => {
+  const at = recs?.weather?.retrieval?.latestAt;
+  return at ? timeOn(at, now, recs.timeZone) : null;
+};
+
 /** Couldn't refresh (board 4d), or nothing to show in its place yet. */
 export const failedText = (recs: Recommendations | null, now: Date) => {
   if (!recs) return 'Forecast unavailable.';
-  const { generatedAt: at, timeZone } = recs;
-  const day = localDate(at, timeZone);
-  const from = day === localDate(now, timeZone) ? '' : `${weekday(day)} `;
-  return `Forecast unavailable. Showing results from ${from}${clock(at, timeZone)}.`;
+  return `Forecast unavailable. Showing results from ${timeOn(recs.generatedAt, now, recs.timeZone)}.`;
 };
 
 /** The one thing to say about the whole shortlist (boards 4a and 4b, and the two that aren't drawn). */
@@ -703,7 +716,6 @@ export const panel = ({
       src: source(route),
     }));
   const rest = routes.length - shortlist.length;
-  const retrieved = recs?.weather?.retrieval?.latestAt;
   const windows = none && next ? windowCards(next, units, now) : [];
   return {
     failed: recsFailed ? failedText(recs, now) : '',
@@ -718,8 +730,10 @@ export const panel = ({
     count: `${shortlist.length} of ${MAX}`,
     libraryCount: `${rest} route${rest === 1 ? '' : 's'}`,
     footer: recs && {
-      updated: `Updated ${saved ? ago(recs.generatedAt, now) : clock(recs.generatedAt, recs.timeZone)}${retrieved ? ` · forecast retrieved ${clock(retrieved, recs.timeZone)}` : ''}`,
-      attribution: recs.weather?.attribution ?? [],
+      updated: `Updated ${saved ? ago(recs.generatedAt, now) : clock(recs.generatedAt, recs.timeZone)}`,
+      attribution: (recs.weather?.attribution ?? []).filter(
+        ({ url }) => url !== MET_OFFICE,
+      ),
     },
   };
 };

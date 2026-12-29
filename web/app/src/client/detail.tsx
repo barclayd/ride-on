@@ -1,6 +1,6 @@
 import type { Rain } from '@ride-on/core/rain';
 import type { TemperaturePanel } from '@ride-on/core/temperature';
-import type { Attribution, WindEffect, WindStretch } from '@ride-on/core/types';
+import type { WindEffect, WindStretch } from '@ride-on/core/types';
 import {
   CalendarPlus,
   ChevronDown,
@@ -26,6 +26,7 @@ import {
 import { type Handle, on, type RemixNode, ref } from 'remix/component';
 import { board } from './board.ts';
 import { ics } from './calendar.ts';
+import { foot, mark } from './credits.tsx';
 import {
   type Detail,
   detail,
@@ -37,6 +38,7 @@ import {
 import { colour, ICONS, icon, TONES } from './icons.tsx';
 import { Resume } from './prefs.tsx';
 import { BOX, EFFECTS, profile, spot, WIDTH } from './profile.ts';
+import type { Panel } from './view.ts';
 
 const NOTES: Record<NoteIcon, string> = {
   limit: TriangleAlert,
@@ -316,20 +318,6 @@ const temperature = (panel: TemperaturePanel) => {
   );
 };
 
-/** Apple's licence asks for its mark, linked to its sources, beside what came from its forecast. */
-const mark = ({ text, url, logo }: Attribution) => (
-  <a class="mark" href={url} target="_blank" rel="noreferrer">
-    {logo ? (
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset={logo.darkUrl} />
-        <img src={logo.lightUrl} alt={text} referrerpolicy="no-referrer" />
-      </picture>
-    ) : (
-      text
-    )}
-  </a>
-);
-
 const rainHours = ({ hours }: Rain) => (
   <ol class="rh">
     {hours.map((hour) => (
@@ -517,112 +505,123 @@ function Along(
         : "Elevation isn't available for this route, so its hills aren't shown.";
     return section(
       'Along the Route',
-      <div class="card">
-        <div class="pread">
-          <div class={at ? 'sub off' : 'sub'}>{hint}</div>
-          <b>{at?.read}</b>
-        </div>
-        <div
-          class="prof"
-          mix={[move, on('pointerleave', end), on('pointercancel', end)]}
-        >
-          {waiting || !chart ? (
-            <svg
-              class="profile"
-              viewBox={`0 0 ${BOX} ${stretches.length ? 154 : 138}`}
-              aria-hidden="true"
-            />
-          ) : (
-            <svg
-              class="profile"
-              viewBox={chart.viewBox}
-              role="img"
-              aria-label={chart.label}
-            >
-              {chart.hills && (
-                <>
-                  <defs>
-                    <linearGradient id="hills" x1="0" y1="0" x2="0" y2="1">
-                      <stop class="es0" offset="0" />
-                      <stop class="es1" offset="1" />
-                    </linearGradient>
-                  </defs>
-                  {chart.hills.grid.map(({ y, label }) => (
-                    <g key={label}>
-                      <line class="gl" x1="0" x2={WIDTH} y1={y} y2={y} />
-                      <text x={BOX} y={y + 3.5} text-anchor="end">
-                        {label}
-                      </text>
-                    </g>
-                  ))}
-                  <path d={chart.hills.area} fill="url(#hills)" />
-                  <path class="eline" d={chart.hills.line} />
-                  {!at && (
-                    <>
-                      <circle
-                        class="dot"
-                        r="3.5"
-                        cx={chart.hills.peak.x}
-                        cy={chart.hills.peak.y}
-                      />
-                      <text
-                        class="pk"
-                        x={chart.hills.peak.labelX}
-                        y={chart.hills.peak.y - 8}
-                        text-anchor="middle"
-                      >
-                        {chart.hills.peak.label}
-                      </text>
-                    </>
-                  )}
-                </>
-              )}
-              {chart.wind.map((piece) => (
-                <rect
-                  x={piece.x}
-                  y="126"
-                  width={piece.width}
-                  height="8"
-                  rx="2"
-                  style={{ fill: WIND[piece.effect] }}
-                />
-              ))}
-              {chart.ticks.map((tick, i) => (
-                <text
-                  key={tick.label}
-                  x={tick.x}
-                  y={chart.tickY}
-                  text-anchor={i ? 'middle' : 'start'}
-                >
-                  {tick.label}
-                </text>
-              ))}
-              {at && (
-                <>
-                  <line
-                    class="cur"
-                    x1={x}
-                    x2={x}
-                    y1={chart.hills ? 16 : 122}
-                    y2={chart.wind.length ? 138 : 118}
+      <>
+        <div class="card">
+          <div class="pread">
+            <div class={at ? 'sub off' : 'sub'}>{hint}</div>
+            <b>{at?.read}</b>
+          </div>
+          <div
+            class="prof"
+            mix={[move, on('pointerleave', end), on('pointercancel', end)]}
+          >
+            {waiting || !chart ? (
+              <svg
+                class="profile"
+                viewBox={`0 0 ${BOX} ${stretches.length ? 154 : 138}`}
+                aria-hidden="true"
+              />
+            ) : (
+              <svg
+                class="profile"
+                viewBox={chart.viewBox}
+                role="img"
+                aria-label={chart.label}
+              >
+                {chart.hills && (
+                  <>
+                    <defs>
+                      <linearGradient id="hills" x1="0" y1="0" x2="0" y2="1">
+                        <stop class="es0" offset="0" />
+                        <stop class="es1" offset="1" />
+                      </linearGradient>
+                    </defs>
+                    {chart.hills.grid.map(({ y, label }) => (
+                      <g key={label}>
+                        <line class="gl" x1="0" x2={WIDTH} y1={y} y2={y} />
+                        <text x={BOX} y={y + 3.5} text-anchor="end">
+                          {label}
+                        </text>
+                      </g>
+                    ))}
+                    <path d={chart.hills.area} fill="url(#hills)" />
+                    <path class="eline" d={chart.hills.line} />
+                    {!at && (
+                      <>
+                        <circle
+                          class="dot"
+                          r="3.5"
+                          cx={chart.hills.peak.x}
+                          cy={chart.hills.peak.y}
+                        />
+                        <text
+                          class="pk"
+                          x={chart.hills.peak.labelX}
+                          y={chart.hills.peak.y - 8}
+                          text-anchor="middle"
+                        >
+                          {chart.hills.peak.label}
+                        </text>
+                      </>
+                    )}
+                  </>
+                )}
+                {chart.wind.map((piece) => (
+                  <rect
+                    x={piece.x}
+                    y="126"
+                    width={piece.width}
+                    height="8"
+                    rx="2"
+                    style={{ fill: WIND[piece.effect] }}
                   />
-                  <circle class="cur-dot" r="5" cx={x} cy={at.y ?? 130} />
-                </>
+                ))}
+                {chart.ticks.map((tick, i) => (
+                  <text
+                    key={tick.label}
+                    x={tick.x}
+                    y={chart.tickY}
+                    text-anchor={i ? 'middle' : 'start'}
+                  >
+                    {tick.label}
+                  </text>
+                ))}
+                {at && (
+                  <>
+                    <line
+                      class="cur"
+                      x1={x}
+                      x2={x}
+                      y1={chart.hills ? 16 : 122}
+                      y2={chart.wind.length ? 138 : 118}
+                    />
+                    <circle class="cur-dot" r="5" cx={x} cy={at.y ?? 130} />
+                  </>
+                )}
+              </svg>
+            )}
+          </div>
+          {stretches.length > 0 && (
+            <div class="legend">
+              {(['tailwind', 'crosswind', 'headwind'] as const).map(
+                (effect) => (
+                  <span key={effect}>
+                    <i style={{ background: WIND[effect] }} />
+                    {EFFECTS[effect]}
+                  </span>
+                ),
               )}
-            </svg>
+            </div>
           )}
         </div>
-        {stretches.length > 0 && (
-          <div class="legend">
-            {(['tailwind', 'crosswind', 'headwind'] as const).map((effect) => (
-              <span key={effect}>
-                <i style={{ background: WIND[effect] }} />
-                {EFFECTS[effect]}
-              </span>
-            ))}
+        {heights && (
+          <div class="sub note-u">
+            Elevation from{' '}
+            {link('Open-Meteo', 'https://open-meteo.com/en/docs/elevation-api')}{' '}
+            and Copernicus.
           </div>
         )}
-      </div>,
+      </>,
     );
   };
 }
@@ -723,10 +722,7 @@ export function DetailView(
     id: string;
     /** Opened from the list, so the keyboard goes with it. */
     focus: boolean;
-    footer: {
-      updated: string;
-      attribution: { text: string; url: string }[];
-    } | null;
+    footer: Panel['footer'];
   }>,
 ) {
   let scrolled = false;
@@ -922,30 +918,7 @@ export function DetailView(
               />
               {d.scored && scoredRest(d.scored)}
               {actions(d)}
-              <div class="footer">
-                {d.scored && footer && (
-                  <>
-                    {footer.updated}
-                    {footer.attribution.map(({ text, url }) => (
-                      <>
-                        <br />
-                        {link(text, url)}
-                      </>
-                    ))}
-                    <br />
-                  </>
-                )}
-                {library?.heights.get(id) && (
-                  <>
-                    Elevation from{' '}
-                    {link(
-                      'Open-Meteo',
-                      'https://open-meteo.com/en/docs/elevation-api',
-                    )}{' '}
-                    and Copernicus.
-                  </>
-                )}
-              </div>
+              {d.scored && footer && foot(footer)}
             </>
           )}
         </div>

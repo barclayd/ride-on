@@ -19,6 +19,7 @@ import {
   type Ranking,
   type Recommendations,
   rankingOf,
+  retrievedText,
   rideOf,
   shownDay,
   source,
@@ -213,8 +214,8 @@ test('shortlist rows: the score, its change, the window and the conditions', () 
   ]);
   expect(view.count).toBe('2 of 12');
   expect(view.footer).toEqual({
-    updated: 'Updated 20:36 · forecast retrieved 20:36',
-    attribution: recs.weather?.attribution ?? [],
+    updated: 'Updated 20:36',
+    attribution: [],
   });
 });
 
@@ -681,11 +682,34 @@ test('a failed refresh says when the scores are from, and which day once it isn�
   );
 });
 
+test('the footer leaves out the Met Office’s credit and keeps the rest', () => {
+  const credit = (text: string, url: string) => ({ text, url });
+  const apple = {
+    ...credit(
+      'Apple Weather',
+      'https://developer.apple.com/weatherkit/data-source-attribution/',
+    ),
+    logo: { lightUrl: 'light.png', darkUrl: 'dark.png' },
+  };
+  const cwa = credit('CWA open data', 'https://opendata.cwa.gov.tw/');
+  const attribution = [...(recs.weather?.attribution ?? []), apple, cwa];
+  const weather = { retrieval: null, attribution };
+  expect(
+    panel({ ...input, recs: { ...recs, weather } }).footer?.attribution,
+  ).toEqual([apple, cwa]);
+});
+
+test('Preferences says when the forecast was retrieved, and which day once it isn’t today', () => {
+  const at = (now: string) => retrievedText(recs, new Date(now));
+  expect(at('2026-10-30T22:00:00Z')).toBe('20:36');
+  expect(at('2026-10-31T09:00:00Z')).toBe('Fri 20:36');
+  expect(retrievedText(null, new Date())).toBeNull();
+  expect(retrievedText({ ...recs, weather: null }, new Date())).toBeNull();
+});
+
 test('saved scores say how old they are until they’re refreshed', () => {
   const updated = (now: string, saved = true) =>
-    panel({ ...input, saved, now: new Date(now) }).footer?.updated.split(
-      ' · ',
-    )[0];
+    panel({ ...input, saved, now: new Date(now) }).footer?.updated;
   expect(updated('2026-10-30T20:36:50Z')).toBe('Updated just now');
   expect(updated('2026-10-30T21:16:31Z')).toBe('Updated 40 min ago');
   expect(updated('2026-10-30T22:50:00Z')).toBe('Updated 2h ago');
