@@ -142,19 +142,16 @@ Chrome Web Store API credentials as repo secrets (`CHROME_EXTENSION_ID`, `CHROME
 
 # App Store (Safari)
 
-The Safari extension ships in the `Ride On` app (`safari/`), for macOS, iPhone and iPad. It uses
-the main app's bundle ID, `com.danbarclay.rideon`, so the full app can later ship as an update to
-the same record.
+Archive the **RideOn** scheme in `apple/app` for both iOS and macOS. The full app
+(`com.danbarclay.rideon`) embeds `com.danbarclay.rideon.Extension`, its native
+message handler and the web bundle. Run `bun install --frozen-lockfile` at the
+repository root and `xcodegen generate` in `apple/app` first. Use the same
+`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` for each app and its extensions.
+Set `RIDEON_EXTENSION_VERSION` to the matching Chrome release for the web manifest.
 
-## First upload (manual, once)
-
-1. App Store Connect → Apps → **+ New App**: platforms iOS and macOS, name **Ride On**, bundle ID
-   `com.danbarclay.rideon` (register it under Certificates, Identifiers & Profiles first if it isn't
-   listed), SKU `rideon`.
-2. From a checkout of the latest `extension-v*` tag, signed in to Xcode with the team account:
-   `cd extension && bun install && bun run safari:archive`. Automatic signing registers
-   `com.danbarclay.rideon.Extension` on first use.
-3. Once processed, both builds appear in TestFlight. Add yourself as an internal tester.
+The standalone project in `extension/safari` uses the same app ID. Uploading
+that host separately would replace the full app. Keep it for local extension work.
+After installing from TestFlight, open Preferences → Safari Extension for setup.
 
 ## Listing
 

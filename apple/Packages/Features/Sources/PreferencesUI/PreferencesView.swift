@@ -21,7 +21,11 @@ public struct PreferencesView: View {
     @State private var pushed: PreferencesPage?
     @Environment(\.paneShape) private var paneShape
 
-    public init() {}
+    private let showSafari: (() -> Void)?
+
+    public init(showSafari: (() -> Void)? = nil) {
+        self.showSafari = showSafari
+    }
 
     /// Preferences and a screen it opens side by side: the open phone in landscape.
     private var isSplit: Bool { paneShape == .wide }
@@ -335,6 +339,12 @@ public struct PreferencesView: View {
 
     private var connections: some View {
         Section("Connections") {
+            if let showSafari {
+                Button(action: showSafari) {
+                    Row("Safari Extension", "safari", .blue, subtitle: "Setup and ride notifications")
+                }
+                .buttonStyle(.plain)
+            }
             link(.strava) {
                 Row("Strava", "figure.outdoor.cycle", .orange, subtitle: "Connection and completed rides")
             }

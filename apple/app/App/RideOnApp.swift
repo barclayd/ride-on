@@ -16,6 +16,11 @@ import OnboardingUI
 
 @main
 struct RideOnApp: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(NotificationAppDelegate.self) private var notificationDelegate
+    #else
+    @NSApplicationDelegateAdaptor(NotificationAppDelegate.self) private var notificationDelegate
+    #endif
     private let modelContainer = RideOnModelContainer.make(inMemory: FixtureWorld.isEnabled)
     @State private var preferencesStore = PreferencesStore(fixtureWorld: FixtureWorld.isEnabled, resetOnboarding: ProcessInfo.processInfo.arguments.contains("--reset-onboarding"))
     @State private var riderSettings = RiderSettingsStore(live: !FixtureWorld.isEnabled)
@@ -94,6 +99,12 @@ struct RideOnApp: App {
                 }
                 .sheet(item: $openedRoute) { RouteImportSheet(fileURL: $0.url) }
                 .onOpenURL { url in
+                    #if os(macOS)
+                    if url.scheme == "rideon-notifications", url.host == "enable" {
+                        Task { await MacSetup().enable() }
+                        return
+                    }
+                    #endif
                     if let link = RideLink(url) {
                         rideRequest.open(link.pick, track: link.track)
                         return
@@ -171,7 +182,7 @@ private func destination(for tab: AppTab) -> some View {
         // The fixture world keeps E2E off the network.
         if FixtureWorld.isEnabled { RidesView(board: .sample, trackRoute: trackRoute) } else { LiveRidesView(trackRoute: trackRoute) }
     case .routes: RoutesPage()
-    case .preferences: PreferencesView()
+    case .preferences: AppPreferences()
     }
 }
 

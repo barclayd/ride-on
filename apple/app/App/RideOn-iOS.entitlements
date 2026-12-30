@@ -31,5 +31,11 @@
 	<array>
 		<string>group.com.danbarclay.rideon</string>
 	</array>
+	<!-- Keep the app's existing default keychain group first. Only Safari push state is shared. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+		<string>$(AppIdentifierPrefix)com.danbarclay.rideon.notifications</string>
+	</array>
 </dict>
 </plist>

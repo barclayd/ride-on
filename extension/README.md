@@ -135,10 +135,9 @@ the `key` kept: that's the one to load unpacked. Loaded unpacked, the store zip 
 folder path, whose redirect the API doesn't accept, so sign-in fails. The first upload, listing copy and privacy answers are in
 [STORE.md](STORE.md); the privacy policy is [PRIVACY.md](PRIVACY.md).
 
-CI also builds the Safari container unsigned for macOS and the iOS Simulator. Signing and upload
-are manual: `bun run safari:archive` (`safari/archive.sh`) archives both platforms at the latest
-`extension-v*` version with a timestamp build number, and uploads them to App Store Connect for
-TestFlight. See [STORE.md](STORE.md) "App Store (Safari)".
+The iOS and macOS apps in `apple/app` include the Safari extension. Use the full app for
+TestFlight so installing the extension also keeps the ride board and widgets.
+The standalone Safari project is for isolated development and CI. See [STORE.md](STORE.md).
 
 ## API
 

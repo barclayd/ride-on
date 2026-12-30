@@ -51,6 +51,7 @@ products (macOS re-registers any left on disk); after anything else, run
 Regenerate the Xcode project after touching `apple/app/project.yml` or adding/removing files in any target:
 
 ```
+bun install --frozen-lockfile  # the app embeds the Safari extension
 cd apple/app && xcodegen generate
 ```
 
