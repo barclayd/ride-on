@@ -188,6 +188,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: R2GGK3VN2C
         CODE_SIGN_ENTITLEMENTS: ../../extension/safari/Extension/RideOnExtension.entitlements
+        # The Safari handler has no App Intents. The app and widget targets extract their own.
+        LM_SKIP_METADATA_EXTRACTION[sdk=macosx*]: YES
         ENABLE_APP_SANDBOX: YES
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
