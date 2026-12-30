@@ -67,11 +67,8 @@ targets:
         product: PreferencesUI
       - package: Features
         product: OnboardingUI
-    # GENERATE_INFOPLIST_FILE only supports flat string/bool keys via
-    # INFOPLIST_KEY_* — the GPX document-type declarations below are arrays
-    # of dicts, so XcodeGen generates a real Info.plist from `properties`
-    # instead. Output path is outside `sources: App` so it isn't also
-    # swept in as a resource.
+    # XcodeGen supplies the shared document types and URL schemes. Xcode merges
+    # the iOS-only settings below into this plist when building for iOS.
     info:
       path: Generated/RideOn-Info.plist
       properties:
@@ -101,11 +98,6 @@ targets:
         UIBackgroundModes: [remote-notification, fetch]
         BGTaskSchedulerPermittedIdentifiers:
           - com.danbarclay.rideon.refresh
-        # Opened GPX/FIT files are imported as copies (app-owned data), never
-        # edited in place. Declaring UISupportsDocumentBrowser silences Xcode's
-        # "doesn't declare opening in place" iOS warning; it's a UIKit key, so
-        # macOS ignores it (LSSupportsOpeningDocumentsInPlace = NO fails the
-        # macOS build).
         UISupportsDocumentBrowser: false
         NSLocationWhenInUseUsageDescription: "Ride On uses your location to find rides near you and estimate travel time."
         NSHealthShareUsageDescription: "Ride On reads your cycling workouts to match them to your saved routes and log rides automatically."
@@ -143,6 +135,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.danbarclay.rideon
         PRODUCT_NAME: RideOn
+        # GPX and FIT imports use copies. macOS rejects this iOS-only key.
+        GENERATE_INFOPLIST_FILE[sdk=iphone*]: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace[sdk=iphone*]: NO
         SWIFT_VERSION: "6.0"
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
