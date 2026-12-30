@@ -10,6 +10,19 @@ import Services
 /// (non-fatal, needsClassification) paths per Phase 2 spec.
 @MainActor
 final class ImportPipelineTests: XCTestCase {
+    func testDocumentImportConfiguration() throws {
+        let info = try XCTUnwrap(Bundle.main.infoDictionary)
+        let types = try XCTUnwrap(info["CFBundleDocumentTypes"] as? [[String: Any]])
+        let identifiers = types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }
+        XCTAssertTrue(identifiers.contains("com.topografix.gpx"))
+        XCTAssertTrue(identifiers.contains("com.garmin.fit"))
+        #if os(iOS)
+        XCTAssertEqual(info["LSSupportsOpeningDocumentsInPlace"] as? Bool, false)
+        #else
+        XCTAssertNil(info["LSSupportsOpeningDocumentsInPlace"])
+        #endif
+    }
+
     private let sampleGPX = """
     <?xml version="1.0" encoding="UTF-8"?>
     <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
